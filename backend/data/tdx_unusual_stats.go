@@ -286,6 +286,8 @@ func GetTdxUnusualDashboard(days, hotTopN int) *TdxUnusualDashboard {
 	}
 
 	// —— 今日首次异动的股票（此前任何交易日均无异动记录，潜在新题材/新资金关注）——
+	// “历史未出现”必须下推到 SQL 过滤：首次异动股当日异动次数普遍偏低（均值约 2 次），
+	// 若先按今日次数取 Top N 再过滤（旧实现），它们会整体落在 Top 200 之外，结果恒为空。
 	type todayStockAgg struct {
 		StockCode string
 		StockName string
@@ -294,28 +296,16 @@ func GetTdxUnusualDashboard(days, hotTopN int) *TdxUnusualDashboard {
 		Types     string
 	}
 	var todayStocks []todayStockAgg
+	seenSub := db.Dao.Model(&models.TdxUnusualEvent{}).
+		Select("stock_code").
+		Where("change_date < ?", today)
 	db.Dao.Model(&models.TdxUnusualEvent{}).
 		Select("stock_code, max(stock_name) as stock_name, count(*) as count, "+
 			"min(change_date || ' ' || change_time) as first_seen, group_concat(distinct type_name) as types").
 		Where("change_date = ?", today).
-		Group("stock_code").Order("count desc").Limit(200).Scan(&todayStocks)
-	// 历史出现过的代码集合
-	seenCodes := map[string]bool{}
-	seenRows, err := db.Dao.Model(&models.TdxUnusualEvent{}).
-		Distinct("stock_code").
-		Where("change_date < ?", today).Rows()
-	if err == nil {
-		defer seenRows.Close()
-		for seenRows.Next() {
-			var code string
-			_ = seenRows.Scan(&code)
-			seenCodes[code] = true
-		}
-	}
+		Where("stock_code NOT IN (?)", seenSub).
+		Group("stock_code").Order("count desc").Limit(30).Scan(&todayStocks)
 	for _, s := range todayStocks {
-		if seenCodes[s.StockCode] {
-			continue
-		}
 		d.NewActive = append(d.NewActive, map[string]any{
 			"stockCode": s.StockCode,
 			"stockName": s.StockName,
@@ -323,9 +313,6 @@ func GetTdxUnusualDashboard(days, hotTopN int) *TdxUnusualDashboard {
 			"firstSeen": s.FirstSeen,
 			"types":     s.Types,
 		})
-		if len(d.NewActive) >= 30 {
-			break
-		}
 	}
 
 	// —— 近 N 日市场分布 ——
