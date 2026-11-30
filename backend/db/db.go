@@ -60,7 +60,12 @@ func sqliteDSN(path string) string {
 	if strings.Contains(path, "_pragma=") {
 		return path // 调用方已自带参数，尊重原样
 	}
+	// modernc 驱动默认把 time.Time 参数写成 Go 的 time.Time.String() 格式（" +0800 CST" 后缀），
+	// 但其解析格式列表不含该格式，导致写入成功、读回 time.Time 时报
+	// "unsupported Scan, storing driver.Value type string into type *time.Time"。
+	// _time_format=sqlite 强制写为 "2006-01-02 15:04:05.999999999-07:00"，与解析格式第一项一致，可完整回读。
 	return path + "?_pragma=busy_timeout(10000)" +
+		"&_time_format=sqlite" +
 		"&_pragma=journal_mode(WAL)" +
 		"&_pragma=synchronous(NORMAL)" +
 		"&_pragma=cache_size(-131072)" + // 每连接页缓存上限 128MB（池扩容后按连接摊薄）
@@ -128,6 +133,9 @@ func Init(sqlitePath string) {
 	dbCon.SetConnMaxIdleTime(5 * time.Minute)
 	Dao = openDb
 	AutoMigrate()
+	// 启动时异步修复旧版驱动默认时间格式（"+0800 CST" 后缀）污染的存量行，
+	// 不阻塞启动；修复完成前的个别查询可能报 Scan 错误，数秒后自愈
+	go RepairLegacyTimeFormatRows()
 	// 启动时异步清理过期缓存（保留最近 1 天），避免数据库无限增长
 	go ClearExpiredStockTransactionCache()
 }

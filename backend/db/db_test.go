@@ -116,9 +116,9 @@ func TestSqliteDSN(t *testing.T) {
 		in   string
 		want string
 	}{
-		{"", "data/stock.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-131072)&_pragma=mmap_size(268435456)&_pragma=temp_store(MEMORY)&_pragma=wal_autocheckpoint(2000)&_txlock=immediate"},
-		{"../../data/stock.db", "../../data/stock.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-131072)&_pragma=mmap_size(268435456)&_pragma=temp_store(MEMORY)&_pragma=wal_autocheckpoint(2000)&_txlock=immediate"},
-		{"D:/go-stock/data/stock.db", "D:/go-stock/data/stock.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-131072)&_pragma=mmap_size(268435456)&_pragma=temp_store(MEMORY)&_pragma=wal_autocheckpoint(2000)&_txlock=immediate"},
+		{"", "data/stock.db?_pragma=busy_timeout(10000)&_time_format=sqlite&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-131072)&_pragma=mmap_size(268435456)&_pragma=temp_store(MEMORY)&_pragma=wal_autocheckpoint(2000)&_txlock=immediate"},
+		{"../../data/stock.db", "../../data/stock.db?_pragma=busy_timeout(10000)&_time_format=sqlite&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-131072)&_pragma=mmap_size(268435456)&_pragma=temp_store(MEMORY)&_pragma=wal_autocheckpoint(2000)&_txlock=immediate"},
+		{"D:/go-stock/data/stock.db", "D:/go-stock/data/stock.db?_pragma=busy_timeout(10000)&_time_format=sqlite&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-131072)&_pragma=mmap_size(268435456)&_pragma=temp_store(MEMORY)&_pragma=wal_autocheckpoint(2000)&_txlock=immediate"},
 		{"data/stock.db?_pragma=busy_timeout(5000)", "data/stock.db?_pragma=busy_timeout(5000)"},
 	}
 	for _, c := range cases {
