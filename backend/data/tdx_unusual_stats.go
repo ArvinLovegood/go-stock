@@ -11,9 +11,11 @@ package data
 // 该服务同时供两处复用：App 绑定（实时看板页面轮询）与 AI 工具（agent 多维度分析）。
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"go-stock/backend/db"
@@ -52,6 +54,94 @@ func TdxUnusualTrend(typeName string) int {
 		}
 	}
 	return 0
+}
+
+// tdxStockSector 股票所属行业与概念（来自 all_stock_info 全市场快照）。
+type tdxStockSector struct {
+	Industry string
+	Concepts []string
+}
+
+// tdxSectorCacheTTL 行业/概念缓存有效期。all_stock_info 为低频更新的全市场快照，
+// 10 分钟足够新；异动看板 60 秒轮询 + 明细分页查询全部走内存，不再每次打库。
+const tdxSectorCacheTTL = 10 * time.Minute
+
+var (
+	tdxSectorMu       sync.RWMutex
+	tdxSectorMap      map[string]tdxStockSector // 6 位裸代码 → 行业/概念
+	tdxSectorLoadedAt time.Time                 // 上次全表载入时间（零值表示未加载过）
+)
+
+// loadTdxSectorMap 整表载入 all_stock_info 的代码→行业/概念映射（约 5 千行，足够轻量）。
+func loadTdxSectorMap() (map[string]tdxStockSector, error) {
+	var rows []struct {
+		SecurityCode string
+		Industry     string
+		Concept      string
+	}
+	// SECURITYCODE 字段经 gorm NamingStrategy 生成的列名为 sec_uri_tycode
+	err := db.Dao.Model(&models.AllStockInfo{}).
+		Select("sec_uri_tycode as security_code, industry, concept").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	m := make(map[string]tdxStockSector, len(rows))
+	for _, r := range rows {
+		s := tdxStockSector{Industry: strings.TrimSpace(r.Industry)}
+		if raw := strings.TrimSpace(r.Concept); raw != "" {
+			var names []string
+			if err := json.Unmarshal([]byte(raw), &names); err != nil {
+				// 兼容分号分隔的历史格式
+				for _, c := range strings.Split(raw, ";") {
+					if c = strings.TrimSpace(c); c != "" {
+						names = append(names, c)
+					}
+				}
+			}
+			s.Concepts = names
+		}
+		m[r.SecurityCode] = s
+	}
+	return m, nil
+}
+
+// queryTdxStockSectors 批量获取股票行业/概念（带进程内全表缓存）。
+// 缓存过期后由第一个调用方同步刷新；刷新失败时降级用旧缓存（避免快照表
+// 偶发不可用时页面行业/概念全空），并在下次过期时重试。
+func queryTdxStockSectors(codes []string) map[string]tdxStockSector {
+	sectors := map[string]tdxStockSector{}
+	if len(codes) == 0 {
+		return sectors
+	}
+	tdxSectorMu.Lock()
+	if tdxSectorMap == nil || time.Since(tdxSectorLoadedAt) > tdxSectorCacheTTL {
+		if m, err := loadTdxSectorMap(); err == nil {
+			tdxSectorMap = m
+			tdxSectorLoadedAt = time.Now()
+		} else {
+			logger.SugaredLogger.Warnf("刷新股票行业概念缓存失败（降级用旧缓存）: %v", err)
+			if tdxSectorMap != nil {
+				// 顺延过期时间，避免缓存不可用期间每次调用都打库重试
+				tdxSectorLoadedAt = time.Now()
+			}
+		}
+	}
+	for _, c := range codes {
+		if s, ok := tdxSectorMap[c]; ok {
+			sectors[c] = s
+		}
+	}
+	tdxSectorMu.Unlock()
+	return sectors
+}
+
+// sectorText 概念列表的展示文本（最多 n 个，顿号连接）。
+func sectorText(concepts []string, n int) string {
+	if len(concepts) > n {
+		concepts = concepts[:n]
+	}
+	return strings.Join(concepts, "、")
 }
 
 // TdxUnusualDashboard 实时看板/统计分析汇总结果。
@@ -209,7 +299,14 @@ func GetTdxUnusualDashboard(days, hotTopN int) *TdxUnusualDashboard {
 				}
 			}
 		}
+		// 行业/概念（all_stock_info 快照批量关联）
+		hotCodes := make([]string, 0, len(hots))
 		for _, h := range hots {
+			hotCodes = append(hotCodes, h.code)
+		}
+		hotSectors := queryTdxStockSectors(hotCodes)
+		for _, h := range hots {
+			sec := hotSectors[h.code]
 			mainTypes := topKeys(h.types, 3)
 			d.HotStocks = append(d.HotStocks, map[string]any{
 				"stockCode": h.code,
@@ -221,6 +318,8 @@ func GetTdxUnusualDashboard(days, hotTopN int) *TdxUnusualDashboard {
 				"lastSeen":  h.lastSeen,
 				"mainTypes": strings.Join(mainTypes, "、"),
 				"trend":     tdxUnusualTypesTrend(h.types),
+				"industry":  sec.Industry,
+				"concept":   sectorText(sec.Concepts, 3),
 			})
 		}
 	}
@@ -305,13 +404,22 @@ func GetTdxUnusualDashboard(days, hotTopN int) *TdxUnusualDashboard {
 		Where("change_date = ?", today).
 		Where("stock_code NOT IN (?)", seenSub).
 		Group("stock_code").Order("count desc").Limit(30).Scan(&todayStocks)
+	// 行业/概念（all_stock_info 快照批量关联）
+	newCodes := make([]string, 0, len(todayStocks))
 	for _, s := range todayStocks {
+		newCodes = append(newCodes, s.StockCode)
+	}
+	newSectors := queryTdxStockSectors(newCodes)
+	for _, s := range todayStocks {
+		sec := newSectors[s.StockCode]
 		d.NewActive = append(d.NewActive, map[string]any{
 			"stockCode": s.StockCode,
 			"stockName": s.StockName,
 			"count":     s.Count,
 			"firstSeen": s.FirstSeen,
 			"types":     s.Types,
+			"industry":  sec.Industry,
+			"concept":   sectorText(sec.Concepts, 3),
 		})
 	}
 
@@ -413,6 +521,22 @@ func QueryTdxUnusualEventPage(page, pageSize int, stockCode, stockName string, t
 		Offset((page - 1) * pageSize).Limit(pageSize).
 		Find(&result.List).Error; err != nil {
 		logger.SugaredLogger.Warnf("通达信异动明细查询失败: %v", err)
+		return result
+	}
+	// 行业/概念（all_stock_info 快照批量关联，不落库字段）
+	codes := make([]string, 0, len(result.List))
+	seen := map[string]bool{}
+	for _, e := range result.List {
+		if !seen[e.StockCode] {
+			seen[e.StockCode] = true
+			codes = append(codes, e.StockCode)
+		}
+	}
+	sectorMap := queryTdxStockSectors(codes)
+	for i := range result.List {
+		sec := sectorMap[result.List[i].StockCode]
+		result.List[i].Industry = sec.Industry
+		result.List[i].Concept = sectorText(sec.Concepts, 3)
 	}
 	return result
 }

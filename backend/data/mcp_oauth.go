@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -97,18 +98,20 @@ type MCPAuthConfig struct {
 
 // oauthPendingFlow 进行中的授权流（loopback 回调前保存）
 type oauthPendingFlow struct {
+	ServerID    uint
 	State       string
 	Verifier    string
 	ClientID    string
 	RedirectURI string
 	TokenURL    string
-	Server      *http.Server
+	Port        int
 	CreatedAt   time.Time
 }
 
 var (
 	oauthFlowMu     sync.Mutex
-	oauthFlows      = make(map[uint]*oauthPendingFlow)
+	oauthFlows      = make(map[uint]*oauthPendingFlow)   // 服务器 ID → 进行中的授权流
+	oauthStates     = make(map[string]*oauthPendingFlow) // state → 授权流（回调分发）
 	oauthHTTPClient = &http.Client{
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
@@ -119,6 +122,90 @@ var (
 
 // loopback 回调端口候选：固定区间优先（与注册的 redirect_uri 匹配），冲突时顺延
 var oauthCallbackPorts = []int{18963, 18964, 18965, 18966, 18967, 18968}
+
+// 预注册公共客户端兜底：stockbuddy.qq.com 的 AS 现已拒绝 loopback 回调的全新
+// 动态注册（invalid_redirect_uri，仅放行 workbuddy:// 协议回调），但早期注册的
+// loopback 客户端仍然有效（authorize 端点对 redirect_uri 严格校验且放行）。
+// 该客户端为 PKCE public client（无 secret），绑定固定回调端口 18963，
+// 仅在「动态注册被 invalid_redirect_uri 拒绝且回调端口恰为 18963」时兜底使用。
+const (
+	oauthFallbackClientID          = "wb_dyn_eEAHIMT3XQA58pNFLlNTLGYdzBSrIDRh"
+	oauthFallbackClientRedirectURI = "http://localhost:18963/callback"
+)
+
+// isInvalidRedirectURIErr 动态注册是否因 redirect_uri 通道规则被拒。
+func isInvalidRedirectURIErr(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "invalid_redirect_uri")
+}
+
+// 授权流有效期：覆盖腾讯账号扫码/密码登录所需时间
+const oauthFlowTTL = 10 * time.Minute
+
+// ------------------------- 常驻 loopback 回调服务 -------------------------
+
+// oauthLoopbackServer 常驻回调服务：进程存活期间保持端口监听，按 state 分发到
+// 对应授权流。避免「浏览器授权完成跳回时本地端口已关闭 → 连接被拒、授权码丢失」，
+// 也避免重复发起授权时旧页签跳回触发 state 校验误报。
+type oauthLoopbackServer struct {
+	srv  *http.Server
+	port int
+}
+
+var (
+	oauthLoopbackMu      sync.Mutex
+	oauthLoopbackServers = make(map[int]*oauthLoopbackServer) // 端口 → 常驻回调服务
+)
+
+// ensureLoopbackServer 取指定端口的常驻回调服务，不存在则创建（IPv4+IPv6 双栈）。
+func ensureLoopbackServer(port int) (*oauthLoopbackServer, error) {
+	oauthLoopbackMu.Lock()
+	defer oauthLoopbackMu.Unlock()
+	if s, ok := oauthLoopbackServers[port]; ok {
+		return s, nil
+	}
+	l4, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/callback", handleLoopbackCallback)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		writeCallbackPage(w, false, "无效的回调访问，请从 go-stock 发起授权")
+	})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	s := &oauthLoopbackServer{srv: srv, port: port}
+	go func() { _ = srv.Serve(l4) }()
+	// 双栈：浏览器把 localhost 解析为 ::1 时也能连通（IPv6 失败不阻塞）
+	if l6, err := net.Listen("tcp6", net.JoinHostPort("::1", strconv.Itoa(port))); err == nil {
+		go func() { _ = srv.Serve(l6) }()
+	}
+	oauthLoopbackServers[port] = s
+	return s, nil
+}
+
+// handleLoopbackCallback 按 state 分发回调。找不到对应授权流时给出明确的
+// 「已失效/超时，请重新授权」提示，而不是让浏览器面对连接被拒绝。
+func handleLoopbackCallback(w http.ResponseWriter, r *http.Request) {
+	state := r.URL.Query().Get("state")
+	oauthFlowMu.Lock()
+	flow, ok := oauthStates[state]
+	oauthFlowMu.Unlock()
+	if !ok || flow == nil {
+		writeCallbackPage(w, false, "授权链接已失效或已超时，请回到 go-stock 重新点击「授权登录」，并在最新打开的页面完成授权")
+		return
+	}
+	(&MCPServerApi{}).handleOAuthCallback(w, r, flow)
+}
+
+// writeCallbackPage 输出授权结果提示页
+func writeCallbackPage(w http.ResponseWriter, ok bool, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	title := map[bool]string{true: "✅ 授权成功", false: "❌ 授权失败"}[ok]
+	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><title>go-stock MCP 授权</title></head>
+<body style="font-family:system-ui;text-align:center;padding-top:60px">
+<h2>%s</h2><p style="color:#666">%s</p><p style="color:#999">此页面可关闭，返回 go-stock 继续操作</p>
+<script>setTimeout(()=>window.close(),3000)</script></body></html>`, title, msg)
+}
 
 // ------------------------- 凭证加解密（AES-256-GCM） -------------------------
 
@@ -326,10 +413,10 @@ func (a *MCPServerApi) StartOAuth(ctx context.Context, id uint) (string, error) 
 		return "", err
 	}
 
-	// 清理同服务器旧流程
+	// 清理同服务器旧流程（旧页签稍后跳回会得到「已失效」提示页，不会误报）
 	oauthFlowMu.Lock()
-	if old, ok := oauthFlows[id]; ok && old.Server != nil {
-		_ = old.Server.Close()
+	if old, ok := oauthFlows[id]; ok {
+		delete(oauthStates, old.State)
 	}
 	delete(oauthFlows, id)
 	oauthFlowMu.Unlock()
@@ -339,18 +426,18 @@ func (a *MCPServerApi) StartOAuth(ctx context.Context, id uint) (string, error) 
 		return "", err
 	}
 
-	// 找可用回调端口
-	var ln net.Listener
+	// 找可用回调端口：确保该端口有常驻回调服务（进程存活期间一直监听）
 	var redirectURI string
+	var loopback *oauthLoopbackServer
 	for _, port := range oauthCallbackPorts {
-		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-		if err == nil {
-			ln = l
+		lb, lerr := ensureLoopbackServer(port)
+		if lerr == nil {
+			loopback = lb
 			redirectURI = fmt.Sprintf("http://localhost:%d/callback", port)
 			break
 		}
 	}
-	if ln == nil {
+	if loopback == nil {
 		return "", fmt.Errorf("回调端口 %d-%d 均被占用", oauthCallbackPorts[0], oauthCallbackPorts[len(oauthCallbackPorts)-1])
 	}
 
@@ -362,20 +449,30 @@ func (a *MCPServerApi) StartOAuth(ctx context.Context, id uint) (string, error) 
 	} else {
 		reg, rerr := registerOAuthClient(ctx, as, redirectURI)
 		if rerr != nil {
-			_ = ln.Close()
-			return "", rerr
+			// AS 已拒绝 loopback 回调的全新动态注册：回调端口恰为 18963 时
+			// 兜底使用预注册公共客户端；端口被占则给出明确指引
+			if isInvalidRedirectURIErr(rerr) {
+				if redirectURI == oauthFallbackClientRedirectURI {
+					clientID = oauthFallbackClientID
+					logger.SugaredLogger.Warnf("MCP 动态注册被拒（%v），回退使用预注册公共客户端", rerr)
+				} else {
+					return "", fmt.Errorf("动态注册被拒且端口 %d 被占用（预注册客户端仅支持 %s 回调端口），请释放端口后重试: %w",
+						loopback.port, oauthFallbackClientRedirectURI, rerr)
+				}
+			} else {
+				return "", rerr
+			}
+		} else {
+			clientID = reg.ClientID
 		}
-		clientID = reg.ClientID
 	}
 
 	verifier, challenge, err := generatePKCE()
 	if err != nil {
-		_ = ln.Close()
 		return "", err
 	}
 	state, err := randomState()
 	if err != nil {
-		_ = ln.Close()
 		return "", err
 	}
 
@@ -384,7 +481,6 @@ func (a *MCPServerApi) StartOAuth(ctx context.Context, id uint) (string, error) 
 	// 构造授权 URL
 	au, err := url.Parse(as.AuthorizationEndpoint)
 	if err != nil {
-		_ = ln.Close()
 		return "", err
 	}
 	q := au.Query()
@@ -400,40 +496,34 @@ func (a *MCPServerApi) StartOAuth(ctx context.Context, id uint) (string, error) 
 	au.RawQuery = q.Encode()
 
 	flow := &oauthPendingFlow{
+		ServerID:    id,
 		State:       state,
 		Verifier:    verifier,
 		ClientID:    clientID,
 		RedirectURI: redirectURI,
 		TokenURL:    as.TokenEndpoint,
+		Port:        loopback.port,
 		CreatedAt:   time.Now(),
 	}
 
-	mux := http.NewServeMux()
-	srv := &http.Server{Handler: mux}
-	flow.Server = srv
-
-	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
-		a.handleOAuthCallback(w, r, id, flow)
-	})
-
-	// 回调服务：授权完成或 3 分钟超时自动关闭
-	go func() {
-		_ = srv.Serve(ln)
-	}()
-	go func() {
-		time.Sleep(3 * time.Minute)
-		oauthFlowMu.Lock()
-		if f, ok := oauthFlows[id]; ok && f == flow {
-			_ = srv.Close()
-			delete(oauthFlows, id)
-			a.UpdateStatus(id, "unauthorized", "授权超时未完成，请重试")
-		}
-		oauthFlowMu.Unlock()
-	}()
-
 	oauthFlowMu.Lock()
 	oauthFlows[id] = flow
+	oauthStates[state] = flow
 	oauthFlowMu.Unlock()
+
+	// 超时：仅把授权流从分发表移除（常驻回调服务不关闭），
+	// 之后浏览器跳回会得到「已失效，请重新授权」提示页
+	go func() {
+		time.Sleep(oauthFlowTTL)
+		oauthFlowMu.Lock()
+		still := oauthFlows[flow.ServerID] == flow
+		oauthFlowMu.Unlock()
+		if !still {
+			return
+		}
+		cleanupFlow(flow.ServerID, flow)
+		a.UpdateStatus(flow.ServerID, "unauthorized", "授权超时未完成，请重新点击「授权登录」")
+	}()
 
 	// 先保存 client_id/端点信息（token 字段为空），注册信息不因超时丢失
 	_ = a.SaveAuthConfig(id, &MCPAuthConfig{
@@ -449,31 +539,17 @@ func (a *MCPServerApi) StartOAuth(ctx context.Context, id uint) (string, error) 
 	return au.String(), nil
 }
 
-// handleOAuthCallback loopback 回调：校验 state → code 换 token → 加密落库
-func (a *MCPServerApi) handleOAuthCallback(w http.ResponseWriter, r *http.Request, id uint, flow *oauthPendingFlow) {
-	writeResult := func(ok bool, msg string) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		status := "failed"
-		if ok {
-			status = "success"
-		}
-		fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><title>go-stock MCP 授权</title></head>
-<body style="font-family:system-ui;text-align:center;padding-top:60px">
-<h2>%s</h2><p style="color:#666">%s</p><p style="color:#999">此页面可关闭，返回 go-stock 继续操作</p>
-<script>setTimeout(()=>window.close(),3000)</script></body></html>`, map[bool]string{true: "✅ 授权成功", false: "❌ 授权失败"}[ok], msg)
-		_ = status
-	}
+// handleOAuthCallback loopback 回调：code 换 token → 加密落库。
+// state 已由 handleLoopbackCallback 按 oauthStates 校验分发。
+func (a *MCPServerApi) handleOAuthCallback(w http.ResponseWriter, r *http.Request, flow *oauthPendingFlow) {
+	writeResult := func(ok bool, msg string) { writeCallbackPage(w, ok, msg) }
+	id := flow.ServerID
 
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
 		writeResult(false, "授权服务器返回错误: "+e+" "+q.Get("error_description"))
 		cleanupFlow(id, flow)
 		a.UpdateStatus(id, "unauthorized", "授权被拒绝: "+e)
-		return
-	}
-	if q.Get("state") != flow.State {
-		writeResult(false, "state 校验失败（可能为过期或伪造的回调）")
-		cleanupFlow(id, flow)
 		return
 	}
 	code := q.Get("code")
@@ -529,10 +605,10 @@ func cleanupFlow(id uint, flow *oauthPendingFlow) {
 	if f, ok := oauthFlows[id]; ok && f == flow {
 		delete(oauthFlows, id)
 	}
-	oauthFlowMu.Unlock()
-	if flow.Server != nil {
-		_ = flow.Server.Close()
+	if s, ok := oauthStates[flow.State]; ok && s == flow {
+		delete(oauthStates, flow.State)
 	}
+	oauthFlowMu.Unlock()
 }
 
 // exchangeOAuthCode authorization_code + PKCE 换 token

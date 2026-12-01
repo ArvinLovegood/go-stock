@@ -151,10 +151,24 @@ onBeforeUnmount(() => {
   heatChart?.dispose()
 })
 
+// 行业/概念单元格：行业蓝标签 + 概念紫标签（数据来自 all_stock_info 全市场快照，可能为空）
+function sectorCell(row) {
+  if (!row.industry && !row.concept) return h('span', {style: {color: '#999'}}, '-')
+  const nodes = []
+  if (row.industry) {
+    nodes.push(h(NTag, {size: 'tiny', type: 'primary', bordered: false, style: 'margin-right:4px;'}, {default: () => row.industry}))
+  }
+  if (row.concept) {
+    nodes.push(h(NTag, {size: 'tiny', type: 'info', bordered: false}, {default: () => row.concept}))
+  }
+  return nodes
+}
+
 const hotColumns = [
   {title: '#', key: 'rank', width: 50, render: (row, idx) => idx + 1},
   {title: '代码', key: 'stockCode', width: 80},
   {title: '名称', key: 'stockName', width: 110, ellipsis: {tooltip: true}},
+  {title: '行业/概念', key: 'industry', width: 180, ellipsis: {tooltip: true}, render: sectorCell},
   {title: '异动次数', key: 'count', width: 90, sorter: (a, b) => a.count - b.count},
   {title: '连续天数', key: 'streak', width: 90, sorter: (a, b) => a.streak - b.streak,
     render: (row) => row.streak >= 3
@@ -170,6 +184,7 @@ const hotColumns = [
 const newColumns = [
   {title: '代码', key: 'stockCode', width: 80},
   {title: '名称', key: 'stockName', width: 110, ellipsis: {tooltip: true}},
+  {title: '行业/概念', key: 'industry', width: 170, ellipsis: {tooltip: true}, render: sectorCell},
   {title: '今日次数', key: 'count', width: 90, sorter: (a, b) => a.count - b.count},
   {title: '首次异动', key: 'firstSeen', width: 160},
   {title: '异动类型', key: 'types', ellipsis: {tooltip: true}},
@@ -235,6 +250,14 @@ const eventColumns = [
       {default: () => row.market === 1 ? '沪' : row.market === 2 ? '北' : '深'})},
   {title: '代码', key: 'stockCode', width: 90},
   {title: '名称', key: 'stockName', width: 120, ellipsis: {tooltip: true}},
+  {title: '行业', key: 'industry', width: 100,
+    render: (row) => row.industry
+      ? h(NTag, {size: 'tiny', type: 'primary', bordered: false}, {default: () => row.industry})
+      : h('span', {style: {color: '#999'}}, '-')},
+  {title: '概念', key: 'concept', width: 200, ellipsis: {tooltip: true},
+    render: (row) => row.concept
+      ? h(NTag, {size: 'tiny', type: 'info', bordered: false}, {default: () => row.concept})
+      : h('span', {style: {color: '#999'}}, '-')},
   {title: '异动类型', key: 'typeName', width: 130, ellipsis: {tooltip: true},
     render: (row) => {
       const trend = bullBearTrend(row.typeName)

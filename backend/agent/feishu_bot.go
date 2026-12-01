@@ -31,19 +31,43 @@ import (
 // 通过 larkws 长连接接收 im.message.receive_v1 事件，调用 StockAiAgent.ChatWithContext
 // 完成 AI 对话，再通过 lark.Client 的 Im.Message.Reply API 回复 interactive 卡片 2.0。
 type FeishuBot struct {
-	mu          sync.Mutex
-	wsClient    *larkws.Client // 长连接客户端（接收事件）
-	apiClient   *lark.Client   // API 客户端（发送消息）
-	cancel      context.CancelFunc
-	appID       string
-	appSecret   string
+	mu        sync.Mutex
+	wsClient  *larkws.Client // 长连接客户端（接收事件）
+	apiClient *lark.Client   // API 客户端（发送消息）
+	cancel    context.CancelFunc
+	appID     string
+	appSecret string
+	running   bool
+}
+
+// feishuBotAIConfig AI 相关设置快照。
+// 每条消息处理前从数据库重新加载，设置页修改（Agent 模式、AI 配置、提示词等）即时生效，无需重启机器人。
+type feishuBotAIConfig struct {
 	aiConfigId  int    // 使用的 AI 配置 ID
 	sysPromptId int    // 系统提示词 ID（0 = 默认）
 	thinking    bool   // 是否启用思考模式
 	enableTools bool   // 是否启用工具调用（false 时走单轮 chat）
-	memory      bool   // 是否启用多轮记忆（默认关闭：群聊场景历史对话意义有限且挤占上下文）
-	agentMode   string // Agent 模式：react/plan_execute/deepagents（空=自动判断）
-	running     bool
+	memory      bool   // 是否启用多轮记忆
+	agentMode   string // Agent 模式：react/plan_execute/deepagents/direct（空=自动判断）
+}
+
+// loadFeishuAIConfig 从设置加载 AI 相关配置快照（每次调用都读库，保证拿到最新配置）
+func loadFeishuAIConfig() feishuBotAIConfig {
+	cfg := data.GetSettingConfig()
+	ai := feishuBotAIConfig{}
+	if cfg == nil {
+		return ai
+	}
+	ai.aiConfigId = cfg.FeishuBotAiConfigId
+	if ai.aiConfigId <= 0 && len(cfg.AiConfigs) > 0 {
+		ai.aiConfigId = int(cfg.AiConfigs[0].ID)
+	}
+	ai.sysPromptId = cfg.FeishuBotSysPromptId
+	ai.thinking = cfg.FeishuBotThinking
+	ai.enableTools = cfg.FeishuBotEnableTools
+	ai.memory = cfg.FeishuBotMemoryEnable
+	ai.agentMode = cfg.FeishuBotAgentMode
+	return ai
 }
 
 // NewFeishuBot 根据当前配置创建机器人实例；配置缺失返回 nil
@@ -67,14 +91,8 @@ func NewFeishuBot() *FeishuBot {
 		return nil
 	}
 	return &FeishuBot{
-		appID:       appID,
-		appSecret:   appSecret,
-		aiConfigId:  aiConfigId,
-		sysPromptId: cfg.FeishuBotSysPromptId,
-		thinking:    cfg.FeishuBotThinking,
-		enableTools: cfg.FeishuBotEnableTools,
-		memory:      cfg.FeishuBotMemoryEnable,
-		agentMode:   cfg.FeishuBotAgentMode,
+		appID:     appID,
+		appSecret: appSecret,
 	}
 }
 
@@ -133,8 +151,9 @@ func (b *FeishuBot) Start(ctx context.Context) error {
 		b.mu.Unlock()
 	}()
 
+	aiCfg := loadFeishuAIConfig()
 	logger.SugaredLogger.Infof("feishu bot starting (app_id=%s, ai_config_id=%d, tools=%v, thinking=%v, memory=%v)",
-		b.appID, b.aiConfigId, b.enableTools, b.thinking, b.memory)
+		b.appID, aiCfg.aiConfigId, aiCfg.enableTools, aiCfg.thinking, aiCfg.memory)
 
 	// Start 阻塞；ctx 取消时调用 Close 关闭连接
 	go func() {
@@ -304,9 +323,12 @@ func (b *FeishuBot) callAgent(ctx context.Context, question, sessionID string, o
 		}
 	}()
 
+	// 每条消息处理前重新加载设置快照，使设置页修改即时生效（无需重启机器人）
+	ai := loadFeishuAIConfig()
+
 	// direct 模式：跳过 eino Agent 框架，直接用 NewDeepSeekOpenAi + AskAiWithTools
-	if b.agentMode == "direct" {
-		reply := b.askDirectWithTools(ctx, question, sessionID)
+	if ai.agentMode == "direct" {
+		reply := b.askDirectWithTools(ctx, ai, question, sessionID)
 		if strings.TrimSpace(reply) != "" {
 			logger.SugaredLogger.Infof("feishu bot direct AI reply: len=%d preview=%q", len(reply), truncate(reply, 200))
 		} else {
@@ -319,7 +341,7 @@ func (b *FeishuBot) callAgent(ctx context.Context, question, sessionID string, o
 	// Agent 模式：重试 + 兜底
 	return callAgentWithRetry(
 		func() string {
-			reply := b.askAgentOnce(ctx, question, sessionID, onStep)
+			reply := b.askAgentOnce(ctx, ai, question, sessionID, onStep)
 			if strings.TrimSpace(reply) != "" {
 				logger.SugaredLogger.Infof("feishu bot AI reply: len=%d preview=%q", len(reply), truncate(reply, 200))
 			} else {
@@ -331,7 +353,7 @@ func (b *FeishuBot) callAgent(ctx context.Context, question, sessionID string, o
 		func() string {
 			logger.SugaredLogger.Warnf("feishu bot agent empty after retries, falling back to direct OpenAI, session=%s",
 				sessionID)
-			reply := b.askAIFallback(ctx, question)
+			reply := b.askAIFallback(ctx, ai, question)
 			if reply != "" {
 				logger.SugaredLogger.Infof("feishu bot fallback reply: len=%d preview=%q", len(reply), truncate(reply, 200))
 			}
@@ -378,31 +400,32 @@ func callAgentWithRetry(askOnce, fallback func() string, maxRetries int, sleep f
 // DeepAgents 长任务（表现为 context deadline exceeded），与主应用策略冲突。
 // 停止机器人时父 ctx（飞书事件 ctx）仍可级联取消进行中的调用。
 // onStep 非空时实时回调 [STEP] 阶段/工具日志（用于进度卡片展示）。
-func (b *FeishuBot) askAgentOnce(ctx context.Context, question, sessionID string, onStep func(step string)) string {
+func (b *FeishuBot) askAgentOnce(ctx context.Context, ai feishuBotAIConfig, question, sessionID string, onStep func(step string)) string {
 	agentApi := NewStockAiAgentApi()
 	var sysPromptId *int
-	if b.sysPromptId > 0 {
-		id := b.sysPromptId
+	if ai.sysPromptId > 0 {
+		id := ai.sysPromptId
 		sysPromptId = &id
 	}
 
-	// agentMode: 优先使用配置的 Agent 模式（react/plan_execute/deepagents）；
-	// 未配置时 enableTools=true 默认 react，enableTools=false 传 "" 由 classifyComplexity 自动判断。
-	agentMode := b.agentMode
-	if agentMode == "" && b.enableTools {
-		agentMode = "react"
+	// agentMode: react/plan_execute/deepagents 按配置直传；
+	// auto（或旧数据的空值）不传具体模式，由 GetStockAiAgent 内 classifyComplexity 按问题复杂度自动判断。
+	// 注意：不要再把空值强制成 react——那会让设置页的「自动」选项形同虚设。
+	agentMode := ai.agentMode
+	if agentMode == "auto" {
+		agentMode = ""
 	}
 
 	logger.SugaredLogger.Infof("feishu bot calling AI: config_id=%d tools=%v thinking=%v mode=%q session=%s question=%q",
-		b.aiConfigId, b.enableTools, b.thinking, agentMode, sessionID, truncate(question, 200))
+		ai.aiConfigId, ai.enableTools, ai.thinking, agentMode, sessionID, truncate(question, 200))
 
 	ch := agentApi.ChatWithContext(ctx, ChatRequest{
-		Question:   question,
-		AIConfigID: b.aiConfigId,
-		SysPromptID: sysPromptId,
-		MemoryMode:  b.memory, // memoryMode：默认关闭（设置页 feishuBotMemoryEnable 开启）
-		MemoryCount: 1,        // memoryCount：开启后仅加载最近一轮对话（ChatMemoryService 内部 ×2 = 用户+助手各 1 条）
-		ThinkingMode: b.thinking,
+		Question:     question,
+		AIConfigID:   ai.aiConfigId,
+		SysPromptID:  sysPromptId,
+		MemoryMode:   ai.memory, // memoryMode：默认关闭（设置页 feishuBotMemoryEnable 开启）
+		MemoryCount:  1,         // memoryCount：开启后仅加载最近一轮对话（ChatMemoryService 内部 ×2 = 用户+助手各 1 条）
+		ThinkingMode: ai.thinking,
 		AgentMode:    agentMode,
 		// SysPromptOverride 留空（使用 SysPromptID）
 		SessionIDOverride: sessionID,
@@ -420,7 +443,7 @@ func (b *FeishuBot) askAgentOnce(ctx context.Context, question, sessionID string
 //
 // 当 enableTools=false 时传入空 tools 列表，AskAiWithTools 内部自动降级为 AskAi。
 // 适合不需要 Agent 多轮规划、但需要工具调用获取实时数据的场景。
-func (b *FeishuBot) askDirectWithTools(ctx context.Context, question, sessionID string) string {
+func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig, question, sessionID string) string {
 	defer func() {
 		if r := recover(); r != nil {
 			logger.SugaredLogger.Errorf("panic in feishu bot askDirectWithTools: %v", r)
@@ -433,7 +456,7 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, question, sessionID 
 		return ""
 	}
 
-	aiConfigId := b.aiConfigId
+	aiConfigId := ai.aiConfigId
 	if aiConfigId <= 0 {
 		aiConfigId = int(cfg.AiConfigs[0].ID)
 	}
@@ -450,8 +473,8 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, question, sessionID 
 
 	// 加载系统提示词（配置了 sysPromptId 则用配置的，否则用默认）
 	sysPrompt := ""
-	if b.sysPromptId > 0 {
-		sysPrompt = data.NewPromptTemplateApi().GetPromptTemplateByID(b.sysPromptId)
+	if ai.sysPromptId > 0 {
+		sysPrompt = data.NewPromptTemplateApi().GetPromptTemplateByID(ai.sysPromptId)
 	}
 	if sysPrompt == "" {
 		sysPrompt = "你是一个专业的股票分析助手。请通过工具调用获取实时数据，给出专业的分析。如果无法获取实时数据，请根据你的知识给出参考性分析，并明确说明数据可能不是最新的。"
@@ -469,11 +492,11 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, question, sessionID 
 
 	// 获取工具：enableTools=true 时按问题相关性过滤；false 时传空（AskAiWithTools 内部降级为 AskAi）
 	var tools []data.Tool
-	if b.enableTools {
+	if ai.enableTools {
 		tools = data.ToolsForQuestion(question)
 	}
 	logger.SugaredLogger.Infof("feishu bot direct mode: config_id=%d tools=%d thinking=%v session=%s question=%q",
-		aiConfigId, len(tools), b.thinking, sessionID, truncate(question, 200))
+		aiConfigId, len(tools), ai.thinking, sessionID, truncate(question, 200))
 
 	ch := make(chan map[string]any, 512)
 	go func() {
@@ -482,7 +505,7 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, question, sessionID 
 				logger.SugaredLogger.Errorf("panic in feishu bot askDirectWithTools goroutine: %v", r)
 			}
 		}()
-		data.AskAiWithTools(oai, fmt.Errorf("feishu bot direct"), msg, ch, questionWithTime, tools, b.thinking)
+		data.AskAiWithTools(oai, fmt.Errorf("feishu bot direct"), msg, ch, questionWithTime, tools, ai.thinking)
 	}()
 
 	// 收集回复：code!=0 且 content 非空（跳过 reasoning_content 和错误）
@@ -514,7 +537,7 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, question, sessionID 
 // 参考 qq_bot.go askAIFallback 的实现方式，用 NewDeepSeekOpenAi + AskAi 发起
 // 无工具流式 chat completion（2 分钟独立超时）。可应对 eino msgFuture fork 丢失
 // Content、推理模型 token 耗尽 finish_reason=length、工具调用异常等场景。
-func (b *FeishuBot) askAIFallback(ctx context.Context, question string) string {
+func (b *FeishuBot) askAIFallback(ctx context.Context, ai feishuBotAIConfig, question string) string {
 	defer func() {
 		if r := recover(); r != nil {
 			logger.SugaredLogger.Errorf("panic in feishu bot askAIFallback: %v", r)
@@ -527,7 +550,7 @@ func (b *FeishuBot) askAIFallback(ctx context.Context, question string) string {
 		return ""
 	}
 
-	aiConfigId := b.aiConfigId
+	aiConfigId := ai.aiConfigId
 	if aiConfigId <= 0 {
 		aiConfigId = int(cfg.AiConfigs[0].ID)
 	}

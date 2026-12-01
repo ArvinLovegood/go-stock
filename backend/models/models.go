@@ -48,6 +48,9 @@ type TdxUnusualEvent struct {
 	TypeName   string    `json:"typeName" gorm:"uniqueIndex:idx_unique_tdx_unusual;index;size:32"`   // 异动类型名称（大单托盘/加速拉升等）
 	Value      string    `json:"value" gorm:"size:64"`                                               // 异动展示数值（价格/手数/涨跌幅等）
 	CreatedAt  time.Time `json:"createdAt" gorm:"autoCreateTime"`
+	// Industry/Concept 所属行业与概念，查询时从 all_stock_info 全市场快照批量关联补充，不落库
+	Industry string `json:"industry" gorm:"-"`
+	Concept  string `json:"concept" gorm:"-"`
 }
 
 func (TdxUnusualEvent) TableName() string {

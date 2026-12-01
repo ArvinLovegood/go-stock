@@ -7908,6 +7908,8 @@ export namespace models {
 	    value: string;
 	    // Go type: time
 	    createdAt: any;
+	    industry: string;
+	    concept: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new TdxUnusualEvent(source);
@@ -7924,6 +7926,8 @@ export namespace models {
 	        this.typeName = source["typeName"];
 	        this.value = source["value"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.industry = source["industry"];
+	        this.concept = source["concept"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

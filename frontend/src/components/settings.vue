@@ -291,7 +291,8 @@ onMounted(() => {
       enableTools: res.feishuBotEnableTools !== false,
       thinking: res.feishuBotThinking === true,
       memoryEnable: res.feishuBotMemoryEnable === true,
-      agentMode: res.feishuBotAgentMode || 'react',
+      // 兼容旧数据：历史上「自动」用空串表示，统一映射为 'auto'，避免 || 'react' 把它错误显示成快速模式
+      agentMode: res.feishuBotAgentMode || 'auto',
       status: 'stopped'
     }
     formValue.value.localPush = {
@@ -721,13 +722,14 @@ function promptTemplateOptions() {
 }
 
 // 飞书应用机器人「Agent 模式」下拉选项
+// 注意：不能用空字符串表示「自动」——空值保存后会被 || 'react' 回退逻辑覆盖，表现为切换模式保存无效
 function agentModeOptions() {
   return [
     { label: '快速模式（React，多轮工具调用）', value: 'react' },
     { label: '规划模式（先规划再执行）', value: 'plan_execute' },
     { label: '深度模式（任务规划+子Agent委派）', value: 'deepagents' },
     { label: '直接模式（跳过Agent框架，直连OpenAI+工具调用）', value: 'direct' },
-    { label: '自动（根据问题复杂度判断）', value: '' }
+    { label: '自动（根据问题复杂度判断）', value: 'auto' }
   ]
 }
 
@@ -769,7 +771,7 @@ function importConfig() {
         enableTools: config.feishuBotEnableTools !== false,
         thinking: config.feishuBotThinking === true,
         memoryEnable: config.feishuBotMemoryEnable === true,
-        agentMode: config.feishuBotAgentMode || 'react',
+        agentMode: config.feishuBotAgentMode || 'auto',
         status: formValue.value.feishuBot.status || 'stopped'
       }
       formValue.value.localPush = {
