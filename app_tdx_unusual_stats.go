@@ -7,19 +7,20 @@ import (
 	"encoding/json"
 
 	"go-stock/backend/data"
+	tdxapi "go-stock/backend/data/tdx"
 
 	"github.com/tidwall/gjson"
 )
 
-// GetTdxUnusualDashboard 近 days 日异动统计汇总（今日概览/逐日趋势/活跃股排行/
-// 类型分布/分时热度/今日首次异动/市场分布）。days<=0 默认 10，hotTopN<=0 默认 30。
+// GetTdxUnusualDashboard 近 days 日异动统计汇总（今日概览/今日类型分布/逐日趋势/活跃股排行/
+// 类型分布/板块概念统计/分时热度/今日首次异动/市场分布）。days<=0 默认 10，hotTopN<=0 默认 30。
 func (a *App) GetTdxUnusualDashboard(days int, hotTopN int) *data.TdxUnusualDashboard {
-	return data.GetTdxUnusualDashboard(days, hotTopN)
+	return tdxapi.GetTdxUnusualDashboard(days, hotTopN)
 }
 
 // GetTdxUnusualTypeLeaders 异动类型 → 领先股票（近 days 日，每种类型异动次数 Top 股票）。
 func (a *App) GetTdxUnusualTypeLeaders(days int, topN int) []map[string]any {
-	return data.QueryTdxUnusualTypeLeaders(days, topN)
+	return tdxapi.QueryTdxUnusualTypeLeaders(days, topN)
 }
 
 // GetTdxUnusualEventList 异动明细服务端分页查询。
@@ -28,7 +29,7 @@ func (a *App) GetTdxUnusualTypeLeaders(days int, topN int) []map[string]any {
 func (a *App) GetTdxUnusualEventList(query map[string]any) *data.TdxUnusualEventPage {
 	raw, err := json.Marshal(query)
 	if err != nil {
-		return data.QueryTdxUnusualEventPage(1, 20, "", "", nil, "", "", "")
+		return tdxapi.QueryTdxUnusualEventPage(1, 20, "", "", nil, "", "", "")
 	}
 	args := gjson.ParseBytes(raw)
 	typeNames := make([]string, 0)
@@ -37,7 +38,7 @@ func (a *App) GetTdxUnusualEventList(query map[string]any) *data.TdxUnusualEvent
 			typeNames = append(typeNames, t.String())
 		}
 	}
-	return data.QueryTdxUnusualEventPage(
+	return tdxapi.QueryTdxUnusualEventPage(
 		int(args.Get("page").Int()),
 		int(args.Get("pageSize").Int()),
 		args.Get("stockCode").String(),
@@ -51,5 +52,5 @@ func (a *App) GetTdxUnusualEventList(query map[string]any) *data.TdxUnusualEvent
 
 // GetTdxUnusualTypeOptions 异动类型下拉选项（全部去重类型名）。
 func (a *App) GetTdxUnusualTypeOptions() []string {
-	return data.QueryTdxUnusualTypeOptions()
+	return tdxapi.QueryTdxUnusualTypeOptions()
 }

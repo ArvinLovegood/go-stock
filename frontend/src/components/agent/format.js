@@ -5,7 +5,21 @@
 import DOMPurify from 'dompurify'
 
 // AI 输出属不可信输入：所有 MdPreview 渲染前经 DOMPurify 消毒，拦截脚本注入/onerror 等 XSS 载荷
+// 通过 afterSanitizeAttributes 钩子为输出中的所有 <a>（markdown 链接 + linkify 自动链接）统一加上
+// target="_blank"，配合 main.js 的全局外链点击委托在系统浏览器新窗口打开
+let anchorTargetHookInstalled = false
+function ensureAnchorTargetHook() {
+  if (anchorTargetHookInstalled) return
+  anchorTargetHookInstalled = true
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName !== 'A' || !node.hasAttribute('href')) return
+    node.setAttribute('target', '_blank')
+    node.setAttribute('rel', 'noopener noreferrer')
+  })
+}
+
 export function sanitizeMd(html) {
+  ensureAnchorTargetHook()
   return DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true, svg: true, svgFilters: true },
     ADD_ATTR: ['target']

@@ -1,7 +1,7 @@
 package tools
 
 import (
-	"go-stock/backend/data"
+	futures "go-stock/backend/data/futures"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
@@ -36,7 +36,7 @@ func GetBinanceFuturesTools() []tool.BaseTool {
 			},
 		},
 		func(args string) (string, error) {
-			return data.BinanceFuturesMarketMarkdown(args)
+			return futures.BinanceFuturesMarketMarkdown(args)
 		},
 	))
 
@@ -61,7 +61,7 @@ func GetBinanceFuturesTools() []tool.BaseTool {
 			},
 		},
 		func(args string) (string, error) {
-			return data.BinanceFuturesKLineMarkdown(args)
+			return futures.BinanceFuturesKLineMarkdown(args)
 		},
 	))
 
@@ -87,7 +87,7 @@ func GetBinanceFuturesTools() []tool.BaseTool {
 			},
 		},
 		func(args string) (string, error) {
-			return data.BinanceFuturesDerivativesMarkdown(args)
+			return futures.BinanceFuturesDerivativesMarkdown(args)
 		},
 	))
 

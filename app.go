@@ -12,6 +12,20 @@ import (
 	"go-stock/backend/agent"
 	"go-stock/backend/agent/tools"
 	"go-stock/backend/data"
+	stockcode "go-stock/backend/data/code"
+	emapi "go-stock/backend/data/eastmoney"
+	fundapi "go-stock/backend/data/fund"
+	futures "go-stock/backend/data/futures"
+	httpclient "go-stock/backend/data/httpclient"
+	klineapi "go-stock/backend/data/kline"
+	llmapi "go-stock/backend/data/llm"
+	markdownapi "go-stock/backend/data/markdown"
+	newsapi "go-stock/backend/data/news"
+	signalapi "go-stock/backend/data/signal"
+	stockapi "go-stock/backend/data/stock"
+	tdxapi "go-stock/backend/data/tdx"
+	toolkit "go-stock/backend/data/toolkit"
+	toolsapi "go-stock/backend/data/tools"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/machineid"
@@ -50,7 +64,7 @@ type App struct {
 	cron         *cron.Cron
 	cronEntrys   map[string]cron.EntryID
 	cronEntrysMu sync.Mutex
-	AiTools      []data.Tool
+	AiTools      []toolkit.Tool
 	toolsOnce    sync.Once
 	// SponsorInfo 会被定时任务（CheckUpdate）写入、Wails 绑定（GetSponsorInfo）与 isVip 并发读取，
 	// 必须 sponsorMu 保护，否则触发 runtime "concurrent map writes" fatal 直接闪退
@@ -88,9 +102,9 @@ func NewApp() *App {
 	}
 }
 
-func (a *App) getAiTools() []data.Tool {
+func (a *App) getAiTools() []toolkit.Tool {
 	a.toolsOnce.Do(func() {
-		a.AiTools = data.Tools(a.AiTools)
+		a.AiTools = toolsapi.Tools(a.AiTools)
 	})
 	return a.AiTools
 }
@@ -180,7 +194,7 @@ func (a *App) CheckDeviceBinding(token string, apiBase string) map[string]any {
 	}
 
 	url := fmt.Sprintf("%s/user/device-check?uuid=%s", apiBase, uuid)
-	resp, err := data.SharedHTTPClient.R().
+	resp, err := httpclient.SharedHTTPClient.R().
 		SetHeader("Authorization", "Bearer "+token).
 		Get(url)
 	if err != nil {
@@ -238,7 +252,7 @@ func (a *App) PromptPlazaRequest(method, apiBase, path string, query map[string]
 	}
 
 	bases := data.PromptPlazaApiBases(apiBase)
-	client := data.CreateHTTPClientWithTimeout(promptPlazaTryTimeout)
+	client := httpclient.CreateHTTPClientWithTimeout(promptPlazaTryTimeout)
 	var lastErr error
 	for i, base := range bases {
 		url := strings.TrimRight(base, "/") + path
@@ -399,7 +413,7 @@ func (a *App) CheckUpdate(flag int) {
 	}
 
 	// 共享客户端超时 300s：GitHub 不可达时手动检查会长时间挂起，必须尽快失败并给出提示
-	apiClient := data.CreateHTTPClientWithTimeout(20 * time.Second)
+	apiClient := httpclient.CreateHTTPClientWithTimeout(20 * time.Second)
 
 	releaseVersion := &models.GitHubReleaseVersion{}
 	if updateChannel == "release" {
@@ -561,18 +575,18 @@ func (a *App) CheckUpdate(flag int) {
 			}
 		}
 
-		useProxy := data.IsGitHubURL(originalDownloadUrl)
+		useProxy := httpclient.IsGitHubURL(originalDownloadUrl)
 		var bestProxy string
 		var proxySpeed float64
 		if useProxy {
 			emitStatus("speedtest", "正在测速选择最快的下载通道，可能需要几秒钟...")
-			bestProxy, proxySpeed = data.SelectFastestProxy(a.ctx, originalDownloadUrl)
+			bestProxy, proxySpeed = httpclient.SelectFastestProxy(a.ctx, originalDownloadUrl)
 		}
 
 		type downloadSource struct{ url, proxy string }
 		var sources []downloadSource
 		if bestProxy != "" && useProxy {
-			sources = append(sources, downloadSource{data.ProxyDownloadURL(originalDownloadUrl, bestProxy), bestProxy})
+			sources = append(sources, downloadSource{httpclient.ProxyDownloadURL(originalDownloadUrl, bestProxy), bestProxy})
 		}
 		sources = append(sources, downloadSource{downloadUrl, ""})
 		if downloadUrl != originalDownloadUrl {
@@ -864,7 +878,7 @@ func (a *App) isVip(sponsorCode string, downloadUrl string, releaseVersion *mode
 
 func (a *App) syncNews() {
 	defer PanicHandler()
-	client := data.SharedHTTPClient
+	client := httpclient.SharedHTTPClient
 	url := fmt.Sprintf("http://go-stock.sparkmemory.top:16666/FinancialNews/json?since=%d", time.Now().Add(-24*time.Hour).Unix())
 	//logger.SugaredLogger.Infof("syncNews:%s", url)
 	resp, err := client.R().SetDoNotParseResponse(true).Get(url)
@@ -896,7 +910,7 @@ func (a *App) syncNews() {
 				IsRed:           isRed,
 				Time:            dataTime.Format("15:04:05"),
 				Source:          GetSource(news.Tags),
-				SentimentResult: data.AnalyzeSentiment(news.Message).Description,
+				SentimentResult: signalapi.AnalyzeSentiment(news.Message).Description,
 			}
 			cnt := int64(0)
 			if telegraph.Title == "" {
@@ -980,10 +994,10 @@ func (a *App) domReady(ctx context.Context) {
 	}
 
 	go func() {
-		go data.NewMarketNewsApi().TelegraphList(30)
-		go data.NewMarketNewsApi().GetSinaNews(30)
-		go data.NewMarketNewsApi().TradingViewNews()
-		go data.NewMarketNewsApi().GetGelonghuiNews()
+		go newsapi.NewMarketNewsApi().TelegraphList(30)
+		go newsapi.NewMarketNewsApi().GetSinaNews(30)
+		go newsapi.NewMarketNewsApi().TradingViewNews()
+		go newsapi.NewMarketNewsApi().GetGelonghuiNews()
 
 		interval := config.RefreshInterval
 		if interval <= 0 {
@@ -1003,8 +1017,8 @@ func (a *App) domReady(ctx context.Context) {
 			a.setCronEntry("MonitorStockPrices", id)
 		}
 		entryID, err := a.cron.AddFunc(fmt.Sprintf("@every %ds", interval+10), func() {
-			//news := data.NewMarketNewsApi().GetNewTelegraph(30)
-			news := data.NewMarketNewsApi().TelegraphList(30)
+			//news := newsapi.NewMarketNewsApi().GetNewTelegraph(30)
+			news := newsapi.NewMarketNewsApi().TelegraphList(30)
 			if data.GetSettingConfig().EnablePushNews {
 				go a.NewsPush(news)
 			}
@@ -1017,7 +1031,7 @@ func (a *App) domReady(ctx context.Context) {
 		}
 
 		entryIDSina, err := a.cron.AddFunc(fmt.Sprintf("@every %ds", interval+10), func() {
-			news := data.NewMarketNewsApi().GetSinaNews(30)
+			news := newsapi.NewMarketNewsApi().GetSinaNews(30)
 			if data.GetSettingConfig().EnablePushNews {
 				go a.NewsPush(news)
 			}
@@ -1030,7 +1044,7 @@ func (a *App) domReady(ctx context.Context) {
 		}
 
 		entryIDTradingViewNews, err := a.cron.AddFunc(fmt.Sprintf("@every %ds", interval+10), func() {
-			news := data.NewMarketNewsApi().TradingViewNews()
+			news := newsapi.NewMarketNewsApi().TradingViewNews()
 			if data.GetSettingConfig().EnablePushNews {
 				go a.NewsPush(news)
 			}
@@ -1043,7 +1057,7 @@ func (a *App) domReady(ctx context.Context) {
 		}
 
 		entryIDGelonghuiNews, err := a.cron.AddFunc(fmt.Sprintf("@every %ds", interval+10), func() {
-			news := data.NewMarketNewsApi().GetGelonghuiNews()
+			news := newsapi.NewMarketNewsApi().GetGelonghuiNews()
 			if data.GetSettingConfig().EnablePushNews {
 				go a.NewsPush(news)
 			}
@@ -1059,7 +1073,7 @@ func (a *App) domReady(ctx context.Context) {
 	// 政策新闻后台定时抓取（全部门聚合，自动入库，每 5 分钟一次）
 	go func() {
 		scrapePolicyNews := func() {
-			items := data.NewPolicyNewsApi().GetAllDeptPolicyNews(100)
+			items := newsapi.NewPolicyNewsApi().GetAllDeptPolicyNews(100)
 			logger.SugaredLogger.Infof("政策新闻后台抓取完成，共 %d 条", len(*items))
 			go runtime.EventsEmit(a.ctx, "policyNewsUpdated", len(*items))
 		}
@@ -1176,7 +1190,7 @@ func (a *App) domReady(ctx context.Context) {
 	go MonitorStockPrices(a)
 	if config.EnableFund {
 		go MonitorFundPrices(a)
-		go data.NewFundApi().AllFund()
+		go fundapi.NewFundApi().AllFund()
 	}
 	// AI 推荐股票价格监控
 	go MonitorAiRecommendStockPrices(a)
@@ -1196,10 +1210,10 @@ func (a *App) domReady(ctx context.Context) {
 	}()
 	// 板块资金流向数据采集（交易日每60秒）
 	go func() {
-		data.NewBKFundFlowApi().FetchAndSave()
+		emapi.NewBKFundFlowApi().FetchAndSave()
 		idBKFundFlow, err := a.cron.AddFunc("@every 60s", func() {
 			if a.IsTradingTime() {
-				data.NewBKFundFlowApi().FetchAndSave()
+				emapi.NewBKFundFlowApi().FetchAndSave()
 			}
 		})
 		if err != nil {
@@ -1210,10 +1224,10 @@ func (a *App) domReady(ctx context.Context) {
 	}()
 	// 概念资金流向数据采集（交易日每60秒）
 	go func() {
-		data.NewConceptFundFlowApi().FetchAndSave()
+		emapi.NewConceptFundFlowApi().FetchAndSave()
 		idConceptFundFlow, err := a.cron.AddFunc("@every 60s", func() {
 			if a.IsTradingTime() {
-				data.NewConceptFundFlowApi().FetchAndSave()
+				emapi.NewConceptFundFlowApi().FetchAndSave()
 			}
 		})
 		if err != nil {
@@ -1291,7 +1305,7 @@ func (a *App) domReady(ctx context.Context) {
 	//		logger.SugaredLogger.Infof("Edge浏览器已安装，路径为: %s", path)
 	//	}
 	//}()
-	followList := data.NewStockDataApi().GetFollowList(0)
+	followList := stockapi.NewStockDataApi().GetFollowList(0)
 	for _, follow := range *followList {
 		if follow.Cron == nil || *follow.Cron == "" {
 			continue
@@ -1316,11 +1330,11 @@ func (a *App) domReady(ctx context.Context) {
 // 因此启动后也会补跑一次，与凌晨低峰清理形成双保险。
 func cleanHistoricalData() {
 	defer PanicHandler()
-	bk := data.NewBKFundFlowApi().CleanOldData(3)
-	concept := data.NewConceptFundFlowApi().CleanOldData(3)
-	telegraph, links := data.NewMarketNewsApi().CleanOldTelegraph(30)
-	policy := data.NewPolicyNewsApi().CleanOldPolicyNews(30)
-	words, sentiments := data.CleanOldSentimentAnalyzes(30)
+	bk := emapi.NewBKFundFlowApi().CleanOldData(3)
+	concept := emapi.NewConceptFundFlowApi().CleanOldData(3)
+	telegraph, links := newsapi.NewMarketNewsApi().CleanOldTelegraph(30)
+	policy := newsapi.NewPolicyNewsApi().CleanOldPolicyNews(30)
+	words, sentiments := signalapi.CleanOldSentimentAnalyzes(30)
 	logger.SugaredLogger.Infof(
 		"历史数据清理完成：bk_fund_flow=%d, concept_fund_flow=%d, telegraph=%d(标签%d), policy_news=%d, word_analyzes=%d, sentiment_result_analyzes=%d",
 		bk, concept, telegraph, links, policy, words, sentiments)
@@ -1333,7 +1347,7 @@ func syncAllStockInfo(ctx context.Context) {
 	}()
 	db.Dao.Unscoped().Model(&models.AllStockInfo{}).Where("1=1").Delete(&models.AllStockInfo{})
 	for page := 1; page < 3; page++ {
-		res := data.NewStockDataApi().GetAllStocks(page, 3000, "", models.TechnicalIndicators{})
+		res := stockapi.NewStockDataApi().GetAllStocks(page, 3000, "", models.TechnicalIndicators{})
 		var datas []models.AllStockInfo
 		for _, data := range (*res).Result.Data {
 			datas = append(datas, data.ToAllStockInfo())
@@ -1350,7 +1364,7 @@ func (a *App) CheckStockBaseInfo(ctx context.Context) {
 		go runtime.EventsEmit(ctx, "loadingMsg", "done")
 	}()
 	stockBasics := &[]data.StockBasic{}
-	data.SharedHTTPClient.R().
+	httpclient.SharedHTTPClient.R().
 		SetHeader("user", "go-stock").
 		SetResult(stockBasics).
 		Get("http://8.134.249.145:18080/go-stock/stock_basic.json")
@@ -1385,7 +1399,7 @@ func (a *App) CheckStockBaseInfo(ctx context.Context) {
 	//}
 
 	stockHKBasics := &[]models.StockInfoHK{}
-	data.SharedHTTPClient.R().
+	httpclient.SharedHTTPClient.R().
 		SetHeader("user", "go-stock").
 		SetResult(stockHKBasics).
 		Get("http://8.134.249.145:18080/go-stock/stock_base_info_hk.json")
@@ -1411,7 +1425,7 @@ func (a *App) CheckStockBaseInfo(ctx context.Context) {
 	//	}
 	//}
 	stockUSBasics := &[]models.StockInfoUS{}
-	data.SharedHTTPClient.R().
+	httpclient.SharedHTTPClient.R().
 		SetHeader("user", "go-stock").
 		SetResult(stockUSBasics).
 		Get("http://8.134.249.145:18080/go-stock/stock_base_info_us.json")
@@ -1445,7 +1459,7 @@ func (a *App) CheckStockBaseInfo(ctx context.Context) {
 // 以 upsert 方式补充全量 JSON 未及时覆盖的新上市/改名/退市股票。
 func (a *App) syncStockBasicFromTdx() {
 	defer PanicHandler()
-	added, updated, err := data.NewTdxKLineApi().SyncStockBasicToDB()
+	added, updated, err := tdxapi.NewTdxKLineApi().SyncStockBasicToDB()
 	if err != nil {
 		logger.SugaredLogger.Warnf("通达信同步股票基础信息失败:%s", err.Error())
 		return
@@ -1456,7 +1470,7 @@ func (a *App) syncStockBasicFromTdx() {
 // syncHKUSStockBasicFromTdx 用通达信扩展行情即时数据对港股/美股基础信息做增量校准。
 func (a *App) syncHKUSStockBasicFromTdx() {
 	defer PanicHandler()
-	hkAdded, hkUpdated, usAdded, usUpdated, err := data.NewTdxKLineApi().SyncHKUSStockBasicToDB()
+	hkAdded, hkUpdated, usAdded, usUpdated, err := tdxapi.NewTdxKLineApi().SyncHKUSStockBasicToDB()
 	if err != nil {
 		logger.SugaredLogger.Warnf("通达信同步港美股基础信息失败:%s", err.Error())
 		return
@@ -1475,7 +1489,7 @@ func (a *App) NewsPush(news *[]models.Telegraph) {
 	// 仅在过滤模式下才需要关注列表；空名需过滤掉，否则 strings.Contains(s, "")==true 会命中所有新闻
 	var stockNames []string
 	if onlyPushRed {
-		follows := data.NewStockDataApi().GetFollowList(0)
+		follows := stockapi.NewStockDataApi().GetFollowList(0)
 		if follows != nil {
 			stockNames = slice.FilterMap(*follows, func(index int, item data.FollowedStock) (string, bool) {
 				return item.Name, item.Name != ""
@@ -1499,7 +1513,7 @@ func (a *App) NewsPush(news *[]models.Telegraph) {
 func (a *App) AddCronTask(follow data.FollowedStock) func() {
 	return func() {
 		go runtime.EventsEmit(a.ctx, "warnMsg", "开始自动分析"+follow.Name+"_"+follow.StockCode)
-		ai := data.NewDeepSeekOpenAi(a.ctx, follow.AiConfigId)
+		ai := llmapi.NewDeepSeekOpenAi(a.ctx, follow.AiConfigId)
 		thinking := data.GetSettingConfig().GetAIConfigThinking(follow.AiConfigId)
 		msgs := ai.NewChatStream(follow.Name, follow.StockCode, "", nil, a.getAiTools(), thinking)
 		var res strings.Builder
@@ -1521,7 +1535,7 @@ func (a *App) AddCronTask(follow data.FollowedStock) func() {
 			}
 		}
 
-		data.NewDeepSeekOpenAi(a.ctx, follow.AiConfigId).SaveAIResponseResult(follow.StockCode, follow.Name, res.String(), chatId, question)
+		llmapi.NewDeepSeekOpenAi(a.ctx, follow.AiConfigId).SaveAIResponseResult(follow.StockCode, follow.Name, res.String(), chatId, question)
 		go runtime.EventsEmit(a.ctx, "warnMsg", "AI分析完成："+follow.Name+"_"+follow.StockCode)
 
 	}
@@ -1529,7 +1543,7 @@ func (a *App) AddCronTask(follow data.FollowedStock) func() {
 
 func refreshTelegraphList() *[]string {
 	clsURL := "https://www.cls.cn/api/cache?app=CailianpressWeb&name=telegraph&os=web&sv=8.7.9"
-	response, err := data.SharedHTTPClient.R().
+	response, err := httpclient.SharedHTTPClient.R().
 		SetHeader("Referer", "https://www.cls.cn/").
 		SetHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0").
 		Get(clsURL)
@@ -1607,7 +1621,7 @@ func checkHolidayAPI(date string) (isHoliday bool, apiOk bool) {
 		} `json:"holiday"`
 	}
 	var result holidayResp
-	resp, err := data.SharedHTTPClient.R().SetResult(&result).Get(fmt.Sprintf("https://timor.tech/api/holiday/info/%s", date))
+	resp, err := httpclient.SharedHTTPClient.R().SetResult(&result).Get(fmt.Sprintf("https://timor.tech/api/holiday/info/%s", date))
 	if err != nil || resp.StatusCode() != 200 {
 		return false, false
 	}
@@ -1731,7 +1745,7 @@ func checkHKHolidayAPI(date string) (isHoliday bool, apiOk bool) {
 	var result klineResp
 	dateClean := strings.ReplaceAll(date, "-", "")
 	apiURL := fmt.Sprintf("https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=100.HSI&fields1=f1&fields2=f51&klt=101&fqt=0&beg=%s&end=%s", dateClean, dateClean)
-	resp, err := data.SharedHTTPClient.R().SetResult(&result).Get(apiURL)
+	resp, err := httpclient.SharedHTTPClient.R().SetResult(&result).Get(apiURL)
 	if err != nil || resp.StatusCode() != 200 {
 		return false, false
 	}
@@ -1809,7 +1823,7 @@ func checkUSHolidayAPI(date string) (isHoliday bool, apiOk bool) {
 	}
 	var result usHolidayResp
 	apiURL := fmt.Sprintf("https://fincalapi.com/v1/day_status?calendar=NYSE&date=%s", date)
-	resp, err := data.SharedHTTPClient.R().SetResult(&result).Get(apiURL)
+	resp, err := httpclient.SharedHTTPClient.R().SetResult(&result).Get(apiURL)
 	if err != nil || resp.StatusCode() != 200 {
 		return false, false
 	}
@@ -1827,13 +1841,13 @@ func MonitorFundPrices(a *App) {
 	dest := &[]data.FollowedFund{}
 	db.Dao.Model(&data.FollowedFund{}).Find(dest)
 	for _, follow := range *dest {
-		_, err := data.NewFundApi().CrawlFundBasic(follow.Code)
+		_, err := fundapi.NewFundApi().CrawlFundBasic(follow.Code)
 		if err != nil {
 			logger.SugaredLogger.Errorf("获取基金基本信息失败，基金代码：%s，错误信息：%s", follow.Code, err.Error())
 			continue
 		}
-		data.NewFundApi().CrawlFundNetEstimatedUnit(follow.Code)
-		data.NewFundApi().CrawlFundNetUnitValue(follow.Code)
+		fundapi.NewFundApi().CrawlFundNetEstimatedUnit(follow.Code)
+		fundapi.NewFundApi().CrawlFundNetUnitValue(follow.Code)
 	}
 }
 
@@ -1859,7 +1873,7 @@ func MonitorAiRecommendStockPrices(a *App) {
 	stockCodeMap := make(map[string]*models.AiRecommendStocks)
 	for i := range aiRecommendStocks {
 		stock := &aiRecommendStocks[i]
-		if data.IsSoftDeletedFollowedStock(stock.StockCode) {
+		if stockapi.IsSoftDeletedFollowedStock(stock.StockCode) {
 			continue
 		}
 		stopLossPrice, _ := convertor.ToFloat(stock.RecommendStopLossPrice)
@@ -1875,7 +1889,7 @@ func MonitorAiRecommendStockPrices(a *App) {
 		return
 	}
 
-	stockData, err := data.NewStockDataApi().GetStockCodeRealTimeData(stockCodes...)
+	stockData, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(stockCodes...)
 	if err != nil || stockData == nil || len(*stockData) == 0 {
 		logger.SugaredLogger.Errorf("获取 AI 推荐股票实时数据失败: %v", err)
 		return
@@ -2022,7 +2036,7 @@ func MonitorFollowedStockCostPrices(a *App) {
 		stockMap[tools.GetStockCode(stock.StockCode)] = stock
 	}
 
-	stockData, err := data.NewStockDataApi().GetStockCodeRealTimeData(stockCodes...)
+	stockData, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(stockCodes...)
 	if err != nil || stockData == nil || len(*stockData) == 0 {
 		logger.SugaredLogger.Errorf("获取自选股实时数据失败: %v", err)
 		return
@@ -2133,7 +2147,7 @@ func GetStockInfos(follows ...data.FollowedStock) *[]data.StockInfo {
 		}
 		stockCodes = append(stockCodes, follow.StockCode)
 	}
-	stockData, err := data.NewStockDataApi().GetStockCodeRealTimeData(stockCodes...)
+	stockData, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(stockCodes...)
 	if err != nil || stockData == nil {
 		return &stockInfos
 	}
@@ -2154,7 +2168,7 @@ func GetStockInfos(follows ...data.FollowedStock) *[]data.StockInfo {
 }
 func getStockInfo(follow data.FollowedStock) *data.StockInfo {
 	stockCode := follow.StockCode
-	stockDatas, err := data.NewStockDataApi().GetStockCodeRealTimeData(stockCode)
+	stockDatas, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(stockCode)
 	if err != nil || stockDatas == nil || len(*stockDatas) == 0 {
 		return &data.StockInfo{}
 	}
@@ -2262,7 +2276,7 @@ func (a *App) shutdown(ctx context.Context) {
 
 // Greet returns a greeting for the given name
 func (a *App) Greet(stockCode string) *data.StockInfo {
-	//stockInfo, _ := data.NewStockDataApi().GetStockCodeRealTimeData(stockCode)
+	//stockInfo, _ := stockapi.NewStockDataApi().GetStockCodeRealTimeData(stockCode)
 
 	follow := &data.FollowedStock{
 		StockCode: stockCode,
@@ -2277,14 +2291,14 @@ func (a *App) Greet(stockCode string) *data.StockInfo {
 // round trip for every followed stock during page load or group switching.
 func (a *App) GetFollowStockInfos(groupId int) *[]data.StockInfo {
 	empty := make([]data.StockInfo, 0)
-	follows := data.NewStockDataApi().GetFollowList(groupId)
+	follows := stockapi.NewStockDataApi().GetFollowList(groupId)
 	if follows == nil || len(*follows) == 0 {
 		return &empty
 	}
 
 	const batchSize = 100
 	quoteByCode := make(map[string]data.StockInfo, len(*follows))
-	api := data.NewStockDataApi()
+	api := stockapi.NewStockDataApi()
 	for start := 0; start < len(*follows); start += batchSize {
 		end := min(start+batchSize, len(*follows))
 		codes := make([]string, 0, end-start)
@@ -2349,7 +2363,7 @@ func (a *App) GetStocksRealtimeQuotes(stockCodes []string) []StockRealtimeQuote 
 		seen[c] = true
 		codes = append(codes, c)
 	}
-	infos, err := data.NewStockDataApi().GetStockCodeRealTimeData(codes...)
+	infos, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(codes...)
 	if err != nil || infos == nil {
 		return quotes
 	}
@@ -2386,13 +2400,13 @@ func (a *App) GetStocksRealtimeQuotes(stockCodes []string) []StockRealtimeQuote 
 //   - marketSignalScanProgress：进度快照（已节流 300ms）
 //   - marketSignalScanHit：单条命中信号
 func (a *App) StartMarketSignalScan(req data.MarketSignalScanRequest) error {
-	return data.StartMarketSignalScan(req, data.MarketSignalScanCallbacks{
+	return signalapi.StartMarketSignalScan(req, signalapi.MarketSignalScanCallbacks{
 		OnProgress: func(p data.MarketSignalScanProgress) {
 			if a.ctx != nil {
 				runtime.EventsEmit(a.ctx, "marketSignalScanProgress", p)
 			}
 		},
-		OnHit: func(h data.MarketSignalHit) {
+		OnHit: func(h signalapi.MarketSignalHit) {
 			if a.ctx != nil {
 				runtime.EventsEmit(a.ctx, "marketSignalScanHit", h)
 			}
@@ -2402,12 +2416,12 @@ func (a *App) StartMarketSignalScan(req data.MarketSignalScanRequest) error {
 
 // StopMarketSignalScan 停止全市场买卖点扫描（异步生效）
 func (a *App) StopMarketSignalScan() {
-	data.StopMarketSignalScan()
+	signalapi.StopMarketSignalScan()
 }
 
 // GetMarketSignalScanStatus 查询全市场买卖点扫描进度快照
 func (a *App) GetMarketSignalScanStatus() data.MarketSignalScanProgress {
-	return data.GetMarketSignalScanStatus()
+	return signalapi.GetMarketSignalScanStatus()
 }
 
 // StartMassZoneScan 启动全市场 MASS 反转预警扫描（通达信数据源，日K）。
@@ -2415,13 +2429,13 @@ func (a *App) GetMarketSignalScanStatus() data.MarketSignalScanProgress {
 //   - massZoneScanProgress：进度快照（Go 侧 300ms 节流）
 //   - massZoneScanHit：单条命中
 func (a *App) StartMassZoneScan(req data.MassZoneScanRequest) error {
-	return data.StartMassZoneScan(req, data.MassZoneScanCallbacks{
+	return signalapi.StartMassZoneScan(req, signalapi.MassZoneScanCallbacks{
 		OnProgress: func(p data.MassZoneScanProgress) {
 			if a.ctx != nil {
 				runtime.EventsEmit(a.ctx, "massZoneScanProgress", p)
 			}
 		},
-		OnHit: func(h data.MassZoneHit) {
+		OnHit: func(h signalapi.MassZoneHit) {
 			if a.ctx != nil {
 				runtime.EventsEmit(a.ctx, "massZoneScanHit", h)
 			}
@@ -2431,12 +2445,12 @@ func (a *App) StartMassZoneScan(req data.MassZoneScanRequest) error {
 
 // StopMassZoneScan 停止全市场 MASS 预警扫描（异步生效）
 func (a *App) StopMassZoneScan() {
-	data.StopMassZoneScan()
+	signalapi.StopMassZoneScan()
 }
 
 // GetMassZoneScanStatus 查询全市场 MASS 预警扫描进度快照
 func (a *App) GetMassZoneScanStatus() data.MassZoneScanProgress {
-	return data.GetMassZoneScanStatus()
+	return signalapi.GetMassZoneScanStatus()
 }
 
 // StartMassBacktest 启动 MASS 反转策略全市场回测（通达信数据源，日K）。
@@ -2445,18 +2459,18 @@ func (a *App) GetMassZoneScanStatus() data.MassZoneScanProgress {
 //   - massBacktestEvent：单条入场事件（含各卖出策略收益率/持有天数）
 //   - massBacktestResult：回测结束后的全部 策略×趋势分桶 统计
 func (a *App) StartMassBacktest(req data.MassBacktestRequest) error {
-	return data.StartMassBacktest(req, data.MassBacktestCallbacks{
+	return signalapi.StartMassBacktest(req, signalapi.MassBacktestCallbacks{
 		OnProgress: func(p data.MassBacktestProgress) {
 			if a.ctx != nil {
 				runtime.EventsEmit(a.ctx, "massBacktestProgress", p)
 			}
 		},
-		OnEvent: func(e data.MassBacktestEvent) {
+		OnEvent: func(e signalapi.MassBacktestEvent) {
 			if a.ctx != nil {
 				runtime.EventsEmit(a.ctx, "massBacktestEvent", e)
 			}
 		},
-		OnResult: func(r data.MassBacktestResult) {
+		OnResult: func(r signalapi.MassBacktestResult) {
 			if a.ctx != nil {
 				runtime.EventsEmit(a.ctx, "massBacktestResult", r)
 			}
@@ -2466,43 +2480,43 @@ func (a *App) StartMassBacktest(req data.MassBacktestRequest) error {
 
 // StopMassBacktest 停止 MASS 策略回测（异步生效）
 func (a *App) StopMassBacktest() {
-	data.StopMassBacktest()
+	signalapi.StopMassBacktest()
 }
 
 // GetMassBacktestStatus 查询 MASS 策略回测进度快照
 func (a *App) GetMassBacktestStatus() data.MassBacktestProgress {
-	return data.GetMassBacktestStatus()
+	return signalapi.GetMassBacktestStatus()
 }
 
 func (a *App) Follow(stockCode string) string {
-	return data.NewStockDataApi().Follow(stockCode)
+	return stockapi.NewStockDataApi().Follow(stockCode)
 }
 
 func (a *App) UnFollow(stockCode string) string {
-	return data.NewStockDataApi().UnFollow(stockCode)
+	return stockapi.NewStockDataApi().UnFollow(stockCode)
 }
 
 func (a *App) GetFollowList(groupId int) *[]data.FollowedStock {
-	return data.NewStockDataApi().GetFollowList(groupId)
+	return stockapi.NewStockDataApi().GetFollowList(groupId)
 }
 
 func (a *App) GetStockList(key string) []data.StockBasic {
-	return data.NewStockDataApi().GetStockList(key)
+	return stockapi.NewStockDataApi().GetStockList(key)
 }
 
 func (a *App) SetCostPriceAndVolume(stockCode string, price float64, volume int64) string {
-	return data.NewStockDataApi().SetCostPriceAndVolume(price, volume, stockCode)
+	return stockapi.NewStockDataApi().SetCostPriceAndVolume(price, volume, stockCode)
 }
 
 func (a *App) SetTradingPrice(stockCode string, entryPrice, takeProfitPrice, stopLossPrice, costPrice float64) string {
-	return data.NewStockDataApi().SetTradingPrice(entryPrice, takeProfitPrice, stopLossPrice, costPrice, stockCode)
+	return stockapi.NewStockDataApi().SetTradingPrice(entryPrice, takeProfitPrice, stopLossPrice, costPrice, stockCode)
 }
 
 func (a *App) SetAlarmChangePercent(val, alarmPrice float64, stockCode string) string {
-	return data.NewStockDataApi().SetAlarmChangePercent(val, alarmPrice, stockCode)
+	return stockapi.NewStockDataApi().SetAlarmChangePercent(val, alarmPrice, stockCode)
 }
 func (a *App) SetStockSort(sort int64, stockCode string) {
-	data.NewStockDataApi().SetStockSort(sort, stockCode)
+	stockapi.NewStockDataApi().SetStockSort(sort, stockCode)
 }
 func (a *App) SendDingDingMessage(message string, stockCode string) string {
 	ttl, _ := a.cache.TTL([]byte(stockCode))
@@ -2702,9 +2716,9 @@ func (a *App) NewChatStream(stock, stockCode, question string, aiConfigId int, s
 	}()
 	var msgs <-chan map[string]any
 	if enableTools {
-		msgs = data.NewDeepSeekOpenAi(a.ctx, aiConfigId).NewChatStream(stock, stockCode, question, sysPromptId, a.getAiTools(), think)
+		msgs = llmapi.NewDeepSeekOpenAi(a.ctx, aiConfigId).NewChatStream(stock, stockCode, question, sysPromptId, a.getAiTools(), think)
 	} else {
-		msgs = data.NewDeepSeekOpenAi(a.ctx, aiConfigId).NewChatStream(stock, stockCode, question, sysPromptId, []data.Tool{}, think)
+		msgs = llmapi.NewDeepSeekOpenAi(a.ctx, aiConfigId).NewChatStream(stock, stockCode, question, sysPromptId, []toolkit.Tool{}, think)
 	}
 	for msg := range msgs {
 		runtime.EventsEmit(a.ctx, "newChatStream", msg)
@@ -2713,10 +2727,10 @@ func (a *App) NewChatStream(stock, stockCode, question string, aiConfigId int, s
 }
 
 func (a *App) SaveAIResponseResult(stockCode, stockName, result, chatId, question string, aiConfigId int) {
-	data.NewDeepSeekOpenAi(a.ctx, aiConfigId).SaveAIResponseResult(stockCode, stockName, result, chatId, question)
+	llmapi.NewDeepSeekOpenAi(a.ctx, aiConfigId).SaveAIResponseResult(stockCode, stockName, result, chatId, question)
 }
 func (a *App) GetAIResponseResult(stock string) *models.AIResponseResult {
-	return data.NewDeepSeekOpenAi(a.ctx, 0).GetAIResponseResult(stock)
+	return llmapi.NewDeepSeekOpenAi(a.ctx, 0).GetAIResponseResult(stock)
 }
 
 func (a *App) GetVersionInfo() *models.VersionInfo {
@@ -2895,7 +2909,7 @@ func shareUploadURLs() []string {
 // postShareUpload 依次尝试主/备用广场地址上传分享内容，网络层失败时自动回退备用地址。
 // 返回服务端响应文本；全部失败时返回最后一次错误。
 func postShareUpload(form map[string]string) (string, error) {
-	client := data.CreateHTTPClientWithTimeout(shareUploadTryTimeout)
+	client := httpclient.CreateHTTPClientWithTimeout(shareUploadTryTimeout)
 	var lastErr error
 	for _, url := range shareUploadURLs() {
 		resp, err := client.R().SetHeader("ua-x", "go-stock").SetFormData(form).Post(url)
@@ -2910,7 +2924,7 @@ func postShareUpload(form map[string]string) (string, error) {
 }
 
 func (a *App) ShareAnalysis(stockCode, stockName string) string {
-	res := data.NewDeepSeekOpenAi(a.ctx, 0).GetAIResponseResult(stockCode)
+	res := llmapi.NewDeepSeekOpenAi(a.ctx, 0).GetAIResponseResult(stockCode)
 	if res != nil && len(res.Content) > 100 {
 		analysisTime := res.CreatedAt.Format("2006/01/02")
 		//logger.SugaredLogger.Infof("%s analysisTime:%s", res.CreatedAt, analysisTime)
@@ -3002,49 +3016,49 @@ func sanitizeQuestionTitle(s string) string {
 }
 
 func (a *App) GetfundList(key string) []data.FundBasic {
-	return data.NewFundApi().GetFundList(key)
+	return fundapi.NewFundApi().GetFundList(key)
 }
 func (a *App) GetFollowedFund() []data.FollowedFund {
-	return data.NewFundApi().GetFollowedFund()
+	return fundapi.NewFundApi().GetFollowedFund()
 }
 func (a *App) FollowFund(fundCode string) string {
-	return data.NewFundApi().FollowFund(fundCode)
+	return fundapi.NewFundApi().FollowFund(fundCode)
 }
 func (a *App) UnFollowFund(fundCode string) string {
-	return data.NewFundApi().UnFollowFund(fundCode)
+	return fundapi.NewFundApi().UnFollowFund(fundCode)
 }
 func (a *App) GetFundKLine(fundCode string, klt string, limit int) *data.KLineSourceResult {
-	return data.NewFundKLineApi().GetFundKLineWithFallback(fundCode, klt, limit)
+	return fundapi.NewFundKLineApi().GetFundKLineWithFallback(fundCode, klt, limit)
 }
 func (a *App) GetFundHistoryNetValue(fundCode string, pageSize int, startDate string, endDate string) []data.FundHistoryNetValue {
-	res, _ := data.NewFundApi().GetFundHistoryNetValue(fundCode, 1, pageSize, startDate, endDate)
+	res, _ := fundapi.NewFundApi().GetFundHistoryNetValue(fundCode, 1, pageSize, startDate, endDate)
 	if res == nil {
 		return []data.FundHistoryNetValue{}
 	}
 	return res
 }
 func (a *App) GetFundTop10Holdings(fundCode string) []data.FundHoldingStock {
-	res, err := data.NewFundApi().GetFundTop10Holdings(fundCode)
+	res, err := fundapi.NewFundApi().GetFundTop10Holdings(fundCode)
 	if err != nil || res == nil {
 		return []data.FundHoldingStock{}
 	}
 	return res
 }
 func (a *App) GetFundRanking(marketType, fundType, sortField, sortOrder string, pageIndex, pageSize int) *data.FundRankingResult {
-	res, err := data.NewFundApi().GetFundRanking(marketType, fundType, sortField, sortOrder, pageIndex, pageSize)
+	res, err := fundapi.NewFundApi().GetFundRanking(marketType, fundType, sortField, sortOrder, pageIndex, pageSize)
 	if err != nil || res == nil {
 		return &data.FundRankingResult{}
 	}
 	return res
 }
 func (a *App) SearchFundCodes(keyword string) []data.FundSearchItem {
-	return data.NewFundApi().SearchFundCodes(keyword)
+	return fundapi.NewFundApi().SearchFundCodes(keyword)
 }
 func (a *App) GetFollowedFundPaged(pageIndex, pageSize int, keyword string) *data.FollowedFundPagedResult {
-	return data.NewFundApi().GetFollowedFundPaged(pageIndex, pageSize, keyword)
+	return fundapi.NewFundApi().GetFollowedFundPaged(pageIndex, pageSize, keyword)
 }
 func (a *App) SaveAsMarkdown(stockCode, stockName string) string {
-	res := data.NewDeepSeekOpenAi(a.ctx, 0).GetAIResponseResult(stockCode)
+	res := llmapi.NewDeepSeekOpenAi(a.ctx, 0).GetAIResponseResult(stockCode)
 	if res != nil && len(res.Content) > 100 {
 		analysisTime := res.CreatedAt.Format("2006-01-02_15_04_05")
 		file, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
@@ -3082,7 +3096,7 @@ func (a *App) DelPrompt(id uint) string {
 	return data.NewPromptTemplateApi().DelPrompt(id)
 }
 func (a *App) SetStockAICron(cronText, stockCode string) {
-	data.NewStockDataApi().SetStockAICron(cronText, stockCode)
+	stockapi.NewStockDataApi().SetStockAICron(cronText, stockCode)
 	if strutil.HasPrefixAny(stockCode, []string{"gb_"}) {
 		stockCode = strings.ToUpper(stockCode)
 		stockCode = strings.Replace(stockCode, "gb_", "us", 1)
@@ -3091,13 +3105,13 @@ func (a *App) SetStockAICron(cronText, stockCode string) {
 	if entryID, exists := a.getCronEntry(stockCode); exists {
 		a.cron.Remove(entryID)
 	}
-	follow := data.NewStockDataApi().GetFollowedStockByStockCode(stockCode)
+	follow := stockapi.NewStockDataApi().GetFollowedStockByStockCode(stockCode)
 	id, _ := a.cron.AddFunc(cronText, a.AddCronTask(follow))
 	a.setCronEntry(stockCode, id)
 
 }
 func (a *App) AddGroup(group data.Group) string {
-	ok := data.NewStockGroupApi(db.Dao).AddGroup(group)
+	ok := stockapi.NewStockGroupApi(db.Dao).AddGroup(group)
 	if ok {
 		return "添加成功"
 	} else {
@@ -3105,16 +3119,16 @@ func (a *App) AddGroup(group data.Group) string {
 	}
 }
 func (a *App) GetGroupList() []data.Group {
-	return data.NewStockGroupApi(db.Dao).GetGroupList()
+	return stockapi.NewStockGroupApi(db.Dao).GetGroupList()
 }
 
 func (a *App) UpdateGroupSort(id int, newSort int) bool {
-	return data.NewStockGroupApi(db.Dao).UpdateGroupSort(id, newSort)
+	return stockapi.NewStockGroupApi(db.Dao).UpdateGroupSort(id, newSort)
 }
 
 // UpdateGroup 修改分组名称
 func (a *App) UpdateGroup(id int, name string) string {
-	ok := data.NewStockGroupApi(db.Dao).UpdateGroup(id, name)
+	ok := stockapi.NewStockGroupApi(db.Dao).UpdateGroup(id, name)
 	if ok {
 		return "修改成功"
 	}
@@ -3122,20 +3136,20 @@ func (a *App) UpdateGroup(id int, name string) string {
 }
 
 func (a *App) InitializeGroupSort() bool {
-	return data.NewStockGroupApi(db.Dao).InitializeGroupSort()
+	return stockapi.NewStockGroupApi(db.Dao).InitializeGroupSort()
 }
 
 func (a *App) GetGroupStockList(groupId int) []data.GroupStock {
-	return data.NewStockGroupApi(db.Dao).GetGroupStockByGroupId(groupId)
+	return stockapi.NewStockGroupApi(db.Dao).GetGroupStockByGroupId(groupId)
 }
 
 // GetAllGroupStocks 返回全部分组-股票归属记录（含分组信息），供前端「全部」标签页表格渲染分组列。
 func (a *App) GetAllGroupStocks() []data.GroupStock {
-	return data.NewStockGroupApi(db.Dao).GetAllGroupStocks()
+	return stockapi.NewStockGroupApi(db.Dao).GetAllGroupStocks()
 }
 
 func (a *App) AddStockGroup(groupId int, stockCode string) string {
-	ok := data.NewStockGroupApi(db.Dao).AddStockGroup(groupId, stockCode)
+	ok := stockapi.NewStockGroupApi(db.Dao).AddStockGroup(groupId, stockCode)
 	if ok {
 		return "添加成功"
 	} else {
@@ -3144,7 +3158,7 @@ func (a *App) AddStockGroup(groupId int, stockCode string) string {
 }
 
 func (a *App) RemoveStockGroup(code, name string, groupId int) string {
-	ok := data.NewStockGroupApi(db.Dao).RemoveStockGroup(code, name, groupId)
+	ok := stockapi.NewStockGroupApi(db.Dao).RemoveStockGroup(code, name, groupId)
 	if ok {
 		return "移除成功"
 	} else {
@@ -3153,7 +3167,7 @@ func (a *App) RemoveStockGroup(code, name string, groupId int) string {
 }
 
 func (a *App) RemoveGroup(groupId int) string {
-	ok := data.NewStockGroupApi(db.Dao).RemoveGroup(groupId)
+	ok := stockapi.NewStockGroupApi(db.Dao).RemoveGroup(groupId)
 	if ok {
 		return "移除成功"
 	} else {
@@ -3162,7 +3176,7 @@ func (a *App) RemoveGroup(groupId int) string {
 }
 
 func (a *App) AddConcept(concept data.Concept) string {
-	ok := data.NewStockConceptApi(db.Dao).AddConcept(concept)
+	ok := stockapi.NewStockConceptApi(db.Dao).AddConcept(concept)
 	if ok {
 		return "添加成功"
 	} else {
@@ -3171,12 +3185,12 @@ func (a *App) AddConcept(concept data.Concept) string {
 }
 
 func (a *App) GetConceptList() []data.Concept {
-	return data.NewStockConceptApi(db.Dao).GetConceptList()
+	return stockapi.NewStockConceptApi(db.Dao).GetConceptList()
 }
 
 // UpdateConcept 修改概念名称
 func (a *App) UpdateConcept(id int, name string) string {
-	ok := data.NewStockConceptApi(db.Dao).UpdateConcept(id, name)
+	ok := stockapi.NewStockConceptApi(db.Dao).UpdateConcept(id, name)
 	if ok {
 		return "修改成功"
 	}
@@ -3184,7 +3198,7 @@ func (a *App) UpdateConcept(id int, name string) string {
 }
 
 func (a *App) RemoveConcept(conceptId int) string {
-	ok := data.NewStockConceptApi(db.Dao).RemoveConcept(conceptId)
+	ok := stockapi.NewStockConceptApi(db.Dao).RemoveConcept(conceptId)
 	if ok {
 		return "移除成功"
 	} else {
@@ -3193,7 +3207,7 @@ func (a *App) RemoveConcept(conceptId int) string {
 }
 
 func (a *App) AddStockConcept(conceptId int, stockCode string) string {
-	ok := data.NewStockConceptApi(db.Dao).AddStockConcept(conceptId, stockCode)
+	ok := stockapi.NewStockConceptApi(db.Dao).AddStockConcept(conceptId, stockCode)
 	if ok {
 		return "添加成功"
 	} else {
@@ -3202,7 +3216,7 @@ func (a *App) AddStockConcept(conceptId int, stockCode string) string {
 }
 
 func (a *App) RemoveStockConcept(code, name string, conceptId int) string {
-	ok := data.NewStockConceptApi(db.Dao).RemoveStockConcept(code, name, conceptId)
+	ok := stockapi.NewStockConceptApi(db.Dao).RemoveStockConcept(code, name, conceptId)
 	if ok {
 		return "移除成功"
 	} else {
@@ -3212,19 +3226,19 @@ func (a *App) RemoveStockConcept(code, name string, conceptId int) string {
 
 // GetAllStockConcepts 返回全部概念-股票归属记录（含概念信息），供前端「全部」标签页表格渲染概念列。
 func (a *App) GetAllStockConcepts() []data.ConceptStock {
-	return data.NewStockConceptApi(db.Dao).GetAllStockConcepts()
+	return stockapi.NewStockConceptApi(db.Dao).GetAllStockConcepts()
 }
 
 func (a *App) GetStockConceptsByStockCode(stockCode string) []data.ConceptStock {
-	return data.NewStockConceptApi(db.Dao).GetStockConceptsByStockCode(stockCode)
+	return stockapi.NewStockConceptApi(db.Dao).GetStockConceptsByStockCode(stockCode)
 }
 
 // GetStockHolderNumData 获取股票最新一期股东户数、较上期变化及筹码集中度数据（仅A股，港股/美股返回空）
 func (a *App) GetStockHolderNumData(stockCode string) *models.StockHolderNumRespResult {
-	if data.IsHKStockCode(stockCode) || data.IsUSStockCode(stockCode) {
+	if stockcode.IsHKStockCode(stockCode) || stockcode.IsUSStockCode(stockCode) {
 		return nil
 	}
-	res := data.NewStockDataApi().GetStockHolderNum(stockCode)
+	res := stockapi.NewStockDataApi().GetStockHolderNum(stockCode)
 	if res == nil || len(res.Result.Data) == 0 {
 		return nil
 	}
@@ -3233,18 +3247,18 @@ func (a *App) GetStockHolderNumData(stockCode string) *models.StockHolderNumResp
 
 func (a *App) GetStockKLine(stockCode, stockName string, days int64) *[]data.KLineData {
 	// 港股优先使用 gotdx (通达信 ExKLine2) 获取日K线，失败再降级到腾讯接口
-	if data.IsHKStockCode(stockCode) {
-		tdxData := data.NewTdxKLineApi().GetMACKLineData(stockCode, "101", int(days))
+	if stockcode.IsHKStockCode(stockCode) {
+		tdxData := tdxapi.NewTdxKLineApi().GetMACKLineData(stockCode, "101", int(days))
 		if tdxData != nil && len(*tdxData) > 0 {
 			return tdxData
 		}
 	}
-	return data.NewStockDataApi().GetHK_KLineData(stockCode, "day", days)
+	return stockapi.NewStockDataApi().GetHK_KLineData(stockCode, "day", days)
 }
 
 func (a *App) GetStockMinutePriceLineData(stockCode, stockName string) map[string]any {
 	res := make(map[string]any, 4)
-	priceData, date := data.NewStockDataApi().GetStockMinutePriceData(stockCode)
+	priceData, date := stockapi.NewStockDataApi().GetStockMinutePriceData(stockCode)
 	res["priceData"] = priceData
 	res["date"] = date
 	res["stockName"] = stockName
@@ -3255,7 +3269,7 @@ func (a *App) GetStockMinutePriceLineData(stockCode, stockName string) map[strin
 // GetTdxMinuteTimeData 通过 gotdx 获取当日分时图数据（A股走标准协议，港美股走 MAC MACTickCharts）。
 // 返回分时点列表（时间/价格/均价/成交量）+ 当日行情概览（昨收/今开/最高/最低/收盘/总量/总额）。
 func (a *App) GetTdxMinuteTimeData(stockCode string) *data.TdxMinuteTimeDataBundle {
-	return data.NewTdxKLineApi().GetMinuteTimeDataAuto(stockCode)
+	return tdxapi.NewTdxKLineApi().GetMinuteTimeDataAuto(stockCode)
 }
 
 // GetHistoryTdxMinuteTimeData 通过 gotdx 获取历史日期的分时图数据。
@@ -3263,13 +3277,13 @@ func (a *App) GetTdxMinuteTimeData(stockCode string) *data.TdxMinuteTimeDataBund
 // 港美股走扩展行情 ExTickChart（date>0 时返回历史分时，自带 Time 字段）。
 // tradeDate 格式 "YYYY-MM-DD"（如 "2026-07-17"）。
 func (a *App) GetHistoryTdxMinuteTimeData(stockCode, tradeDate string) *data.TdxMinuteTimeDataBundle {
-	return data.NewTdxKLineApi().GetHistoryMinuteTimeDataAuto(stockCode, tradeDate)
+	return tdxapi.NewTdxKLineApi().GetHistoryMinuteTimeDataAuto(stockCode, tradeDate)
 }
 
 // GetTdxTransactionData 通过 gotdx 获取当日分笔成交明细（A股走标准协议，港美股走 MAC MACTransactions）。
 // start 为起始偏移，count 为请求条数（A股最大 500，港美股最大 1000）。
 func (a *App) GetTdxTransactionData(stockCode string, start uint32, count uint32) *[]data.TdxTransactionData {
-	return data.NewTdxKLineApi().GetTransactionDataAuto(stockCode, start, count)
+	return tdxapi.NewTdxKLineApi().GetTransactionDataAuto(stockCode, start, count)
 }
 
 // GetAllTdxTransactionData 通过 gotdx 循环分页拉取当日全量分笔成交明细。
@@ -3277,29 +3291,29 @@ func (a *App) GetTdxTransactionData(stockCode string, start uint32, count uint32
 // 返回顺序为「从早到晚」，安全上限 50000 笔。
 // 默认走数据库缓存（5 分钟 TTL），命中缓存直接返回不请求 gotdx。
 func (a *App) GetAllTdxTransactionData(stockCode string) *[]data.TdxTransactionData {
-	return data.NewTdxKLineApi().GetAllTransactionDataAuto(stockCode, false)
+	return tdxapi.NewTdxKLineApi().GetAllTransactionDataAuto(stockCode, false)
 }
 
 // RefreshAllTdxTransactionData 强制刷新：跳过缓存直接走 gotdx 拉取全量，并刷新缓存。
 // 供前端「刷新」按钮使用，确保拿到最新数据。
 func (a *App) RefreshAllTdxTransactionData(stockCode string) *[]data.TdxTransactionData {
-	return data.NewTdxKLineApi().GetAllTransactionDataAuto(stockCode, true)
+	return tdxapi.NewTdxKLineApi().GetAllTransactionDataAuto(stockCode, true)
 }
 
 // GetHistoryTdxTransactionData 通过 gotdx 获取历史日期的全量分笔成交明细（带买卖方向）。
 // A 股走 StockHistoryFullTransactionWithTrans，港美股走 ExHistoryTransaction。
 // tradeDate 格式 "YYYY-MM-DD"（如 "2026-07-17"）。默认走缓存，5 分钟 TTL。
 func (a *App) GetHistoryTdxTransactionData(stockCode, tradeDate string) *[]data.TdxTransactionData {
-	return data.NewTdxKLineApi().GetHistoryTransactionDataAuto(stockCode, tradeDate, false)
+	return tdxapi.NewTdxKLineApi().GetHistoryTransactionDataAuto(stockCode, tradeDate, false)
 }
 
 // RefreshHistoryTdxTransactionData 强制刷新历史分笔成交：跳过缓存直接走 gotdx 拉取，并刷新缓存。
 func (a *App) RefreshHistoryTdxTransactionData(stockCode, tradeDate string) *[]data.TdxTransactionData {
-	return data.NewTdxKLineApi().GetHistoryTransactionDataAuto(stockCode, tradeDate, true)
+	return tdxapi.NewTdxKLineApi().GetHistoryTransactionDataAuto(stockCode, tradeDate, true)
 }
 
 func (a *App) GetStockCommonKLine(stockCode, stockName string, days int64) *[]data.KLineData {
-	return data.NewStockDataApi().GetCommonKLineData(stockCode, "day", days)
+	return stockapi.NewStockDataApi().GetCommonKLineData(stockCode, "day", days)
 }
 
 // GetStockEastMoneyKLine 东方财富多周期 K 线（分钟：1/5/10/60/120；日 101、周 102、半年 105、年 106）。
@@ -3320,7 +3334,7 @@ func (a *App) GetStockEastMoneyKLinePage(stockCode, stockName string, klt string
 	if klt == "" {
 		klt = "1"
 	}
-	api := data.NewEastMoneyKLineApi(data.GetSettingConfig())
+	api := klineapi.NewEastMoneyKLineApi(data.GetSettingConfig())
 	end = strings.TrimSpace(end)
 	//if klt == "10" {
 	//	fetchN := limit * 10
@@ -3347,7 +3361,7 @@ func (a *App) GetStockKLineWithFallback(stockCode, stockName string, klt string,
 	if klt == "" {
 		klt = "101"
 	}
-	return data.FetchKLineWithFallback(stockCode, stockName, klt, limit, "", adjustFlag)
+	return klineapi.FetchKLineWithFallback(stockCode, stockName, klt, limit, "", adjustFlag)
 }
 
 // GetStockKLinePageWithFallback 多数据源自动切换 K 线（分页取更早历史）。
@@ -3364,19 +3378,19 @@ func (a *App) GetStockKLinePageWithFallback(stockCode, stockName string, klt str
 	if klt == "" {
 		klt = "101"
 	}
-	return data.FetchKLineWithFallback(stockCode, stockName, klt, limit, end, adjustFlag)
+	return klineapi.FetchKLineWithFallback(stockCode, stockName, klt, limit, end, adjustFlag)
 }
 
 // ===== 币安 USDT-M 永续合约 =====
 
 // GetBinanceFuturesSymbols 获取全部币安 USDT-M 永续合约基础信息（品种列表）。
 func (a *App) GetBinanceFuturesSymbols() []data.BinanceSymbolInfo {
-	return data.BinanceSymbolList()
+	return futures.BinanceSymbolList()
 }
 
 // GetBinanceFuturesTicker 获取永续合约 24h 行情；symbols 为英文逗号分隔的合约标识，为空时返回全部。
 func (a *App) GetBinanceFuturesTicker(symbols string) []data.BinanceTicker24h {
-	api := data.NewBinanceFuturesApi()
+	api := futures.NewBinanceFuturesApi()
 	list := strings.TrimSpace(symbols)
 	if list == "" {
 		return api.GetAllTickers()
@@ -3396,27 +3410,27 @@ func (a *App) GetBinanceFuturesTicker(symbols string) []data.BinanceTicker24h {
 
 // GetBinanceFuturesPremium 获取全部合约的标记价与当期资金费率（榜单排序用）。
 func (a *App) GetBinanceFuturesPremium() []data.BinancePremiumIndex {
-	return data.NewBinanceFuturesApi().GetAllPremiumIndex()
+	return futures.NewBinanceFuturesApi().GetAllPremiumIndex()
 }
 
 // GetBinanceFuturesDerivatives 获取单个合约的永续衍生指标（资金费率/未平仓量/多空比 + 历史序列）。
 func (a *App) GetBinanceFuturesDerivatives(symbol, period string, limit int) *data.BinanceDerivativesBundle {
-	return data.NewBinanceFuturesApi().GetDerivatives(symbol, period, limit)
+	return futures.NewBinanceFuturesApi().GetDerivatives(symbol, period, limit)
 }
 
 // GetBinanceFundingRateHistory 获取资金费率历史。
 func (a *App) GetBinanceFundingRateHistory(symbol string, limit int) []data.BinanceFundingRate {
-	return data.NewBinanceFuturesApi().GetFundingRateHistory(symbol, limit)
+	return futures.NewBinanceFuturesApi().GetFundingRateHistory(symbol, limit)
 }
 
 // GetBinanceOpenInterestHist 获取未平仓量历史序列。
 func (a *App) GetBinanceOpenInterestHist(symbol, period string, limit int) []data.BinanceOpenInterestHist {
-	return data.NewBinanceFuturesApi().GetOpenInterestHist(symbol, period, limit)
+	return futures.NewBinanceFuturesApi().GetOpenInterestHist(symbol, period, limit)
 }
 
 // GetBinanceLongShortRatio 获取多空比历史；ratioType 取 global（全局账户比）/ topPosition（大户持仓比）/ taker（主动买卖比）。
 func (a *App) GetBinanceLongShortRatio(symbol, period, ratioType string, limit int) []data.BinanceLongShortRatio {
-	api := data.NewBinanceFuturesApi()
+	api := futures.NewBinanceFuturesApi()
 	switch ratioType {
 	case "topPosition", "top":
 		return api.GetTopLongShortPositionRatio(symbol, period, limit)
@@ -3430,17 +3444,17 @@ func (a *App) GetBinanceLongShortRatio(symbol, period, ratioType string, limit i
 // GetExchangeAnnouncements 获取交易所公告资讯（币安 CMS + OKX v5 公告聚合）。
 // source: all/binance/okx；catalog: 币安为分类ID（如 48 新币上线），OKX 为 annType（如 announcements-new-listings），空为全部；page 从 1 开始。
 func (a *App) GetExchangeAnnouncements(source, catalog string, page int) []data.ExchangeAnnouncement {
-	return data.FetchExchangeAnnouncements(source, catalog, page)
+	return futures.FetchExchangeAnnouncements(source, catalog, page)
 }
 
 // GetBitgetFuturesSymbols 获取全部 Bitget 美股永续合约基础信息（已过滤为非股票 RWA 之外的品种）。
 func (a *App) GetBitgetFuturesSymbols() []data.BitgetSymbolInfo {
-	return data.BitgetSymbolList()
+	return futures.BitgetSymbolList()
 }
 
 // GetBitgetFuturesTicker 获取美股永续合约 24h 行情；symbols 为英文逗号分隔的合约标识，为空时返回全部。
 func (a *App) GetBitgetFuturesTicker(symbols string) []data.BitgetTicker {
-	api := data.NewBitgetFuturesApi()
+	api := futures.NewBitgetFuturesApi()
 	list := strings.TrimSpace(symbols)
 	if list == "" {
 		return api.GetAllTickers()
@@ -3461,12 +3475,12 @@ func (a *App) GetBitgetFuturesTicker(symbols string) []data.BitgetTicker {
 // GetBitgetFuturesDerivatives 获取单个美股永续合约的衍生指标（资金费率/标记价基差/当前未平仓量）。
 // 注意：Bitget 美股永续不提供多空持仓比，且无 OI 历史端点，故只有当前值。
 func (a *App) GetBitgetFuturesDerivatives(symbol string) *data.BitgetDerivativesBundle {
-	return data.NewBitgetFuturesApi().GetDerivatives(symbol)
+	return futures.NewBitgetFuturesApi().GetDerivatives(symbol)
 }
 
 // GetBitgetFundingRateHistory 获取美股永续合约资金费率历史（按时间升序）。
 func (a *App) GetBitgetFundingRateHistory(symbol string, limit int) []data.BitgetFundingRate {
-	return data.NewBitgetFuturesApi().GetFundingRateHistory(symbol, limit)
+	return futures.NewBitgetFuturesApi().GetFundingRateHistory(symbol, limit)
 }
 
 // GetFuturesPositionTrend 获取股指期货（IF/IH/IC/IM）前20会员多空单持仓趋势，
@@ -3474,13 +3488,13 @@ func (a *App) GetBitgetFundingRateHistory(symbol string, limit int) []data.Bitge
 // contract 为空时自动定位主力合约；days 为最近交易日数量（默认 60，上限 500）。
 // 主源为东方财富数据中心（含现货指数收盘价与基差），失败自动降级中金所官网 CSV。
 func (a *App) GetFuturesPositionTrend(variety string, contract string, days int) *data.FuturesPositionResp {
-	return data.NewFuturesPositionApi().GetFuturesPositionTrend(variety, contract, days)
+	return stockapi.NewFuturesPositionApi().GetFuturesPositionTrend(variety, contract, days)
 }
 
 // GetFuturesMemberRank 获取股指期货某交易日前20会员持仓明细龙虎榜（中金所官网）。
 // variety 支持 IF/IH/IC/IM；tradeDate 格式 YYYY-MM-DD，为空取最近一个交易日。
 func (a *App) GetFuturesMemberRank(variety string, tradeDate string) []data.FuturesMemberRank {
-	return data.NewFuturesPositionApi().GetFuturesMemberRank(variety, tradeDate)
+	return stockapi.NewFuturesPositionApi().GetFuturesMemberRank(variety, tradeDate)
 }
 
 // GetChipDistribution 获取/计算股票筹码分布（筹码图）数据（用于前端绘图）。
@@ -3501,7 +3515,7 @@ func (a *App) GetChipDistribution(stockCode string, days int, bins int, adjustFl
 		adjustFlag = "qfq"
 	}
 
-	api := data.NewEastMoneyKLineApi(data.GetSettingConfig())
+	api := klineapi.NewEastMoneyKLineApi(data.GetSettingConfig())
 	if !api.ValidateStockCode(stockCode) {
 		return nil, fmt.Errorf("股票代码无效：%s", stockCode)
 	}
@@ -3511,7 +3525,7 @@ func (a *App) GetChipDistribution(stockCode string, days int, bins int, adjustFl
 	if adjustFlag != "" {
 		kLines = api.GetKLineData(stockCode, "101", adjustFlag, days)
 	} else {
-		result := data.FetchKLineWithFallback(stockCode, "", "101", days, "")
+		result := klineapi.FetchKLineWithFallback(stockCode, "", "101", days, "")
 		if result != nil && result.Data != nil {
 			kLines = result.Data
 		}
@@ -3520,7 +3534,7 @@ func (a *App) GetChipDistribution(stockCode string, days int, bins int, adjustFl
 	if kLines == nil || len(*kLines) == 0 {
 		return nil, fmt.Errorf("未获取到K线数据")
 	}
-	calculator := data.NewChipDistributionCalculator()
+	calculator := signalapi.NewChipDistributionCalculator()
 	return calculator.Calculate(stockCode, *kLines, bins)
 }
 
@@ -3530,43 +3544,43 @@ func (a *App) GetTdxCallAuction(stockCode string, start uint32, count uint32) *[
 	if count <= 0 {
 		count = 500
 	}
-	api := data.NewTdxKLineApi()
+	api := tdxapi.NewTdxKLineApi()
 	return api.GetCallAuction(stockCode, start, count)
 }
 
 func (a *App) GetTdxCompanyInfo(stockCode string) *data.TdxCompanyInfoBundle {
-	api := data.NewTdxKLineApi()
+	api := tdxapi.NewTdxKLineApi()
 	return api.GetF10Data(stockCode)
 }
 
 func (a *App) GetTdxFinanceInfo(stockCode string) *data.TdxFinanceInfo {
-	api := data.NewTdxKLineApi()
+	api := tdxapi.NewTdxKLineApi()
 	return api.GetFinanceInfo(stockCode)
 }
 
 func (a *App) GetTdxXDXRInfo(stockCode string) *[]data.TdxXDXRItem {
-	api := data.NewTdxKLineApi()
+	api := tdxapi.NewTdxKLineApi()
 	return api.GetXDXRInfo(stockCode)
 }
 
 func (a *App) GetTdxCompanyCategoryList(stockCode string) *[]data.TdxCompanyCategory {
-	api := data.NewTdxKLineApi()
+	api := tdxapi.NewTdxKLineApi()
 	return api.GetF10CategoryList(stockCode)
 }
 
 func (a *App) GetTdxCompanyCategoryContent(stockCode string, categoryName string) *data.TdxCompanyInfoSection {
-	api := data.NewTdxKLineApi()
+	api := tdxapi.NewTdxKLineApi()
 	return api.GetF10CategoryContent(stockCode, categoryName)
 }
 
 // GetTdxSymbolBelongBoard 通过通达信 MAC 接口获取股票所属板块信息
 func (a *App) GetTdxSymbolBelongBoard(stockCode string) *[]data.MACBelongBoardItem {
-	api := data.NewTdxKLineApi()
+	api := tdxapi.NewTdxKLineApi()
 	return api.GetMACSymbolBelongBoard(stockCode)
 }
 
 func (a *App) GetTelegraphList(source string) *[]*models.Telegraph {
-	telegraphs := data.NewMarketNewsApi().GetTelegraphList(source)
+	telegraphs := newsapi.NewMarketNewsApi().GetTelegraphList(source)
 	return telegraphs
 }
 
@@ -3594,57 +3608,57 @@ func telegraphShouldRefetch() bool {
 
 func (a *App) ReFleshTelegraphList(source string) *[]*models.Telegraph {
 	if telegraphShouldRefetch() {
-		go data.NewMarketNewsApi().TelegraphList(30)
-		go data.NewMarketNewsApi().GetSinaNews(30)
-		go data.NewMarketNewsApi().TradingViewNews()
-		go data.NewMarketNewsApi().GetGelonghuiNews()
+		go newsapi.NewMarketNewsApi().TelegraphList(30)
+		go newsapi.NewMarketNewsApi().GetSinaNews(30)
+		go newsapi.NewMarketNewsApi().TradingViewNews()
+		go newsapi.NewMarketNewsApi().GetGelonghuiNews()
 	}
-	telegraphs := data.NewMarketNewsApi().GetTelegraphList(source)
+	telegraphs := newsapi.NewMarketNewsApi().GetTelegraphList(source)
 	return telegraphs
 }
 
 func (a *App) GlobalStockIndexes() map[string]any {
-	return data.NewMarketNewsApi().GlobalStockIndexes(30)
+	return newsapi.NewMarketNewsApi().GlobalStockIndexes(30)
 }
 
 // GetGovDepartments 获取国务院各部门网站列表（来自中国政府网部门网站列表页）
-func (a *App) GetGovDepartments() *[]data.GovDepartment {
-	return data.NewPolicyNewsApi().GetGovDepartments()
+func (a *App) GetGovDepartments() *[]newsapi.GovDepartment {
+	return newsapi.NewPolicyNewsApi().GetGovDepartments()
 }
 
 // GetPolicyNews 获取指定部门发布的最新政策新闻
-func (a *App) GetPolicyNews(department string, limit int) *[]data.PolicyNewsItem {
-	return data.NewPolicyNewsApi().GetPolicyNews(department, limit)
+func (a *App) GetPolicyNews(department string, limit int) *[]newsapi.PolicyNewsItem {
+	return newsapi.NewPolicyNewsApi().GetPolicyNews(department, limit)
 }
 
 // GetKeyDeptPolicyNews 聚合重点部门最新政策新闻
-func (a *App) GetKeyDeptPolicyNews(limit int) *[]data.PolicyNewsItem {
-	return data.NewPolicyNewsApi().GetKeyDeptPolicyNews(limit)
+func (a *App) GetKeyDeptPolicyNews(limit int) *[]newsapi.PolicyNewsItem {
+	return newsapi.NewPolicyNewsApi().GetKeyDeptPolicyNews(limit)
 }
 
 // GetAllDeptPolicyNews 聚合全部部门最新政策新闻（默认视图）
-func (a *App) GetAllDeptPolicyNews(limit int) *[]data.PolicyNewsItem {
-	return data.NewPolicyNewsApi().GetAllDeptPolicyNews(limit)
+func (a *App) GetAllDeptPolicyNews(limit int) *[]newsapi.PolicyNewsItem {
+	return newsapi.NewPolicyNewsApi().GetAllDeptPolicyNews(limit)
 }
 
 // GetStoredPolicyNews 从数据库读取已持久化的政策新闻（department/keyword 可空，日期倒序分页）
-func (a *App) GetStoredPolicyNews(department, keyword string, page, pageSize int) *[]data.PolicyNewsItem {
-	return data.NewPolicyNewsApi().GetStoredPolicyNews(department, keyword, page, pageSize)
+func (a *App) GetStoredPolicyNews(department, keyword string, page, pageSize int) *[]newsapi.PolicyNewsItem {
+	return newsapi.NewPolicyNewsApi().GetStoredPolicyNews(department, keyword, page, pageSize)
 }
 
 // GetKeyDepartments 获取重点部门列表（用户自定义优先，未自定义时返回默认列表）
 func (a *App) GetKeyDepartments() *[]string {
-	return data.NewPolicyNewsApi().GetKeyDepartments()
+	return newsapi.NewPolicyNewsApi().GetKeyDepartments()
 }
 
 // SaveKeyDepartments 保存用户自定义重点部门列表（空列表=恢复默认）
 func (a *App) SaveKeyDepartments(departments []string) string {
-	return data.NewPolicyNewsApi().SaveKeyDepartments(departments)
+	return newsapi.NewPolicyNewsApi().SaveKeyDepartments(departments)
 }
 
 // GlobalStockIndexesReadable 将全球指数 JSON 转为 AI 易读 Markdown 文本。
 func (a *App) GlobalStockIndexesReadable() string {
-	return data.NewMarketNewsApi().GlobalStockIndexesReadable(30)
+	return newsapi.NewMarketNewsApi().GlobalStockIndexesReadable(30)
 }
 
 // summarySession 标识一次进行中的 SummaryStockNews 流式会话。
@@ -3710,11 +3724,11 @@ func (a *App) SummaryStockNews(question string, aiConfigId int, sysPromptId *int
 		_ = json.Unmarshal([]byte(imagesJSON), &images)
 	}
 
-	aiClient := data.NewDeepSeekOpenAi(ctx, aiConfigId)
+	aiClient := llmapi.NewDeepSeekOpenAi(ctx, aiConfigId)
 	var msgs <-chan map[string]any
 	if enableTools {
 		// 临时屏蔽响应较慢的工具（见 data.tempDisabledToolNames），避免拖长 AI 总结等待时间
-		msgs = aiClient.NewSummaryStockNewsStreamWithTools(question, sysPromptId, data.FilterTempDisabledTools(a.getAiTools()), think, history, images)
+		msgs = aiClient.NewSummaryStockNewsStreamWithTools(question, sysPromptId, toolsapi.FilterTempDisabledTools(a.getAiTools()), think, history, images)
 	} else {
 		msgs = aiClient.NewSummaryStockNewsStream(question, sysPromptId, think, history, images)
 	}
@@ -3876,20 +3890,20 @@ func (a *App) SummaryStockNews(question string, aiConfigId int, sysPromptId *int
 	}
 }
 func (a *App) GetIndustryRank(sort string, cnt int) []any {
-	res := data.NewMarketNewsApi().GetIndustryRank(sort, cnt)
+	res := newsapi.NewMarketNewsApi().GetIndustryRank(sort, cnt)
 	return res["data"].([]any)
 }
 func (a *App) GetIndustryMoneyRankSina(fenlei, sort string) []map[string]any {
-	res := data.NewMarketNewsApi().GetIndustryMoneyRankSina(fenlei, sort)
+	res := newsapi.NewMarketNewsApi().GetIndustryMoneyRankSina(fenlei, sort)
 	return res
 }
 func (a *App) GetMoneyRankSina(sort string) []map[string]any {
-	res := data.NewMarketNewsApi().GetMoneyRankSina(sort)
+	res := newsapi.NewMarketNewsApi().GetMoneyRankSina(sort)
 	return res
 }
 
 func (a *App) GetStockMoneyTrendByDay(stockCode string, days int) []map[string]any {
-	res := data.NewMarketNewsApi().GetStockMoneyTrendByDay(stockCode, days)
+	res := newsapi.NewMarketNewsApi().GetStockMoneyTrendByDay(stockCode, days)
 	slice.Reverse(res)
 	return res
 }
@@ -4019,7 +4033,7 @@ func (a *App) GetAiAssistantSession(sessionId string) (*models.AiAssistantSessio
 // UploadImageToImageBed 将 base64 图片上传到免费图床（img.scdn.io），返回外链 URL。
 // AI 助手视觉对话默认走外链 URL 模式：本地图先托管到图床转成 URL 再发送。
 func (a *App) UploadImageToImageBed(base64Data string, filename string) (string, error) {
-	return data.UploadImageToImageBed(base64Data, filename)
+	return markdownapi.UploadImageToImageBed(base64Data, filename)
 }
 
 // SaveAiAssistantSession 保存 AI 助手会话消息到数据库
@@ -4077,14 +4091,14 @@ func (a *App) FetchAiModels(baseUrl, apiKey, extraHeaders string) []string {
 		Data []modelItem `json:"data"`
 	}
 
-	client := data.SharedHTTPClient
+	client := httpclient.SharedHTTPClient
 	client.SetBaseURL(baseUrl)
 
 	req := client.R().
 		SetHeader("Authorization", "Bearer "+apiKey).
 		SetHeader("Content-Type", "application/json").
 		SetResult(&respData)
-	if extra := data.BuildExtraHeaders(extraHeaders, ""); len(extra) > 0 {
+	if extra := llmapi.BuildExtraHeaders(extraHeaders, ""); len(extra) > 0 {
 		req = req.SetHeaders(extra)
 	}
 	resp, err := req.Get("/models")
@@ -4137,14 +4151,14 @@ func (a *App) FetchAiModelInfo(baseUrl, apiKey, modelName, extraHeaders string) 
 		}
 		var detail modelDetail
 
-		client := data.SharedHTTPClient
+		client := httpclient.SharedHTTPClient
 		client.SetBaseURL(baseUrl)
 
 		req := client.R().
 			SetHeader("Authorization", "Bearer "+apiKey).
 			SetHeader("Content-Type", "application/json").
 			SetResult(&detail)
-		if extra := data.BuildExtraHeaders(extraHeaders, ""); len(extra) > 0 {
+		if extra := llmapi.BuildExtraHeaders(extraHeaders, ""); len(extra) > 0 {
 			req = req.SetHeaders(extra)
 		}
 		resp, err := req.Get("/models/" + modelName)
@@ -4658,12 +4672,12 @@ func (a *App) CalculateNextRunTimes(cron string, count int) []string {
 //   - uint: 新添加的交易记录ID
 //   - error: 错误信息
 func (a *App) AddTradingRecord(record data.TradingRecord) (uint, error) {
-	return data.NewStockDataApi().AddTradingRecord(record)
+	return stockapi.NewStockDataApi().AddTradingRecord(record)
 }
 
 // GetTradingRecordList 获取交易记录列表（分页与筛选，返回结构与 AI 推荐列表一致）
 func (a *App) GetTradingRecordList(query data.TradingRecordListQuery) *data.TradingRecordPageData {
-	page, err := data.NewStockDataApi().GetTradingRecordList(query)
+	page, err := stockapi.NewStockDataApi().GetTradingRecordList(query)
 	if err != nil {
 		return &data.TradingRecordPageData{}
 	}
@@ -4678,7 +4692,7 @@ func (a *App) GetTradingRecordList(query data.TradingRecordListQuery) *data.Trad
 //   - *data.TradingRecord: 交易记录指针
 //   - error: 错误信息
 func (a *App) GetTradingRecordById(id uint) (*data.TradingRecord, error) {
-	return data.NewStockDataApi().GetTradingRecordById(id)
+	return stockapi.NewStockDataApi().GetTradingRecordById(id)
 }
 
 // GetTradingRecordStatistics 获取交易记录统计数据
@@ -4687,7 +4701,7 @@ func (a *App) GetTradingRecordById(id uint) (*data.TradingRecord, error) {
 // 返回值:
 //   - *data.TradingRecordStatistics: 统计数据指针
 func (a *App) GetTradingRecordStatistics() *data.TradingRecordStatistics {
-	stats, err := data.NewStockDataApi().GetTradingRecordStatistics()
+	stats, err := stockapi.NewStockDataApi().GetTradingRecordStatistics()
 	if err != nil {
 		return &data.TradingRecordStatistics{}
 	}
@@ -4701,7 +4715,7 @@ func (a *App) GetTradingRecordStatistics() *data.TradingRecordStatistics {
 // 返回值:
 //   - error: 错误信息
 func (a *App) UpdateTradingRecord(record data.TradingRecord) error {
-	return data.NewStockDataApi().UpdateTradingRecord(record)
+	return stockapi.NewStockDataApi().UpdateTradingRecord(record)
 }
 
 // DeleteTradingRecord 删除交易记录
@@ -4711,7 +4725,7 @@ func (a *App) UpdateTradingRecord(record data.TradingRecord) error {
 // 返回值:
 //   - error: 错误信息
 func (a *App) DeleteTradingRecord(id uint) error {
-	return data.NewStockDataApi().DeleteTradingRecord(id)
+	return stockapi.NewStockDataApi().DeleteTradingRecord(id)
 }
 
 // ImportTradingRecordsFromExcel 弹出文件选择框选择券商导出的成交记录文件并批量导入交易日志。
@@ -4737,7 +4751,7 @@ func (a *App) ImportTradingRecordsFromExcel() (*data.TradingRecordImportResult, 
 		// 用户取消选择
 		return nil, nil
 	}
-	return data.NewStockDataApi().ImportTradingRecords(filePath)
+	return stockapi.NewStockDataApi().ImportTradingRecords(filePath)
 }
 
 // ExportTradingRecordTemplate 弹出保存对话框，将交易记录导入模板保存为 Excel（.xlsx）文件。
@@ -4758,7 +4772,7 @@ func (a *App) ExportTradingRecordTemplate() (string, error) {
 		// 用户取消保存
 		return "", nil
 	}
-	xlsxData, err := data.NewStockDataApi().TradingRecordTemplateXLSX()
+	xlsxData, err := stockapi.NewStockDataApi().TradingRecordTemplateXLSX()
 	if err != nil {
 		return "", err
 	}
@@ -4807,7 +4821,7 @@ func (a *App) ExportTableToXLSX(defaultFileName string, table data.ExportTableDa
 // 返回值:
 //   - map[string]any: 包含 canTrade (bool) 和 msg (string)
 func (a *App) CheckFrequentTrading(stockCode string) map[string]any {
-	canTrade, msg := data.NewStockDataApi().CheckFrequentTrading(stockCode)
+	canTrade, msg := stockapi.NewStockDataApi().CheckFrequentTrading(stockCode)
 	return map[string]any{
 		"canTrade": canTrade,
 		"msg":      msg,
@@ -4819,28 +4833,28 @@ func (a *App) FetchAndSaveMarketStatistic() {
 		logger.SugaredLogger.Debugf("当前非交易时间，跳过市场统计数据采集")
 		return
 	}
-	err := data.NewMarketStatisticApi().FetchAndSave()
+	err := emapi.NewMarketStatisticApi().FetchAndSave()
 	if err != nil {
 		logger.SugaredLogger.Errorf("获取市场统计数据失败: %v", err)
 	}
 }
 
 func (a *App) GetTodayMarketStatistic() []models.MarketStatistic {
-	return data.NewMarketStatisticApi().GetTodayData()
+	return emapi.NewMarketStatisticApi().GetTodayData()
 }
 
 func (a *App) GetMarketStatisticByDate(date string) []models.MarketStatistic {
-	return data.NewMarketStatisticApi().GetByDate(date)
+	return emapi.NewMarketStatisticApi().GetByDate(date)
 }
 
 func (a *App) GetRecentDaysMarketStatistic(days int) []models.MarketStatistic {
-	return data.NewMarketStatisticApi().GetRecentDaysData(days)
+	return emapi.NewMarketStatisticApi().GetRecentDaysData(days)
 }
 
 // GetIndexTline 获取指数分时数据（财联社）
 // date 格式: "2026-07-22" 或 "20260722"，空字符串取当日
 func (a *App) GetIndexTline(date string) *data.IndexTlineResult {
-	res, err := data.NewClsMarketApi().GetIndexTline(date)
+	res, err := newsapi.NewClsMarketApi().GetIndexTline(date)
 	if err != nil {
 		logger.SugaredLogger.Errorf("GetIndexTline error: %v", err)
 		return nil
@@ -4851,7 +4865,7 @@ func (a *App) GetIndexTline(date string) *data.IndexTlineResult {
 // GetSectorAnchors 获取板块异动时间点（财联社）
 // date 格式: "2026-07-22" 或 "20260722"，空字符串取当日
 func (a *App) GetSectorAnchors(date string) []data.SectorAnchor {
-	res, err := data.NewClsMarketApi().GetSectorAnchors(date)
+	res, err := newsapi.NewClsMarketApi().GetSectorAnchors(date)
 	if err != nil {
 		logger.SugaredLogger.Errorf("GetSectorAnchors error: %v", err)
 		return nil
@@ -4860,7 +4874,7 @@ func (a *App) GetSectorAnchors(date string) []data.SectorAnchor {
 }
 
 func (a *App) GetMarketEmotion() *data.MarketEmotion {
-	res, err := data.NewClsMarketApi().GetMarketEmotion()
+	res, err := newsapi.NewClsMarketApi().GetMarketEmotion()
 	if err != nil {
 		logger.SugaredLogger.Errorf("GetMarketEmotion error: %v", err)
 		return nil
@@ -4869,7 +4883,7 @@ func (a *App) GetMarketEmotion() *data.MarketEmotion {
 }
 
 func (a *App) GetIndexQuotes() []data.IndexQuoteItem {
-	res, err := data.NewClsMarketApi().GetIndexQuotes()
+	res, err := newsapi.NewClsMarketApi().GetIndexQuotes()
 	if err != nil {
 		logger.SugaredLogger.Errorf("GetIndexQuotes error: %v", err)
 		return nil
@@ -4881,9 +4895,9 @@ func (a *App) GetIndexQuotes() []data.IndexQuoteItem {
 // 主源：东方财富 trends2（内置 3 次重试）；东财失败且为韩股个股时自动切换 Naver 分时兜底
 // （Naver fchart 不支持 KOSPI 指数分时，KOSPI 仅东财源）
 func (a *App) GetGlobalIndexTrend(stockCode string) *data.GlobalIndexTrendResult {
-	res := data.NewEastMoneyKLineApi(data.GetSettingConfig()).GetGlobalIndexTrend(stockCode)
+	res := klineapi.NewEastMoneyKLineApi(data.GetSettingConfig()).GetGlobalIndexTrend(stockCode)
 	if res == nil || len(res.Items) == 0 {
-		if naver := data.GetKoreaMinuteTrend(stockCode); naver != nil && len(naver.Items) > 0 {
+		if naver := stockapi.GetKoreaMinuteTrend(stockCode); naver != nil && len(naver.Items) > 0 {
 			return naver
 		}
 	}
@@ -4893,7 +4907,7 @@ func (a *App) GetGlobalIndexTrend(stockCode string) *data.GlobalIndexTrendResult
 // GetKoreaDayKLine 获取韩股日K（Naver fchart，支持 KOSPI 指数与韩股个股，全历史）
 // stockCode 形如 "100.KS11"（韩国KOSPI）、"177.005930"（三星电子）、"177.000660"（SK海力士）
 func (a *App) GetKoreaDayKLine(stockCode string, days int) *[]data.KLineData {
-	return data.GetKoreaDayKLine(stockCode, days)
+	return stockapi.GetKoreaDayKLine(stockCode, days)
 }
 
 // ==================== 自定义知识库向量管理 ====================
@@ -5203,7 +5217,7 @@ func (a *App) DeletePromptBacktestTask(taskId uint) error {
 }
 
 func (a *App) CreateMCPServer(server *models.MCPServer) string {
-	err := data.NewMCPServerApi().Create(server)
+	err := llmapi.NewMCPServerApi().Create(server)
 	if err != nil {
 		logger.SugaredLogger.Errorf("创建MCP服务器失败: %v", err)
 		return "创建失败: " + err.Error()
@@ -5212,7 +5226,7 @@ func (a *App) CreateMCPServer(server *models.MCPServer) string {
 }
 
 func (a *App) UpdateMCPServer(server *models.MCPServer) string {
-	err := data.NewMCPServerApi().Update(server)
+	err := llmapi.NewMCPServerApi().Update(server)
 	if err != nil {
 		logger.SugaredLogger.Errorf("更新MCP服务器失败: %v", err)
 		return "更新失败: " + err.Error()
@@ -5221,7 +5235,7 @@ func (a *App) UpdateMCPServer(server *models.MCPServer) string {
 }
 
 func (a *App) DeleteMCPServer(id uint) string {
-	err := data.NewMCPServerApi().Delete(id)
+	err := llmapi.NewMCPServerApi().Delete(id)
 	if err != nil {
 		logger.SugaredLogger.Errorf("删除MCP服务器失败: %v", err)
 		return "删除失败: " + err.Error()
@@ -5230,7 +5244,7 @@ func (a *App) DeleteMCPServer(id uint) string {
 }
 
 func (a *App) GetMCPServerByID(id uint) *models.MCPServer {
-	server, err := data.NewMCPServerApi().GetByID(id)
+	server, err := llmapi.NewMCPServerApi().GetByID(id)
 	if err != nil {
 		logger.SugaredLogger.Errorf("获取MCP服务器失败: %v", err)
 		return nil
@@ -5239,11 +5253,11 @@ func (a *App) GetMCPServerByID(id uint) *models.MCPServer {
 }
 
 func (a *App) GetMCPServerList(query *models.MCPServerQuery) *models.MCPServerPageResp {
-	return data.NewMCPServerApi().List(query)
+	return llmapi.NewMCPServerApi().List(query)
 }
 
 func (a *App) EnableMCPServer(id uint, enable bool) string {
-	err := data.NewMCPServerApi().EnableServer(id, enable)
+	err := llmapi.NewMCPServerApi().EnableServer(id, enable)
 	if err != nil {
 		logger.SugaredLogger.Errorf("启用/禁用MCP服务器失败: %v", err)
 		return "操作失败: " + err.Error()
@@ -5255,7 +5269,7 @@ func (a *App) EnableMCPServer(id uint, enable bool) string {
 }
 
 func (a *App) TestMCPServer(id uint) string {
-	result, err := data.NewMCPServerApi().TestConnection(id)
+	result, err := llmapi.NewMCPServerApi().TestConnection(id)
 	if err != nil {
 		logger.SugaredLogger.Errorf("测试MCP服务器连接失败: %v", err)
 		return "测试失败: " + err.Error()
@@ -5270,7 +5284,7 @@ func (a *App) StartMCPOAuth(id uint) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	authURL, err := data.NewMCPServerApi().StartOAuth(ctx, id)
+	authURL, err := llmapi.NewMCPServerApi().StartOAuth(ctx, id)
 	if err != nil {
 		logger.SugaredLogger.Errorf("启动MCP OAuth授权失败: %v", err)
 		return "授权启动失败: " + err.Error()
@@ -6240,9 +6254,9 @@ func sanitizeSkillDirName(name string) string {
 }
 
 func (a *App) GetMCPToolsByServerID(serverID uint) []models.MCPServerTool {
-	return data.NewMCPServerApi().GetToolsByServerID(serverID)
+	return llmapi.NewMCPServerApi().GetToolsByServerID(serverID)
 }
 
 func (a *App) GetAllMCPTools() []models.MCPServerTool {
-	return data.NewMCPServerApi().GetAllTools()
+	return llmapi.NewMCPServerApi().GetAllTools()
 }

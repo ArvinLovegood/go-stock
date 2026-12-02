@@ -24,6 +24,7 @@ import (
 
 	"go-stock/backend/agent/tools"
 	"go-stock/backend/data"
+	stockapi "go-stock/backend/data/stock"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
 )
@@ -131,7 +132,7 @@ func autoSaveRecommendRecords(ctx context.Context, question, response string) {
 		recommends = append(recommends, rec)
 	}
 
-	if err := data.NewAiRecommendStocksService().BatchCreateAiRecommendStocks(recommends); err != nil {
+	if err := stockapi.NewAiRecommendStocksService().BatchCreateAiRecommendStocks(recommends); err != nil {
 		logger.SugaredLogger.Errorf("自动保存推荐记录失败: %v", err)
 		return
 	}
@@ -149,7 +150,7 @@ func fetchPickRealtimePrices(picks []*promptBacktestPickJSON) map[string]data.St
 	for _, p := range picks {
 		codes = append(codes, aStockSuffixedCode(p.Code))
 	}
-	infos, err := data.NewStockDataApi().GetStockCodeRealTimeData(codes...)
+	infos, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(codes...)
 	if err != nil || infos == nil {
 		return priceMap
 	}

@@ -3241,451 +3241,6 @@ export namespace data {
 	        this.maxZoneBars = source["maxZoneBars"];
 	    }
 	}
-	export class OKXAccountConfig {
-	    uid: string;
-	    acctLv: string;
-	    posMode: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXAccountConfig(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.uid = source["uid"];
-	        this.acctLv = source["acctLv"];
-	        this.posMode = source["posMode"];
-	    }
-	}
-	export class OKXAttachAlgoOrd {
-	    slTriggerPx?: string;
-	    slOrdPx?: string;
-	    tpTriggerPx?: string;
-	    tpOrdPx?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXAttachAlgoOrd(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.slTriggerPx = source["slTriggerPx"];
-	        this.slOrdPx = source["slOrdPx"];
-	        this.tpTriggerPx = source["tpTriggerPx"];
-	        this.tpOrdPx = source["tpOrdPx"];
-	    }
-	}
-	export class OKXBalanceDetail {
-	    ccy: string;
-	    eq: string;
-	    availEq: string;
-	    availBal: string;
-	    frozenBal: string;
-	    imr: string;
-	    mmr: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXBalanceDetail(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.ccy = source["ccy"];
-	        this.eq = source["eq"];
-	        this.availEq = source["availEq"];
-	        this.availBal = source["availBal"];
-	        this.frozenBal = source["frozenBal"];
-	        this.imr = source["imr"];
-	        this.mmr = source["mmr"];
-	    }
-	}
-	export class OKXBalance {
-	    totalEq: string;
-	    details: OKXBalanceDetail[];
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXBalance(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.totalEq = source["totalEq"];
-	        this.details = this.convertValues(source["details"], OKXBalanceDetail);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
-	export class OKXCandle {
-	    ts: number;
-	    open: number;
-	    high: number;
-	    low: number;
-	    close: number;
-	    vol: number;
-	    volCcy: number;
-	    confirm: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXCandle(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.ts = source["ts"];
-	        this.open = source["open"];
-	        this.high = source["high"];
-	        this.low = source["low"];
-	        this.close = source["close"];
-	        this.vol = source["vol"];
-	        this.volCcy = source["volCcy"];
-	        this.confirm = source["confirm"];
-	    }
-	}
-	export class OKXInstrument {
-	    instType: string;
-	    instId: string;
-	    baseCcy: string;
-	    quoteCcy: string;
-	    settleCcy: string;
-	    ctVal: string;
-	    ctValCcy: string;
-	    minSz: string;
-	    lotSz: string;
-	    tickSz: string;
-	    lever: string;
-	    state: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXInstrument(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instType = source["instType"];
-	        this.instId = source["instId"];
-	        this.baseCcy = source["baseCcy"];
-	        this.quoteCcy = source["quoteCcy"];
-	        this.settleCcy = source["settleCcy"];
-	        this.ctVal = source["ctVal"];
-	        this.ctValCcy = source["ctValCcy"];
-	        this.minSz = source["minSz"];
-	        this.lotSz = source["lotSz"];
-	        this.tickSz = source["tickSz"];
-	        this.lever = source["lever"];
-	        this.state = source["state"];
-	    }
-	}
-	export class OKXOrder {
-	    instId: string;
-	    ordId: string;
-	    side: string;
-	    posSide: string;
-	    tdMode: string;
-	    ordType: string;
-	    sz: string;
-	    px: string;
-	    state: string;
-	    avgPx: string;
-	    accFillSz: string;
-	    fillFee: string;
-	    reduceOnly: string;
-	    source: string;
-	    cTime: string;
-	    uTime: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXOrder(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instId = source["instId"];
-	        this.ordId = source["ordId"];
-	        this.side = source["side"];
-	        this.posSide = source["posSide"];
-	        this.tdMode = source["tdMode"];
-	        this.ordType = source["ordType"];
-	        this.sz = source["sz"];
-	        this.px = source["px"];
-	        this.state = source["state"];
-	        this.avgPx = source["avgPx"];
-	        this.accFillSz = source["accFillSz"];
-	        this.fillFee = source["fillFee"];
-	        this.reduceOnly = source["reduceOnly"];
-	        this.source = source["source"];
-	        this.cTime = source["cTime"];
-	        this.uTime = source["uTime"];
-	    }
-	}
-	export class OKXOrderRequest {
-	    instId: string;
-	    tdMode: string;
-	    side: string;
-	    posSide?: string;
-	    ordType: string;
-	    sz: string;
-	    px?: string;
-	    tgtCcy?: string;
-	    reduceOnly?: boolean;
-	    attachAlgoOrds?: OKXAttachAlgoOrd[];
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXOrderRequest(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instId = source["instId"];
-	        this.tdMode = source["tdMode"];
-	        this.side = source["side"];
-	        this.posSide = source["posSide"];
-	        this.ordType = source["ordType"];
-	        this.sz = source["sz"];
-	        this.px = source["px"];
-	        this.tgtCcy = source["tgtCcy"];
-	        this.reduceOnly = source["reduceOnly"];
-	        this.attachAlgoOrds = this.convertValues(source["attachAlgoOrds"], OKXAttachAlgoOrd);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class OKXPlaceOrderResult {
-	    ordId: string;
-	    clOrdId: string;
-	    sCode: string;
-	    sMsg: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXPlaceOrderResult(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.ordId = source["ordId"];
-	        this.clOrdId = source["clOrdId"];
-	        this.sCode = source["sCode"];
-	        this.sMsg = source["sMsg"];
-	    }
-	}
-	export class OKXPosition {
-	    instId: string;
-	    posSide: string;
-	    pos: string;
-	    posCcy: string;
-	    avgPx: string;
-	    markPx: string;
-	    upl: string;
-	    uplRatio: string;
-	    lever: string;
-	    mgnMode: string;
-	    margin: string;
-	    liqPx: string;
-	    notionalUsd: string;
-	    uTime: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXPosition(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instId = source["instId"];
-	        this.posSide = source["posSide"];
-	        this.pos = source["pos"];
-	        this.posCcy = source["posCcy"];
-	        this.avgPx = source["avgPx"];
-	        this.markPx = source["markPx"];
-	        this.upl = source["upl"];
-	        this.uplRatio = source["uplRatio"];
-	        this.lever = source["lever"];
-	        this.mgnMode = source["mgnMode"];
-	        this.margin = source["margin"];
-	        this.liqPx = source["liqPx"];
-	        this.notionalUsd = source["notionalUsd"];
-	        this.uTime = source["uTime"];
-	    }
-	}
-	export class OKXPositionTPSLView {
-	    instId: string;
-	    posSide: string;
-	    mode: string;
-	    roi: number;
-	    hasTp: boolean;
-	    tpLine: number;
-	    distTp: number;
-	    tpPx: number;
-	    hasSl: boolean;
-	    slLine: number;
-	    distSl: number;
-	    slPx: number;
-	    trailArmed: boolean;
-	    trailLine: number;
-	    trailPx: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXPositionTPSLView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instId = source["instId"];
-	        this.posSide = source["posSide"];
-	        this.mode = source["mode"];
-	        this.roi = source["roi"];
-	        this.hasTp = source["hasTp"];
-	        this.tpLine = source["tpLine"];
-	        this.distTp = source["distTp"];
-	        this.tpPx = source["tpPx"];
-	        this.hasSl = source["hasSl"];
-	        this.slLine = source["slLine"];
-	        this.distSl = source["distSl"];
-	        this.slPx = source["slPx"];
-	        this.trailArmed = source["trailArmed"];
-	        this.trailLine = source["trailLine"];
-	        this.trailPx = source["trailPx"];
-	    }
-	}
-	export class OKXRankItem {
-	    instId: string;
-	    base: string;
-	    last: number;
-	    changePct: number;
-	    volUsd: number;
-	    fundingRate: number;
-	    nextFundingTs: number;
-	    longShortRatio: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXRankItem(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instId = source["instId"];
-	        this.base = source["base"];
-	        this.last = source["last"];
-	        this.changePct = source["changePct"];
-	        this.volUsd = source["volUsd"];
-	        this.fundingRate = source["fundingRate"];
-	        this.nextFundingTs = source["nextFundingTs"];
-	        this.longShortRatio = source["longShortRatio"];
-	    }
-	}
-	export class OKXSetLeverageResult {
-	    instId: string;
-	    lever: string;
-	    mgnMode: string;
-	    sCode: string;
-	    sMsg: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXSetLeverageResult(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instId = source["instId"];
-	        this.lever = source["lever"];
-	        this.mgnMode = source["mgnMode"];
-	        this.sCode = source["sCode"];
-	        this.sMsg = source["sMsg"];
-	    }
-	}
-	export class OKXTicker {
-	    instId: string;
-	    last: string;
-	    askPx: string;
-	    bidPx: string;
-	    open24h: string;
-	    high24h: string;
-	    low24h: string;
-	    vol24h: string;
-	    volCcy24h: string;
-	    ts: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXTicker(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instId = source["instId"];
-	        this.last = source["last"];
-	        this.askPx = source["askPx"];
-	        this.bidPx = source["bidPx"];
-	        this.open24h = source["open24h"];
-	        this.high24h = source["high24h"];
-	        this.low24h = source["low24h"];
-	        this.vol24h = source["vol24h"];
-	        this.volCcy24h = source["volCcy24h"];
-	        this.ts = source["ts"];
-	    }
-	}
-	export class OKXTradeFill {
-	    instId: string;
-	    tradeId: string;
-	    ordId: string;
-	    side: string;
-	    posSide: string;
-	    fillPx: string;
-	    fillSz: string;
-	    fillFee: string;
-	    fee: string;
-	    fillPnl: string;
-	    ts: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new OKXTradeFill(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instId = source["instId"];
-	        this.tradeId = source["tradeId"];
-	        this.ordId = source["ordId"];
-	        this.side = source["side"];
-	        this.posSide = source["posSide"];
-	        this.fillPx = source["fillPx"];
-	        this.fillSz = source["fillSz"];
-	        this.fillFee = source["fillFee"];
-	        this.fee = source["fee"];
-	        this.fillPnl = source["fillPnl"];
-	        this.ts = source["ts"];
-	    }
-	}
 	
 	
 	
@@ -4473,6 +4028,8 @@ export namespace data {
 	    trend: any[];
 	    hotStocks: any[];
 	    topTypes: any[];
+	    topTypesToday: any[];
+	    topSectors: any[];
 	    timeHeat: any[];
 	    newActive: any[];
 	    marketDist: any[];
@@ -4488,6 +4045,8 @@ export namespace data {
 	        this.trend = source["trend"];
 	        this.hotStocks = source["hotStocks"];
 	        this.topTypes = source["topTypes"];
+	        this.topTypesToday = source["topTypesToday"];
+	        this.topSectors = source["topSectors"];
 	        this.timeHeat = source["timeHeat"];
 	        this.newActive = source["newActive"];
 	        this.marketDist = source["marketDist"];
@@ -4806,6 +4365,456 @@ export namespace data {
 
 }
 
+export namespace futures {
+	
+	export class OKXAccountConfig {
+	    uid: string;
+	    acctLv: string;
+	    posMode: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXAccountConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uid = source["uid"];
+	        this.acctLv = source["acctLv"];
+	        this.posMode = source["posMode"];
+	    }
+	}
+	export class OKXAttachAlgoOrd {
+	    slTriggerPx?: string;
+	    slOrdPx?: string;
+	    tpTriggerPx?: string;
+	    tpOrdPx?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXAttachAlgoOrd(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.slTriggerPx = source["slTriggerPx"];
+	        this.slOrdPx = source["slOrdPx"];
+	        this.tpTriggerPx = source["tpTriggerPx"];
+	        this.tpOrdPx = source["tpOrdPx"];
+	    }
+	}
+	export class OKXBalanceDetail {
+	    ccy: string;
+	    eq: string;
+	    availEq: string;
+	    availBal: string;
+	    frozenBal: string;
+	    imr: string;
+	    mmr: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXBalanceDetail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ccy = source["ccy"];
+	        this.eq = source["eq"];
+	        this.availEq = source["availEq"];
+	        this.availBal = source["availBal"];
+	        this.frozenBal = source["frozenBal"];
+	        this.imr = source["imr"];
+	        this.mmr = source["mmr"];
+	    }
+	}
+	export class OKXBalance {
+	    totalEq: string;
+	    details: OKXBalanceDetail[];
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXBalance(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.totalEq = source["totalEq"];
+	        this.details = this.convertValues(source["details"], OKXBalanceDetail);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class OKXCandle {
+	    ts: number;
+	    open: number;
+	    high: number;
+	    low: number;
+	    close: number;
+	    vol: number;
+	    volCcy: number;
+	    confirm: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXCandle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ts = source["ts"];
+	        this.open = source["open"];
+	        this.high = source["high"];
+	        this.low = source["low"];
+	        this.close = source["close"];
+	        this.vol = source["vol"];
+	        this.volCcy = source["volCcy"];
+	        this.confirm = source["confirm"];
+	    }
+	}
+	export class OKXInstrument {
+	    instType: string;
+	    instId: string;
+	    baseCcy: string;
+	    quoteCcy: string;
+	    settleCcy: string;
+	    ctVal: string;
+	    ctValCcy: string;
+	    minSz: string;
+	    lotSz: string;
+	    tickSz: string;
+	    lever: string;
+	    state: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXInstrument(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instType = source["instType"];
+	        this.instId = source["instId"];
+	        this.baseCcy = source["baseCcy"];
+	        this.quoteCcy = source["quoteCcy"];
+	        this.settleCcy = source["settleCcy"];
+	        this.ctVal = source["ctVal"];
+	        this.ctValCcy = source["ctValCcy"];
+	        this.minSz = source["minSz"];
+	        this.lotSz = source["lotSz"];
+	        this.tickSz = source["tickSz"];
+	        this.lever = source["lever"];
+	        this.state = source["state"];
+	    }
+	}
+	export class OKXOrder {
+	    instId: string;
+	    ordId: string;
+	    side: string;
+	    posSide: string;
+	    tdMode: string;
+	    ordType: string;
+	    sz: string;
+	    px: string;
+	    state: string;
+	    avgPx: string;
+	    accFillSz: string;
+	    fillFee: string;
+	    reduceOnly: string;
+	    source: string;
+	    cTime: string;
+	    uTime: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXOrder(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instId = source["instId"];
+	        this.ordId = source["ordId"];
+	        this.side = source["side"];
+	        this.posSide = source["posSide"];
+	        this.tdMode = source["tdMode"];
+	        this.ordType = source["ordType"];
+	        this.sz = source["sz"];
+	        this.px = source["px"];
+	        this.state = source["state"];
+	        this.avgPx = source["avgPx"];
+	        this.accFillSz = source["accFillSz"];
+	        this.fillFee = source["fillFee"];
+	        this.reduceOnly = source["reduceOnly"];
+	        this.source = source["source"];
+	        this.cTime = source["cTime"];
+	        this.uTime = source["uTime"];
+	    }
+	}
+	export class OKXOrderRequest {
+	    instId: string;
+	    tdMode: string;
+	    side: string;
+	    posSide?: string;
+	    ordType: string;
+	    sz: string;
+	    px?: string;
+	    tgtCcy?: string;
+	    reduceOnly?: boolean;
+	    attachAlgoOrds?: OKXAttachAlgoOrd[];
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXOrderRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instId = source["instId"];
+	        this.tdMode = source["tdMode"];
+	        this.side = source["side"];
+	        this.posSide = source["posSide"];
+	        this.ordType = source["ordType"];
+	        this.sz = source["sz"];
+	        this.px = source["px"];
+	        this.tgtCcy = source["tgtCcy"];
+	        this.reduceOnly = source["reduceOnly"];
+	        this.attachAlgoOrds = this.convertValues(source["attachAlgoOrds"], OKXAttachAlgoOrd);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class OKXPlaceOrderResult {
+	    ordId: string;
+	    clOrdId: string;
+	    sCode: string;
+	    sMsg: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXPlaceOrderResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ordId = source["ordId"];
+	        this.clOrdId = source["clOrdId"];
+	        this.sCode = source["sCode"];
+	        this.sMsg = source["sMsg"];
+	    }
+	}
+	export class OKXPosition {
+	    instId: string;
+	    posSide: string;
+	    pos: string;
+	    posCcy: string;
+	    avgPx: string;
+	    markPx: string;
+	    upl: string;
+	    uplRatio: string;
+	    lever: string;
+	    mgnMode: string;
+	    margin: string;
+	    liqPx: string;
+	    notionalUsd: string;
+	    uTime: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXPosition(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instId = source["instId"];
+	        this.posSide = source["posSide"];
+	        this.pos = source["pos"];
+	        this.posCcy = source["posCcy"];
+	        this.avgPx = source["avgPx"];
+	        this.markPx = source["markPx"];
+	        this.upl = source["upl"];
+	        this.uplRatio = source["uplRatio"];
+	        this.lever = source["lever"];
+	        this.mgnMode = source["mgnMode"];
+	        this.margin = source["margin"];
+	        this.liqPx = source["liqPx"];
+	        this.notionalUsd = source["notionalUsd"];
+	        this.uTime = source["uTime"];
+	    }
+	}
+	export class OKXPositionTPSLView {
+	    instId: string;
+	    posSide: string;
+	    mode: string;
+	    roi: number;
+	    hasTp: boolean;
+	    tpLine: number;
+	    distTp: number;
+	    tpPx: number;
+	    hasSl: boolean;
+	    slLine: number;
+	    distSl: number;
+	    slPx: number;
+	    trailArmed: boolean;
+	    trailLine: number;
+	    trailPx: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXPositionTPSLView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instId = source["instId"];
+	        this.posSide = source["posSide"];
+	        this.mode = source["mode"];
+	        this.roi = source["roi"];
+	        this.hasTp = source["hasTp"];
+	        this.tpLine = source["tpLine"];
+	        this.distTp = source["distTp"];
+	        this.tpPx = source["tpPx"];
+	        this.hasSl = source["hasSl"];
+	        this.slLine = source["slLine"];
+	        this.distSl = source["distSl"];
+	        this.slPx = source["slPx"];
+	        this.trailArmed = source["trailArmed"];
+	        this.trailLine = source["trailLine"];
+	        this.trailPx = source["trailPx"];
+	    }
+	}
+	export class OKXRankItem {
+	    instId: string;
+	    base: string;
+	    last: number;
+	    changePct: number;
+	    volUsd: number;
+	    fundingRate: number;
+	    nextFundingTs: number;
+	    longShortRatio: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXRankItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instId = source["instId"];
+	        this.base = source["base"];
+	        this.last = source["last"];
+	        this.changePct = source["changePct"];
+	        this.volUsd = source["volUsd"];
+	        this.fundingRate = source["fundingRate"];
+	        this.nextFundingTs = source["nextFundingTs"];
+	        this.longShortRatio = source["longShortRatio"];
+	    }
+	}
+	export class OKXSetLeverageResult {
+	    instId: string;
+	    lever: string;
+	    mgnMode: string;
+	    sCode: string;
+	    sMsg: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXSetLeverageResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instId = source["instId"];
+	        this.lever = source["lever"];
+	        this.mgnMode = source["mgnMode"];
+	        this.sCode = source["sCode"];
+	        this.sMsg = source["sMsg"];
+	    }
+	}
+	export class OKXTicker {
+	    instId: string;
+	    last: string;
+	    askPx: string;
+	    bidPx: string;
+	    open24h: string;
+	    high24h: string;
+	    low24h: string;
+	    vol24h: string;
+	    volCcy24h: string;
+	    ts: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXTicker(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instId = source["instId"];
+	        this.last = source["last"];
+	        this.askPx = source["askPx"];
+	        this.bidPx = source["bidPx"];
+	        this.open24h = source["open24h"];
+	        this.high24h = source["high24h"];
+	        this.low24h = source["low24h"];
+	        this.vol24h = source["vol24h"];
+	        this.volCcy24h = source["volCcy24h"];
+	        this.ts = source["ts"];
+	    }
+	}
+	export class OKXTradeFill {
+	    instId: string;
+	    tradeId: string;
+	    ordId: string;
+	    side: string;
+	    posSide: string;
+	    fillPx: string;
+	    fillSz: string;
+	    fillFee: string;
+	    fee: string;
+	    fillPnl: string;
+	    ts: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXTradeFill(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instId = source["instId"];
+	        this.tradeId = source["tradeId"];
+	        this.ordId = source["ordId"];
+	        this.side = source["side"];
+	        this.posSide = source["posSide"];
+	        this.fillPx = source["fillPx"];
+	        this.fillSz = source["fillSz"];
+	        this.fillFee = source["fillFee"];
+	        this.fee = source["fee"];
+	        this.fillPnl = source["fillPnl"];
+	        this.ts = source["ts"];
+	    }
+	}
+
+}
+
 export namespace lo {
 	
 	export class Tuple2_string_string_ {
@@ -4864,8 +4873,8 @@ export namespace main {
 	    }
 	}
 	export class OKXTradingOverview {
-	    instruments: data.OKXInstrument[];
-	    tickers: data.OKXTicker[];
+	    instruments: futures.OKXInstrument[];
+	    tickers: futures.OKXTicker[];
 	
 	    static createFrom(source: any = {}) {
 	        return new OKXTradingOverview(source);
@@ -4873,8 +4882,8 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.instruments = this.convertValues(source["instruments"], data.OKXInstrument);
-	        this.tickers = this.convertValues(source["tickers"], data.OKXTicker);
+	        this.instruments = this.convertValues(source["instruments"], futures.OKXInstrument);
+	        this.tickers = this.convertValues(source["tickers"], futures.OKXTicker);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

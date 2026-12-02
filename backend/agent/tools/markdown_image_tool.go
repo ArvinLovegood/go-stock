@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"go-stock/backend/data"
+	markdownapi "go-stock/backend/data/markdown"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
@@ -14,7 +14,7 @@ import (
 // MarkdownToImage AI 工具：将 markdown 文本或本地 markdown 文件渲染为 PNG 图片并保存到本地。
 //
 // 渲染链路提取自飞书机器人的图片回复（feishu_bot.go replyAsImage →
-// data.MarkdownToImageBytes）：chromedp 无头浏览器截图精心设计的 HTML 模板，
+// markdownapi.MarkdownToImageBytes）：chromedp 无头浏览器截图精心设计的 HTML 模板，
 // 自动跟随系统深色/浅色主题，支持标题、表格、代码块高亮、列表、加粗、涨跌红绿着色等排版。
 // 与飞书场景的差异在于：飞书渲染后上传云端换取 image_key，本工具渲染后落盘
 // 到 logs/agent_images/ 目录，把保存路径返回给模型，由模型转述给用户。
@@ -57,7 +57,7 @@ func newMarkdownToImageTool() tool.InvokableTool {
 				return "请提供 markdown 内联文本或 filePath 文件路径参数（二选一）", nil
 			}
 
-			path, err := data.SaveMarkdownImageToFile(markdown, filePath, filename)
+			path, err := markdownapi.SaveMarkdownImageToFile(markdown, filePath, filename)
 			if err != nil {
 				return "", fmt.Errorf("MarkdownToImage 工具执行失败: %w", err)
 			}

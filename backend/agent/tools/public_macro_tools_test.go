@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"go-stock/backend/data"
+	toolsapi "go-stock/backend/data/tools"
 )
 
 func TestPublicMacroToolsRegistered(t *testing.T) {
@@ -18,7 +18,7 @@ func TestPublicMacroToolsRegistered(t *testing.T) {
 
 		if _, ok := want[info.Name]; ok {
 			want[info.Name] = true
-			if !data.IsToolKeyConfigured(info.Name) {
+			if !toolsapi.IsToolKeyConfigured(info.Name) {
 				t.Fatalf("%s unexpectedly requires a key", info.Name)
 			}
 		}

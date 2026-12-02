@@ -1,10 +1,10 @@
 package tools
 
 import (
-	"go-stock/backend/data"
-
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
+
+	"go-stock/backend/data/futures"
 )
 
 // OKX（欧易）交易的 Agent 工具。
@@ -17,8 +17,8 @@ func GetOKXTools() []tool.BaseTool {
 
 	tools = append(tools, NewDataToolWrapper(
 		"GetOKXAccount",
-		"查询用户 OKX（欧易）账户余额：总权益（USD）、各币种权益/可用/冻结与持仓模式。" +
-			"用 env 参数选择账户环境：sim=模拟盘（默认），live=实盘（真实资金）。模拟盘与实盘是两套独立密钥与独立账户。" +
+		"查询用户 OKX（欧易）账户余额：总权益（USD）、各币种权益/可用/冻结与持仓模式。"+
+			"用 env 参数选择账户环境：sim=模拟盘（默认），live=实盘（真实资金）。模拟盘与实盘是两套独立密钥与独立账户。"+
 			"需先在设置页配置对应环境的 OKX API 凭证。当用户问「我的 OKX 余额/账户/资产/权益」时使用。",
 		map[string]*schema.ParameterInfo{
 			"env": {
@@ -28,14 +28,14 @@ func GetOKXTools() []tool.BaseTool {
 			},
 		},
 		func(args string) (string, error) {
-			return data.OKXAccountMarkdown(args)
+			return futures.OKXAccountMarkdown(args)
 		},
 	))
 
 	tools = append(tools, NewDataToolWrapper(
 		"GetOKXPositions",
-		"查询用户 OKX（欧易）当前持仓：品种、方向（多/空）、数量（SWAP 以张计）、开仓均价、标记价、" +
-			"未实现盈亏、收益率、杠杆、保证金模式与预估强平价。用 env 参数选择账户环境：sim=模拟盘（默认），live=实盘（真实资金）。" +
+		"查询用户 OKX（欧易）当前持仓：品种、方向（多/空）、数量（SWAP 以张计）、开仓均价、标记价、"+
+			"未实现盈亏、收益率、杠杆、保证金模式与预估强平价。用 env 参数选择账户环境：sim=模拟盘（默认），live=实盘（真实资金）。"+
 			"两环境账户独立、持仓互不可见。当用户问「我的 OKX 持仓/仓位/浮盈浮亏」时使用。",
 		map[string]*schema.ParameterInfo{
 			"instId": {
@@ -50,13 +50,13 @@ func GetOKXTools() []tool.BaseTool {
 			},
 		},
 		func(args string) (string, error) {
-			return data.OKXPositionsMarkdown(args)
+			return futures.OKXPositionsMarkdown(args)
 		},
 	))
 
 	tools = append(tools, NewDataToolWrapper(
 		"GetOKXOrders",
-		"查询用户 OKX（欧易）订单：待成交委托或历史订单（含成交均价、成交量、状态）。" +
+		"查询用户 OKX（欧易）订单：待成交委托或历史订单（含成交均价、成交量、状态）。"+
 			"用 env 参数选择账户环境：sim=模拟盘（默认），live=实盘（真实资金），两环境订单互不可见。",
 		map[string]*schema.ParameterInfo{
 			"status": {
@@ -86,15 +86,15 @@ func GetOKXTools() []tool.BaseTool {
 			},
 		},
 		func(args string) (string, error) {
-			return data.OKXOrdersMarkdown(args)
+			return futures.OKXOrdersMarkdown(args)
 		},
 	))
 
 	tools = append(tools, NewDataToolWrapper(
 		"PlaceOKXOrder",
-		"在用户 OKX（欧易）账户下单，交易环境由 env 参数显式指定：sim=模拟盘（默认，不动真实资金），" +
-			"live=实盘（真实资金！下单前必须与用户二次确认）。支持 SPOT 现货与 SWAP 永续、限价/市价、附带止损止盈。" +
-			"注意：SWAP 数量单位是「张」（一张=ctVal 个币），SPOT 数量单位是基础币数量；" +
+		"在用户 OKX（欧易）账户下单，交易环境由 env 参数显式指定：sim=模拟盘（默认，不动真实资金），"+
+			"live=实盘（真实资金！下单前必须与用户二次确认）。支持 SPOT 现货与 SWAP 永续、限价/市价、附带止损止盈。"+
+			"注意：SWAP 数量单位是「张」（一张=ctVal 个币），SPOT 数量单位是基础币数量；"+
 			"下单前应与用户确认品种/方向/数量/价格/环境，并先查余额或行情辅助决策。需在设置页开启「OKX 交易」开关。",
 		map[string]*schema.ParameterInfo{
 			"instId": {
@@ -159,13 +159,13 @@ func GetOKXTools() []tool.BaseTool {
 			},
 		},
 		func(args string) (string, error) {
-			return data.OKXPlaceOrderMarkdown(args)
+			return futures.OKXPlaceOrderMarkdown(args)
 		},
 	))
 
 	tools = append(tools, NewDataToolWrapper(
 		"CancelOKXOrder",
-		"撤销用户 OKX（欧易）账户的待成交订单，用 env 参数选择环境：sim=模拟盘（默认），live=实盘（真实资金）。" +
+		"撤销用户 OKX（欧易）账户的待成交订单，用 env 参数选择环境：sim=模拟盘（默认），live=实盘（真实资金）。"+
 			"两环境订单互不可见，撤单必须用下单时相同的环境。需提供品种与订单号（可先调用 GetOKXOrders status=pending 获取）。",
 		map[string]*schema.ParameterInfo{
 			"instId": {
@@ -185,7 +185,7 @@ func GetOKXTools() []tool.BaseTool {
 			},
 		},
 		func(args string) (string, error) {
-			return data.OKXCancelOrderMarkdown(args)
+			return futures.OKXCancelOrderMarkdown(args)
 		},
 	))
 

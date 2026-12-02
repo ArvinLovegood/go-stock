@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go-stock/backend/data"
+	llmapi "go-stock/backend/data/llm"
 	"go-stock/backend/models"
 	"strings"
 
@@ -68,7 +69,7 @@ func GetMCPServerTools() []tool.BaseTool {
 				query.Enable = &enable
 			}
 
-			result := data.NewMCPServerApi().List(query)
+			result := llmapi.NewMCPServerApi().List(query)
 			if result == nil || len(result.Data) == 0 {
 				return "未找到符合条件的MCP服务器", nil
 			}
@@ -114,7 +115,7 @@ func GetMCPServerTools() []tool.BaseTool {
 			if id == 0 {
 				return "请提供有效的MCP服务器ID", nil
 			}
-			server, err := data.NewMCPServerApi().GetByID(id)
+			server, err := llmapi.NewMCPServerApi().GetByID(id)
 			if err != nil {
 				return fmt.Sprintf("未找到ID为 %d 的MCP服务器", id), nil
 			}
@@ -194,7 +195,7 @@ func GetMCPServerTools() []tool.BaseTool {
 				Headers:     gjson.Get(args, "headers").String(),
 				Enable:      enable,
 			}
-			if err := data.NewMCPServerApi().Create(server); err != nil {
+			if err := llmapi.NewMCPServerApi().Create(server); err != nil {
 				return "创建MCP服务器失败: " + err.Error(), nil
 			}
 			return fmt.Sprintf("MCP服务器创建成功，ID: %d", server.ID), nil
@@ -256,7 +257,7 @@ func GetMCPServerTools() []tool.BaseTool {
 			if id == 0 {
 				return "请提供有效的MCP服务器ID", nil
 			}
-			existing, err := data.NewMCPServerApi().GetByID(id)
+			existing, err := llmapi.NewMCPServerApi().GetByID(id)
 			if err != nil {
 				return fmt.Sprintf("未找到ID为 %d 的MCP服务器", id), nil
 			}
@@ -281,7 +282,7 @@ func GetMCPServerTools() []tool.BaseTool {
 			if enableVal := gjson.Get(args, "enable"); enableVal.Exists() {
 				existing.Enable = enableVal.Bool()
 			}
-			if err := data.NewMCPServerApi().Update(existing); err != nil {
+			if err := llmapi.NewMCPServerApi().Update(existing); err != nil {
 				return "更新MCP服务器失败: " + err.Error(), nil
 			}
 			return fmt.Sprintf("MCP服务器 %s 更新成功", existing.Name), nil
@@ -303,7 +304,7 @@ func GetMCPServerTools() []tool.BaseTool {
 			if id == 0 {
 				return "请提供有效的MCP服务器ID", nil
 			}
-			if err := data.NewMCPServerApi().Delete(id); err != nil {
+			if err := llmapi.NewMCPServerApi().Delete(id); err != nil {
 				return "删除MCP服务器失败: " + err.Error(), nil
 			}
 			return fmt.Sprintf("MCP服务器(ID:%d)已删除", id), nil
@@ -331,7 +332,7 @@ func GetMCPServerTools() []tool.BaseTool {
 			if id == 0 {
 				return "请提供有效的MCP服务器ID", nil
 			}
-			if err := data.NewMCPServerApi().EnableServer(id, enable); err != nil {
+			if err := llmapi.NewMCPServerApi().EnableServer(id, enable); err != nil {
 				return "操作失败: " + err.Error(), nil
 			}
 			status := "禁用"
@@ -357,7 +358,7 @@ func GetMCPServerTools() []tool.BaseTool {
 			if id == 0 {
 				return "请提供有效的MCP服务器ID", nil
 			}
-			result, err := data.NewMCPServerApi().TestConnection(id)
+			result, err := llmapi.NewMCPServerApi().TestConnection(id)
 			if err != nil {
 				return "测试连接失败: " + err.Error(), nil
 			}
@@ -379,9 +380,9 @@ func GetMCPServerTools() []tool.BaseTool {
 			serverID := uint(gjson.Get(args, "serverId").Int())
 			var toolList []models.MCPServerTool
 			if serverID > 0 {
-				toolList = data.NewMCPServerApi().GetToolsByServerID(serverID)
+				toolList = llmapi.NewMCPServerApi().GetToolsByServerID(serverID)
 			} else {
-				toolList = data.NewMCPServerApi().GetAllTools()
+				toolList = llmapi.NewMCPServerApi().GetAllTools()
 			}
 			if len(toolList) == 0 {
 				return "未找到MCP工具", nil
@@ -424,7 +425,7 @@ func GetMCPServerTools() []tool.BaseTool {
 			if toolID == 0 {
 				return "请提供有效的MCP工具ID", nil
 			}
-			allTools := data.NewMCPServerApi().GetAllTools()
+			allTools := llmapi.NewMCPServerApi().GetAllTools()
 			var found *models.MCPServerTool
 			for i := range allTools {
 				if allTools[i].ID == toolID {

@@ -5,7 +5,7 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 	"github.com/tidwall/gjson"
-	"go-stock/backend/data"
+	newsapi "go-stock/backend/data/news"
 	"go-stock/backend/util"
 )
 
@@ -37,6 +37,6 @@ func (q QueryStockNewsTool) Info(ctx context.Context) (*schema.ToolInfo, error) 
 
 func (q QueryStockNewsTool) InvokableRun(ctx context.Context, argumentsInJSON string, opts ...tool.Option) (string, error) {
 	searchWords := gjson.Get(argumentsInJSON, "searchWords").String()
-	res := data.NewMarketNewsApi().CailianpressWeb(searchWords)
+	res := newsapi.NewMarketNewsApi().CailianpressWeb(searchWords)
 	return util.MarkdownTableWithTitle(searchWords+"市场资讯/新闻", res.List), nil
 }

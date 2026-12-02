@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"fmt"
+	browser "go-stock/backend/data/browser"
 	"go-stock/backend/logger"
 	"strings"
 	"time"
@@ -58,7 +59,7 @@ func FetchXueqiuCookiesViaChromedp(browserPath string, timeout time.Duration, pa
 func fetchXueqiuCookiesViaChromedp(browserPath string, timeout time.Duration, pageURL string) (cookieHeader string, err error) {
 	browserPath = strings.TrimSpace(browserPath)
 	if browserPath == "" {
-		browserPath, _ = CheckBrowser()
+		browserPath, _ = browser.CheckBrowser()
 		if browserPath == "" {
 			return "", fmt.Errorf("chromedp: 未配置浏览器路径且未检测到系统浏览器 (Edge/Chrome/Firefox)")
 		}

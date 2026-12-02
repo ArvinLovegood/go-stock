@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"go-stock/backend/data"
+	tdxapi "go-stock/backend/data/tdx"
 	"go-stock/backend/db"
 	"go-stock/backend/models"
 	"go-stock/backend/util"
@@ -54,7 +54,7 @@ func newTdxUnusualMarketPulseTool() *DataToolWrapper {
 			if days <= 0 {
 				days = 10
 			}
-			d := data.GetTdxUnusualDashboard(days, 30)
+			d := tdxapi.GetTdxUnusualDashboard(days, 30)
 			if d == nil || len(d.Trend) == 0 {
 				return "暂无通达信异动统计数据（需在交易时段开启通达信异动通知进行采集）", nil
 			}
@@ -189,7 +189,7 @@ func newTdxUnusualHotStocksTool() *DataToolWrapper {
 				topN = 50
 			}
 			trendFilter := strings.ToLower(gjson.Get(args, "trend").String())
-			stocks := data.QueryTdxUnusualHotStocks(days, topN)
+			stocks := tdxapi.QueryTdxUnusualHotStocks(days, topN)
 			if len(stocks) == 0 {
 				return "暂无通达信异动活跃股数据（需在交易时段开启通达信异动通知进行采集）", nil
 			}
@@ -261,7 +261,7 @@ func newTdxUnusualNewActiveTool() *DataToolWrapper {
 			if topN > 30 {
 				topN = 30
 			}
-			d := data.GetTdxUnusualDashboard(1, 0)
+			d := tdxapi.GetTdxUnusualDashboard(1, 0)
 			if d == nil || len(d.NewActive) == 0 {
 				return "今日暂无首次异动的股票", nil
 			}
@@ -324,7 +324,7 @@ func newTdxUnusualTypeLeadersTool() *DataToolWrapper {
 				topN = 15
 			}
 			typeFilter := strings.TrimSpace(gjson.Get(args, "typeName").String())
-			leaders := data.QueryTdxUnusualTypeLeaders(days, 0)
+			leaders := tdxapi.QueryTdxUnusualTypeLeaders(days, 0)
 			if len(leaders) == 0 {
 				return "暂无通达信异动类型统计数据", nil
 			}
@@ -382,7 +382,7 @@ func newTdxUnusualStockProfileTool() *DataToolWrapper {
 			if days <= 0 {
 				days = 5
 			}
-			startDay := time.Now().In(data.TdxShanghaiTimezone).AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+			startDay := time.Now().In(tdxapi.TdxShanghaiTimezone).AddDate(0, 0, -(days - 1)).Format("2006-01-02")
 
 			var events []models.TdxUnusualEvent
 			if err := db.Dao.Where("stock_code = ? and change_date >= ?", stockCode, startDay).
@@ -403,7 +403,7 @@ func newTdxUnusualStockProfileTool() *DataToolWrapper {
 				if len(e.ChangeTime) >= 2 {
 					timeDist[e.ChangeTime[:2]+"时"]++
 				}
-				switch data.TdxUnusualTrend(e.TypeName) {
+				switch tdxapi.TdxUnusualTrend(e.TypeName) {
 				case 1:
 					bull++
 				case -1:

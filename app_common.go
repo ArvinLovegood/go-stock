@@ -6,6 +6,11 @@ import (
 	"fmt"
 	"go-stock/backend/agent"
 	"go-stock/backend/data"
+	emapi "go-stock/backend/data/eastmoney"
+	futures "go-stock/backend/data/futures"
+	newsapi "go-stock/backend/data/news"
+	signalapi "go-stock/backend/data/signal"
+	stockapi "go-stock/backend/data/stock"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -90,60 +95,60 @@ func (a *App) ExportSessionMarkdown(defaultName, content string) string {
 }
 
 func (a *App) LongTigerRank(date string) *[]models.LongTigerRankData {
-	return data.NewMarketNewsApi().LongTiger(date)
+	return newsapi.NewMarketNewsApi().LongTiger(date)
 }
 
 // GetBloombergMarketNews fetches Bloomberg's market news RSS on demand.
 func (a *App) GetBloombergMarketNews() ([]data.BloombergNewsItem, error) {
-	return data.NewBloombergNewsAPI().GetMarketNews()
+	return newsapi.NewBloombergNewsAPI().GetMarketNews()
 }
 
 // GetLhbSeatDetail 查询个股某交易日龙虎榜买5卖5席位明细（游资/机构买卖数据）
 func (a *App) GetLhbSeatDetail(stockCode, date string) *models.LhbSeatDetailData {
-	return data.NewLhbSeatApi().GetLhbSeatDetail(stockCode, date)
+	return emapi.NewLhbSeatApi().GetLhbSeatDetail(stockCode, date)
 }
 
 // GetLhbDailySummary 汇总某交易日龙虎榜游资/机构动向（当日游资买了啥卖了啥）
 func (a *App) GetLhbDailySummary(date string) *models.LhbDailySummary {
-	return data.NewLhbSeatApi().GetLhbDailySummary(date)
+	return emapi.NewLhbSeatApi().GetLhbDailySummary(date)
 }
 
 // RefreshHotMoneySeats 从远程 URL 刷新游资席位名录（data/hot_money_seats.json）
 func (a *App) RefreshHotMoneySeats(url string) error {
-	return data.RefreshHotMoneySeats(url)
+	return emapi.RefreshHotMoneySeats(url)
 }
 
 // GetHotMoneySeats 读取游资席位名录（游资名录维护页面）
 func (a *App) GetHotMoneySeats() *data.HotMoneySeatFile {
-	return data.GetHotMoneySeats()
+	return emapi.GetHotMoneySeats()
 }
 
 // SaveHotMoneySeats 保存游资席位名录（落盘并即时生效）
 func (a *App) SaveHotMoneySeats(f *data.HotMoneySeatFile) error {
-	return data.SaveHotMoneySeats(f)
+	return emapi.SaveHotMoneySeats(f)
 }
 
 // ResetHotMoneySeats 重置游资席位名录为内置数据
 func (a *App) ResetHotMoneySeats() error {
-	return data.ResetHotMoneySeats()
+	return emapi.ResetHotMoneySeats()
 }
 
 func (a *App) StockResearchReport(stockCode string) []any {
-	return data.NewMarketNewsApi().StockResearchReport(stockCode, 7)
+	return newsapi.NewMarketNewsApi().StockResearchReport(stockCode, 7)
 }
 func (a *App) StockNotice(stockCode string) []any {
-	return data.NewMarketNewsApi().StockNotice(stockCode)
+	return newsapi.NewMarketNewsApi().StockNotice(stockCode)
 }
 
 func (a *App) IndustryResearchReport(industryCode string) []any {
-	return data.NewMarketNewsApi().IndustryResearchReport(industryCode, 7)
+	return newsapi.NewMarketNewsApi().IndustryResearchReport(industryCode, 7)
 }
 func (a *App) EMDictCode(code string) []any {
-	return data.NewMarketNewsApi().EMDictCode(code, a.cache)
+	return newsapi.NewMarketNewsApi().EMDictCode(code, a.cache)
 }
 
 func (a *App) AnalyzeSentiment(text string) models.SentimentResult {
-	return data.AnalyzeSentiment(text)
+	return signalapi.AnalyzeSentiment(text)
 }
 
 func (a *App) HotStock(marketType string) *[]models.HotItem {
@@ -151,107 +156,107 @@ func (a *App) HotStock(marketType string) *[]models.HotItem {
 	// "30"/"31"/"32" 为 Bitget 美股永续合约榜单，其余沿用雪球热度
 	switch strings.TrimSpace(marketType) {
 	case "20":
-		return data.BinanceHotStock(100, "percent")
+		return futures.BinanceHotStock(100, "percent")
 	case "21":
-		return data.BinanceHotStock(100, "amount")
+		return futures.BinanceHotStock(100, "amount")
 	case "22":
-		return data.BinanceHotStock(100, "funding")
+		return futures.BinanceHotStock(100, "funding")
 	case "30":
-		return data.BitgetHotStock(100, "percent")
+		return futures.BitgetHotStock(100, "percent")
 	case "31":
-		return data.BitgetHotStock(100, "amount")
+		return futures.BitgetHotStock(100, "amount")
 	case "32":
-		return data.BitgetHotStock(100, "funding")
+		return futures.BitgetHotStock(100, "funding")
 	}
-	return data.NewMarketNewsApi().XUEQIUHotStock(100, marketType)
+	return newsapi.NewMarketNewsApi().XUEQIUHotStock(100, marketType)
 }
 
 func (a *App) HotEvent(size int) *[]models.HotEvent {
 	if size <= 0 {
 		size = 10
 	}
-	return data.NewMarketNewsApi().HotEvent(size)
+	return newsapi.NewMarketNewsApi().HotEvent(size)
 }
 func (a *App) HotTopic(size int) []any {
 	if size <= 0 {
 		size = 10
 	}
-	return data.NewMarketNewsApi().HotTopic(size)
+	return newsapi.NewMarketNewsApi().HotTopic(size)
 }
 
 func (a *App) InvestCalendarTimeLine(yearMonth string) []any {
-	return data.NewMarketNewsApi().InvestCalendar(yearMonth)
+	return newsapi.NewMarketNewsApi().InvestCalendar(yearMonth)
 }
 func (a *App) ClsCalendar() []any {
-	return data.NewMarketNewsApi().ClsCalendar()
+	return newsapi.NewMarketNewsApi().ClsCalendar()
 }
 
 // ConceptEventList 同花顺每日炒作题材事件列表
 func (a *App) ConceptEventList(date string) *[]models.ConceptEventDay {
-	return data.NewMarketNewsApi().ConceptEventList(date)
+	return newsapi.NewMarketNewsApi().ConceptEventList(date)
 }
 
 // ConceptDetail 同花顺概念详情页数据（板块代码、行情、定义、成分股）
 func (a *App) ConceptDetail(conceptCode string) *models.ConceptDetailInfo {
-	return data.NewMarketNewsApi().ConceptDetail(conceptCode)
+	return newsapi.NewMarketNewsApi().ConceptDetail(conceptCode)
 }
 
 // ConceptKLine 同花顺概念板块 K 线数据
 func (a *App) ConceptKLine(plateCode string) *models.ConceptKLineData {
-	return data.NewMarketNewsApi().ConceptKLine(plateCode)
+	return newsapi.NewMarketNewsApi().ConceptKLine(plateCode)
 }
 
 // ConceptRealHead 同花顺概念板块实时行情
 func (a *App) ConceptRealHead(plateCode string) *models.ConceptMarket {
-	return data.NewMarketNewsApi().ConceptRealHead(plateCode)
+	return newsapi.NewMarketNewsApi().ConceptRealHead(plateCode)
 }
 
 // GetAllConceptPlates 同花顺所有概念板块字典
 func (a *App) GetAllConceptPlates() []data.ConceptPlate {
-	return data.NewMarketNewsApi().GetAllConceptPlates()
+	return newsapi.NewMarketNewsApi().GetAllConceptPlates()
 }
 
 // FindConceptCodeByName 通过名称查找概念代码
 func (a *App) FindConceptCodeByName(name string) string {
-	return data.NewMarketNewsApi().FindConceptCodeByName(name)
+	return newsapi.NewMarketNewsApi().FindConceptCodeByName(name)
 }
 
 // ConceptStocks 同花顺概念成分股列表（分页）
 func (a *App) ConceptStocks(conceptCode string, page int) []models.ConceptStock {
-	return data.NewMarketNewsApi().ConceptStocks(conceptCode, page)
+	return newsapi.NewMarketNewsApi().ConceptStocks(conceptCode, page)
 }
 
 // GetAllIndustryPlates 同花顺所有行业板块字典
 func (a *App) GetAllIndustryPlates() []data.IndustryPlate {
-	return data.NewMarketNewsApi().GetAllIndustryPlates()
+	return newsapi.NewMarketNewsApi().GetAllIndustryPlates()
 }
 
 // IndustryDetail 同花顺行业板块详情页数据
 func (a *App) IndustryDetail(industryCode string) *models.ConceptDetailInfo {
-	return data.NewMarketNewsApi().IndustryDetail(industryCode)
+	return newsapi.NewMarketNewsApi().IndustryDetail(industryCode)
 }
 
 // IndustryKLine 同花顺行业板块 K 线数据
 func (a *App) IndustryKLine(plateCode string) *models.ConceptKLineData {
-	return data.NewMarketNewsApi().IndustryKLine(plateCode)
+	return newsapi.NewMarketNewsApi().IndustryKLine(plateCode)
 }
 
 // IndustryRealHead 同花顺行业板块实时行情
 func (a *App) IndustryRealHead(plateCode string) *models.ConceptMarket {
-	return data.NewMarketNewsApi().IndustryRealHead(plateCode)
+	return newsapi.NewMarketNewsApi().IndustryRealHead(plateCode)
 }
 
 func (a *App) GetUplimitHot(date string, limit int) map[string]any {
-	return data.NewMarketNewsApi().GetUplimitHot(date, limit)
+	return newsapi.NewMarketNewsApi().GetUplimitHot(date, limit)
 }
 
 // RzrqRank 融资融券排名数据
 func (a *App) RzrqRank(rzrqType, sortKey, sortType, date string, length, offset int) *models.RzrqRankData {
-	return data.NewMarketNewsApi().RzrqRank(rzrqType, sortKey, sortType, date, length, offset)
+	return newsapi.NewMarketNewsApi().RzrqRank(rzrqType, sortKey, sortType, date, length, offset)
 }
 
 func (a *App) RzrqTrend(rzrqType, code string) *models.RzrqTrendData {
-	return data.NewMarketNewsApi().RzrqTrend(rzrqType, code)
+	return newsapi.NewMarketNewsApi().RzrqTrend(rzrqType, code)
 }
 
 func (a *App) IsTradingTime() bool {
@@ -314,14 +319,14 @@ func (a *App) GetLatestTradingDay() string {
 }
 
 func (a *App) SearchStock(words string) map[string]any {
-	return data.NewSearchStockApi(words).SearchStock(5000)
+	return emapi.NewSearchStockApi(words).SearchStock(5000)
 }
 func (a *App) GetHotStrategy() map[string]any {
-	return data.NewSearchStockApi("").HotStrategy()
+	return emapi.NewSearchStockApi("").HotStrategy()
 }
 
 func (a *App) GetCustomStrategyList(query models.CustomStrategyQuery) *models.CustomStrategyPageData {
-	page, err := data.NewCustomStrategyApi().GetCustomStrategyList(&query)
+	page, err := signalapi.NewCustomStrategyApi().GetCustomStrategyList(&query)
 	if err != nil {
 		return &models.CustomStrategyPageData{}
 	}
@@ -329,19 +334,19 @@ func (a *App) GetCustomStrategyList(query models.CustomStrategyQuery) *models.Cu
 }
 
 func (a *App) GetAllCustomStrategies() *[]models.CustomStrategy {
-	return data.NewCustomStrategyApi().GetAllCustomStrategies()
+	return signalapi.NewCustomStrategyApi().GetAllCustomStrategies()
 }
 
 func (a *App) SaveCustomStrategy(strategy models.CustomStrategy) string {
-	return data.NewCustomStrategyApi().SaveCustomStrategy(strategy)
+	return signalapi.NewCustomStrategyApi().SaveCustomStrategy(strategy)
 }
 
 func (a *App) DeleteCustomStrategy(id uint) string {
-	return data.NewCustomStrategyApi().DeleteCustomStrategy(id)
+	return signalapi.NewCustomStrategyApi().DeleteCustomStrategy(id)
 }
 
 func (a *App) GetDailyOperationPlanList(query models.DailyOperationPlanQuery) *models.DailyOperationPlanPageData {
-	page, err := data.NewDailyOperationPlanApi().GetDailyOperationPlanList(&query)
+	page, err := signalapi.NewDailyOperationPlanApi().GetDailyOperationPlanList(&query)
 	if err != nil {
 		return &models.DailyOperationPlanPageData{}
 	}
@@ -349,7 +354,7 @@ func (a *App) GetDailyOperationPlanList(query models.DailyOperationPlanQuery) *m
 }
 
 func (a *App) GetDailyOperationPlanByID(id uint) *models.DailyOperationPlan {
-	plan, err := data.NewDailyOperationPlanApi().GetDailyOperationPlanByID(id)
+	plan, err := signalapi.NewDailyOperationPlanApi().GetDailyOperationPlanByID(id)
 	if err != nil {
 		return &models.DailyOperationPlan{}
 	}
@@ -357,15 +362,15 @@ func (a *App) GetDailyOperationPlanByID(id uint) *models.DailyOperationPlan {
 }
 
 func (a *App) SaveDailyOperationPlan(plan models.DailyOperationPlan) string {
-	return data.NewDailyOperationPlanApi().SaveDailyOperationPlan(plan)
+	return signalapi.NewDailyOperationPlanApi().SaveDailyOperationPlan(plan)
 }
 
 func (a *App) DeleteDailyOperationPlan(id uint) string {
-	return data.NewDailyOperationPlanApi().DeleteDailyOperationPlan(id)
+	return signalapi.NewDailyOperationPlanApi().DeleteDailyOperationPlan(id)
 }
 
 func (a *App) UpdateDailyOperationPlanStatus(id uint, status string) string {
-	if err := data.NewDailyOperationPlanApi().UpdateDailyOperationPlanStatus(id, status); err != nil {
+	if err := signalapi.NewDailyOperationPlanApi().UpdateDailyOperationPlanStatus(id, status); err != nil {
 		return "更新失败:" + err.Error()
 	}
 	return "更新成功"
@@ -373,14 +378,14 @@ func (a *App) UpdateDailyOperationPlanStatus(id uint, status string) string {
 
 // UpdateDailyOperationPlanAlert 快速切换操作计划的盘中预警开关
 func (a *App) UpdateDailyOperationPlanAlert(id uint, enableAlert bool) string {
-	if err := data.NewDailyOperationPlanApi().UpdateDailyOperationPlanAlert(id, enableAlert); err != nil {
+	if err := signalapi.NewDailyOperationPlanApi().UpdateDailyOperationPlanAlert(id, enableAlert); err != nil {
 		return "更新失败:" + err.Error()
 	}
 	return "更新成功"
 }
 
 func (a *App) GetAllStocks(page int, pageSize int, name string, technicalIndicators models.TechnicalIndicators) *models.AllStocksResp {
-	return data.NewStockDataApi().GetAllStocks(page, pageSize, name, technicalIndicators)
+	return stockapi.NewStockDataApi().GetAllStocks(page, pageSize, name, technicalIndicators)
 }
 
 func (a *App) ChatWithAgent(question string, aiConfigId int, sysPromptId *int, memoryMode bool, memoryCount int, thinkingMode bool, agentMode string, sessionId string, skillDirName string, imagesJSON string) {
@@ -584,7 +589,7 @@ func (a *App) AbortChatWithAgent() {
 }
 
 func (a *App) AnalyzeSentimentWithFreqWeight(text string) map[string]any {
-	result, cleanFrequencies := data.NewsAnalyze(text, false)
+	result, cleanFrequencies := signalapi.NewsAnalyze(text, false)
 	return map[string]any{
 		"result":      result,
 		"frequencies": cleanFrequencies,
@@ -614,18 +619,18 @@ func (a *App) BatchDeleteAIResponseResult(ids []uint) string {
 }
 
 func (a *App) GetStockChanges(changeTypes []int, pageIndex, pageSize int) *data.StockChangesResponse {
-	return data.NewStockChangesApi().GetStockChanges(changeTypes, pageIndex, pageSize)
+	return stockapi.NewStockChangesApi().GetStockChanges(changeTypes, pageIndex, pageSize)
 }
 
 func (a *App) GetAllStockChangesWithPaging(pageSize int) *data.StockChangesResponse {
-	all := data.NewStockChangesApi().GetAllStockChangesWithPaging(pageSize)
-	historyService := data.NewStockChangeHistoryService()
+	all := stockapi.NewStockChangesApi().GetAllStockChangesWithPaging(pageSize)
+	historyService := stockapi.NewStockChangeHistoryService()
 	_, _ = historyService.SaveStockChangesWithDedup(all.Data)
 	return all
 }
 
 func (a *App) GetStockChangeHistory(query models.StockChangeHistoryQuery) *models.StockChangeHistoryPageData {
-	result, err := data.NewStockChangeHistoryService().GetHistoryList(query)
+	result, err := stockapi.NewStockChangeHistoryService().GetHistoryList(query)
 	if err != nil {
 		return &models.StockChangeHistoryPageData{}
 	}
@@ -633,13 +638,13 @@ func (a *App) GetStockChangeHistory(query models.StockChangeHistoryQuery) *model
 }
 
 func (a *App) SaveStockChangesToHistory(changeTypes []int) string {
-	api := data.NewStockChangesApi()
+	api := stockapi.NewStockChangesApi()
 	result := api.GetStockChanges(changeTypes, 0, 500)
 	if result == nil || len(result.Data) == 0 {
 		return "没有获取到异动数据"
 	}
 
-	err := data.NewStockChangeHistoryService().SaveStockChanges(result.Data)
+	err := stockapi.NewStockChangeHistoryService().SaveStockChanges(result.Data)
 	if err != nil {
 		return "保存失败: " + err.Error()
 	}
@@ -647,7 +652,7 @@ func (a *App) SaveStockChangesToHistory(changeTypes []int) string {
 }
 
 func (a *App) DeleteStockChangeHistory(days int) string {
-	err := data.NewStockChangeHistoryService().DeleteOldData(days)
+	err := stockapi.NewStockChangeHistoryService().DeleteOldData(days)
 	if err != nil {
 		return "删除失败: " + err.Error()
 	}
@@ -655,7 +660,7 @@ func (a *App) DeleteStockChangeHistory(days int) string {
 }
 
 func (a *App) GetDailyChangeStats(days int) []data.DailyChangeStats {
-	result, err := data.NewStockChangeHistoryService().GetDailyChangeStats(days)
+	result, err := stockapi.NewStockChangeHistoryService().GetDailyChangeStats(days)
 	if err != nil {
 		return []data.DailyChangeStats{}
 	}
@@ -663,7 +668,7 @@ func (a *App) GetDailyChangeStats(days int) []data.DailyChangeStats {
 }
 
 func (a *App) GetChangeTypeDailyStats(days int) []data.ChangeTypeDailyStats {
-	result, err := data.NewStockChangeHistoryService().GetChangeTypeDailyStats(days)
+	result, err := stockapi.NewStockChangeHistoryService().GetChangeTypeDailyStats(days)
 	if err != nil {
 		return []data.ChangeTypeDailyStats{}
 	}
@@ -671,7 +676,7 @@ func (a *App) GetChangeTypeDailyStats(days int) []data.ChangeTypeDailyStats {
 }
 
 func (a *App) GetChangeRank(days int, topN int) *data.ChangeRankResult {
-	result, err := data.NewStockChangeHistoryService().GetChangeRank(days, topN)
+	result, err := stockapi.NewStockChangeHistoryService().GetChangeRank(days, topN)
 	if err != nil {
 		return &data.ChangeRankResult{}
 	}
@@ -679,7 +684,7 @@ func (a *App) GetChangeRank(days int, topN int) *data.ChangeRankResult {
 }
 
 func (a *App) GetDailyDimensionStats(dimension string, name string, days int) []data.DailyDimensionStats {
-	result, err := data.NewStockChangeHistoryService().GetDailyDimensionStats(dimension, name, days)
+	result, err := stockapi.NewStockChangeHistoryService().GetDailyDimensionStats(dimension, name, days)
 	if err != nil {
 		return []data.DailyDimensionStats{}
 	}
@@ -687,7 +692,7 @@ func (a *App) GetDailyDimensionStats(dimension string, name string, days int) []
 }
 
 func (a *App) GetTypeStatsByDate(date string) []data.TypeCountStats {
-	result, err := data.NewStockChangeHistoryService().GetTypeStatsByDate(date)
+	result, err := stockapi.NewStockChangeHistoryService().GetTypeStatsByDate(date)
 	if err != nil {
 		return []data.TypeCountStats{}
 	}
@@ -695,21 +700,21 @@ func (a *App) GetTypeStatsByDate(date string) []data.TypeCountStats {
 }
 
 func (a *App) GetAiRecommendStocksList(query models.AiRecommendStocksQuery) *models.AiRecommendStocksPageData {
-	page, err := data.NewAiRecommendStocksService().GetAiRecommendStocksList(&query)
+	page, err := stockapi.NewAiRecommendStocksService().GetAiRecommendStocksList(&query)
 	if err != nil {
 		return &models.AiRecommendStocksPageData{}
 	}
 	return page
 }
 func (a *App) GetAiRecommendStocksTodayStats(date string, days int) *models.AiRecommendStocksTodayStatsData {
-	stats, err := data.NewAiRecommendStocksService().GetAiRecommendStocksTodayStats(date, days)
+	stats, err := stockapi.NewAiRecommendStocksService().GetAiRecommendStocksTodayStats(date, days)
 	if err != nil {
 		return &models.AiRecommendStocksTodayStatsData{}
 	}
 	return stats
 }
 func (a *App) DeleteAiRecommendStocks(id uint) string {
-	err := data.NewAiRecommendStocksService().DeleteAiRecommendStocks(id)
+	err := stockapi.NewAiRecommendStocksService().DeleteAiRecommendStocks(id)
 	if err != nil {
 		return "删除失败"
 	}
@@ -717,7 +722,7 @@ func (a *App) DeleteAiRecommendStocks(id uint) string {
 }
 
 func (a *App) UpdateAiRecommendStocksAlert(id uint, enableAlert bool) string {
-	err := data.NewAiRecommendStocksService().UpdateAiRecommendStocksAlert(id, enableAlert)
+	err := stockapi.NewAiRecommendStocksService().UpdateAiRecommendStocksAlert(id, enableAlert)
 	if err != nil {
 		return "更新预警状态失败"
 	}
@@ -745,7 +750,7 @@ func (a *App) DeletePromptTemplate(id uint) string {
 }
 
 func (a *App) GetAllStockInfoList(query data.AllStockInfoQuery) *data.AllStockInfoPageData {
-	page, err := data.NewStockDataApi().GetAllStockInfoList(&query)
+	page, err := stockapi.NewStockDataApi().GetAllStockInfoList(&query)
 	if err != nil {
 		return &data.AllStockInfoPageData{}
 	}
@@ -753,7 +758,7 @@ func (a *App) GetAllStockInfoList(query data.AllStockInfoQuery) *data.AllStockIn
 }
 
 func (a *App) GetAllStockInfoById(id uint) *models.AllStockInfo {
-	stock, err := data.NewStockDataApi().GetAllStockInfoById(id)
+	stock, err := stockapi.NewStockDataApi().GetAllStockInfoById(id)
 	if err != nil {
 		return &models.AllStockInfo{}
 	}
@@ -761,7 +766,7 @@ func (a *App) GetAllStockInfoById(id uint) *models.AllStockInfo {
 }
 
 func (a *App) AddAllStockInfo(stock models.AllStockInfo) string {
-	err := data.NewStockDataApi().AddAllStockInfo(stock)
+	err := stockapi.NewStockDataApi().AddAllStockInfo(stock)
 	if err != nil {
 		return "操作失败: " + err.Error()
 	}
@@ -769,7 +774,7 @@ func (a *App) AddAllStockInfo(stock models.AllStockInfo) string {
 }
 
 func (a *App) DeleteAllStockInfo(id uint) string {
-	err := data.NewStockDataApi().DeleteAllStockInfo(id)
+	err := stockapi.NewStockDataApi().DeleteAllStockInfo(id)
 	if err != nil {
 		return "删除失败: " + err.Error()
 	}
@@ -777,7 +782,7 @@ func (a *App) DeleteAllStockInfo(id uint) string {
 }
 
 func (a *App) BatchDeleteAllStockInfo(ids []uint) string {
-	err := data.NewStockDataApi().BatchDeleteAllStockInfo(ids)
+	err := stockapi.NewStockDataApi().BatchDeleteAllStockInfo(ids)
 	if err != nil {
 		return "批量删除失败: " + err.Error()
 	}
@@ -785,7 +790,7 @@ func (a *App) BatchDeleteAllStockInfo(ids []uint) string {
 }
 
 func (a *App) GetAllMarkets() []string {
-	markets, err := data.NewStockDataApi().GetAllMarkets()
+	markets, err := stockapi.NewStockDataApi().GetAllMarkets()
 	if err != nil {
 		return []string{}
 	}
@@ -793,7 +798,7 @@ func (a *App) GetAllMarkets() []string {
 }
 
 func (a *App) GetAllIndustries() []string {
-	industries, err := data.NewStockDataApi().GetAllIndustries()
+	industries, err := stockapi.NewStockDataApi().GetAllIndustries()
 	if err != nil {
 		return []string{}
 	}
@@ -801,7 +806,7 @@ func (a *App) GetAllIndustries() []string {
 }
 
 func (a *App) GetAllConcepts() []string {
-	concepts, err := data.NewStockDataApi().GetAllConcepts()
+	concepts, err := stockapi.NewStockDataApi().GetAllConcepts()
 	if err != nil {
 		return []string{}
 	}
@@ -811,11 +816,11 @@ func (a *App) GetAllConcepts() []string {
 // GetStockBoardInfoList 全量返回股票所属行业/概念映射（本地 all_stock_info 表），
 // 供前端信号列表/全市场扫描按所属板块、概念做纯前端过滤，无需改动扫描算法。
 func (a *App) GetStockBoardInfoList() []data.StockBoardInfo {
-	return data.NewStockDataApi().GetStockBoardInfoList()
+	return stockapi.NewStockDataApi().GetStockBoardInfoList()
 }
 
 func (a *App) GetStockRealTimePrice(stockCode string) map[string]any {
-	stockDatas, err := data.NewStockDataApi().GetStockCodeRealTimeData(stockCode)
+	stockDatas, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(stockCode)
 	if err != nil || stockDatas == nil || len(*stockDatas) == 0 {
 		return map[string]any{
 			"code":    -1,
@@ -851,55 +856,55 @@ func (a *App) GetStockRealTimePrice(stockCode string) map[string]any {
 
 // GetBKFundFlowList 获取板块资金流向历史数据（折线图用）
 func (a *App) GetBKFundFlowList(code string, limit int) []models.BKFundFlowPoint {
-	return data.NewBKFundFlowApi().GetBKFundFlowList(code, limit)
+	return emapi.NewBKFundFlowApi().GetBKFundFlowList(code, limit)
 }
 
 // GetBKFundFlowListByDate 获取板块指定日期的资金流向历史数据
 func (a *App) GetBKFundFlowListByDate(code string, date string) []models.BKFundFlowPoint {
-	return data.NewBKFundFlowApi().GetBKFundFlowListByDate(code, date)
+	return emapi.NewBKFundFlowApi().GetBKFundFlowListByDate(code, date)
 }
 
 // GetBKFundFlowTopList 获取最新板块资金排名
 func (a *App) GetBKFundFlowTopList(topN int) []models.BKFundFlow {
-	return data.NewBKFundFlowApi().GetBKFundFlowTopList(topN)
+	return emapi.NewBKFundFlowApi().GetBKFundFlowTopList(topN)
 }
 
 // GetBKFundFlowTopListByDate 获取指定日期的板块资金排名
 func (a *App) GetBKFundFlowTopListByDate(date string, topN int) []models.BKFundFlow {
-	return data.NewBKFundFlowApi().GetBKFundFlowTopListByDate(date, topN)
+	return emapi.NewBKFundFlowApi().GetBKFundFlowTopListByDate(date, topN)
 }
 
 // GetAllBKCodes 获取所有已记录的板块代码
 func (a *App) GetAllBKCodes() []map[string]string {
-	return data.NewBKFundFlowApi().GetAllBKCodes()
+	return emapi.NewBKFundFlowApi().GetAllBKCodes()
 }
 
 // GetConceptFundFlowList 获取概念资金流向历史数据（折线图用）
 func (a *App) GetConceptFundFlowList(code string, limit int) []models.ConceptFundFlowPoint {
-	return data.NewConceptFundFlowApi().GetConceptFundFlowList(code, limit)
+	return emapi.NewConceptFundFlowApi().GetConceptFundFlowList(code, limit)
 }
 
 // GetConceptFundFlowListByDate 获取概念指定日期的资金流向历史数据
 func (a *App) GetConceptFundFlowListByDate(code string, date string) []models.ConceptFundFlowPoint {
-	return data.NewConceptFundFlowApi().GetConceptFundFlowListByDate(code, date)
+	return emapi.NewConceptFundFlowApi().GetConceptFundFlowListByDate(code, date)
 }
 
 // GetConceptFundFlowTopList 获取最新概念资金排名
 func (a *App) GetConceptFundFlowTopList(topN int) []models.ConceptFundFlow {
-	return data.NewConceptFundFlowApi().GetConceptFundFlowTopList(topN)
+	return emapi.NewConceptFundFlowApi().GetConceptFundFlowTopList(topN)
 }
 
 // GetConceptFundFlowTopListByDate 获取指定日期的概念资金排名
 func (a *App) GetConceptFundFlowTopListByDate(date string, topN int) []models.ConceptFundFlow {
-	return data.NewConceptFundFlowApi().GetConceptFundFlowTopListByDate(date, topN)
+	return emapi.NewConceptFundFlowApi().GetConceptFundFlowTopListByDate(date, topN)
 }
 
 // GetAllConceptCodes 获取所有概念代码
 func (a *App) GetAllConceptCodes() []map[string]string {
-	return data.NewConceptFundFlowApi().GetAllConceptCodes()
+	return emapi.NewConceptFundFlowApi().GetAllConceptCodes()
 }
 
 // GetBKConstituentStocks 获取板块/概念的成分股实时行情（按主力净流入降序）
 func (a *App) GetBKConstituentStocks(bkCode string) []models.BKConstituentStock {
-	return data.NewBKConstituentsApi().GetBKConstituentStocks(bkCode)
+	return emapi.NewBKConstituentsApi().GetBKConstituentStocks(bkCode)
 }

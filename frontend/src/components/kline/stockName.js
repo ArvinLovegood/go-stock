@@ -36,3 +36,33 @@ export async function resolveStockName(code) {
     return ''
   }
 }
+
+// 全量股票 名称→代码 映射缓存（进程内只加载一次）：本地股票库包含
+// A股/指数/港股/美股全量，用于 AI 输出中识别任意已知股票名称并注入 K 线点击
+let allStockNameMapPromise = null
+
+/**
+ * 加载全量股票名称映射（名称 → ts_code，如 紫光股份 → 000938.SZ）。
+ * 进程内缓存单次加载，失败时允许下次重试；失败返回空 Map，不阻断调用方。
+ */
+export function loadAllStockNameMap() {
+  if (!allStockNameMapPromise) {
+    allStockNameMapPromise = GetStockList('')
+      .then(list => {
+        const map = new Map()
+        for (const item of list || []) {
+          const name = String(item.name || '').trim()
+          const code = String(item.ts_code || '').trim()
+          if (name && code && name.length >= 2 && !map.has(name)) {
+            map.set(name, code)
+          }
+        }
+        return map
+      })
+      .catch(() => {
+        allStockNameMapPromise = null
+        return new Map()
+      })
+  }
+  return allStockNameMapPromise
+}

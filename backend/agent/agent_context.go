@@ -2,7 +2,7 @@ package agent
 
 import (
 	"fmt"
-	"go-stock/backend/data"
+	toolsapi "go-stock/backend/data/tools"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,7 +13,7 @@ import (
 // buildAgentTimeContext 注入当前时间与市场状态，避免模型依赖训练数据中的过时时间/行情。
 func buildAgentTimeContext() string {
 	now := time.Now()
-	weekday := data.WeekdayCN(now.Weekday())
+	weekday := toolsapi.WeekdayCN(now.Weekday())
 
 	var sb strings.Builder
 	sb.WriteString("\n\n【当前环境】\n")

@@ -175,6 +175,26 @@ func buildToolPreflightMsg(toolName, argsJSON string) string {
 	return fmt.Sprintf("🔧 正在%s...\n", desc)
 }
 
+// sanitizeToolResultPreview 清理工具结果预览中的 markdown 语法字符。
+// 预览会拼进前端思考过程并经 MdPreview 渲染，#、*、` 等字符会被解析为
+// 标题/加粗/代码块导致思考区格式混乱（前端 splitInlineHeading 还会把行内
+// "## xxx" 拆成独立标题行），统一替换为空格，仅保留纯文本摘要。
+func sanitizeToolResultPreview(s string) string {
+	return strings.NewReplacer(
+		"#", " ",
+		"*", " ",
+		"`", " ",
+		"_", " ",
+		"~", " ",
+		">", " ",
+		"<", " ",
+		"[", " ",
+		"]", " ",
+		"\\", " ",
+		"\r", " ",
+	).Replace(s)
+}
+
 // buildToolResultSummaryMsg 构造工具调用后结果摘要消息。
 // 格式："✅ <动作描述>完成（耗时 Xs，返回 N 字）：<前 80 字摘要>"
 func buildToolResultSummaryMsg(toolName, result string, elapsed time.Duration) string {
@@ -187,8 +207,9 @@ func buildToolResultSummaryMsg(toolName, result string, elapsed time.Duration) s
 	if meta, body := splitToolMetadataPrefix(preview); len(meta) > 0 {
 		preview = strings.TrimSpace(body)
 	}
-	// 压缩到单行并截断
+	// 压缩到单行并清理 markdown 语法字符，避免污染前端思考区渲染
 	preview = strings.ReplaceAll(preview, "\n", " ")
+	preview = sanitizeToolResultPreview(preview)
 	preview = strings.ReplaceAll(preview, "|", " ")
 	preview = strings.TrimSpace(preview)
 	if len([]rune(preview)) > 80 {

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"go-stock/backend/data"
+	stockapi "go-stock/backend/data/stock"
+	tdxapi "go-stock/backend/data/tdx"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -168,7 +170,7 @@ func tdxUnusualStockNames(items []proto.UnusualData) map[string]string {
 		if len(missing) > tdxUnusualNameFetchLimit {
 			missing = missing[:tdxUnusualNameFetchLimit]
 		}
-		infos, err := data.NewStockDataApi().GetStockCodeRealTimeData(missing...)
+		infos, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(missing...)
 		if err != nil {
 			logger.SugaredLogger.Warnf("通达信异动通知: 批量获取股票名称失败: %v", err)
 		}
@@ -238,7 +240,7 @@ func tdxUnusualNotificationLines(items []proto.UnusualData, names map[string]str
 		}
 		lines = append(lines, map[string]any{
 			"text":  strings.Join(fields, " "),
-			"trend": data.TdxUnusualTrend(item.Desc),
+			"trend": tdxapi.TdxUnusualTrend(item.Desc),
 		})
 	}
 	return lines
@@ -264,7 +266,7 @@ func (a *App) pollTdxUnusual() {
 		return
 	}
 	generation := m.generation.Load()
-	items, errs := m.collect(now.Format("2006-01-02"), data.NewTdxKLineApi().GetStockUnusual)
+	items, errs := m.collect(now.Format("2006-01-02"), tdxapi.NewTdxKLineApi().GetStockUnusual)
 	for _, err := range errs {
 		logger.SugaredLogger.Warnf("通达信异动通知: %v", err)
 	}

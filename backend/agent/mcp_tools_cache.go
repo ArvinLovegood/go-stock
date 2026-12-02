@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go-stock/backend/data"
+	llmapi "go-stock/backend/data/llm"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
 
@@ -180,7 +180,7 @@ var loadMCPToolsForServerFn = loadMCPToolsForServer
 func loadMCPToolsForServer(ctx context.Context, server *models.MCPServer) ([]tool.BaseTool, closer) {
 	var mcpTools []tool.BaseTool
 
-	cli, err := data.InitMCPClient(ctx, server)
+	cli, err := llmapi.InitMCPClient(ctx, server)
 	if err != nil {
 		logger.SugaredLogger.Errorf("MCP客户端初始化失败 [%s]: %v", server.Name, err)
 		return nil, nil
@@ -188,7 +188,7 @@ func loadMCPToolsForServer(ctx context.Context, server *models.MCPServer) ([]too
 
 	mcpToolList, err := einomcp.GetTools(ctx, &einomcp.Config{
 		Cli:           cli,
-		CustomHeaders: data.ResolveMCPHeaders(server),
+		CustomHeaders: llmapi.ResolveMCPHeaders(server),
 	})
 	if err != nil {
 		logger.SugaredLogger.Errorf("获取MCP工具列表失败 [%s]: %v", server.Name, err)

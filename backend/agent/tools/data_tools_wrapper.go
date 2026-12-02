@@ -12,6 +12,17 @@ import (
 	"time"
 
 	"go-stock/backend/data"
+	stockcode "go-stock/backend/data/code"
+	emapi "go-stock/backend/data/eastmoney"
+	httpclient "go-stock/backend/data/httpclient"
+	iwencaiapi "go-stock/backend/data/iwencai"
+	newsapi "go-stock/backend/data/news"
+	toolsapi "go-stock/backend/data/tools"
+	fundapi "go-stock/backend/data/fund"
+	klineapi "go-stock/backend/data/kline"
+	tdxapi "go-stock/backend/data/tdx"
+	signalapi "go-stock/backend/data/signal"
+	stockapi "go-stock/backend/data/stock"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -538,7 +549,7 @@ func GetAllDataTools() []tool.BaseTool {
 				DOWNNDAY:           int(gjson.Get(args, "downNday").Int()),
 			}
 
-			result := data.NewStockDataApi().GetAllStocks(page, pageSize, keyword, indicators)
+			result := stockapi.NewStockDataApi().GetAllStocks(page, pageSize, keyword, indicators)
 			if result == nil || len(result.Result.Data) == 0 {
 				return "未找到符合条件的股票", nil
 			}
@@ -598,7 +609,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			words := gjson.Get(args, "words").String()
-			res := data.NewSearchStockApi(words).SearchStock(random.RandInt(50, 120))
+			res := emapi.NewSearchStockApi(words).SearchStock(random.RandInt(50, 120))
 			content := thsResultToMarkdown(res, "工具筛选出的相关股票数据")
 			return content, nil
 		},
@@ -616,7 +627,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			words := gjson.Get(args, "words").String()
-			res := data.NewSearchStockApi(words).SearchBk(random.RandInt(50, 120))
+			res := emapi.NewSearchStockApi(words).SearchBk(random.RandInt(50, 120))
 			content := thsResultToMarkdown(res, "工具筛选出的相关板块/概念数据")
 			return content, nil
 		},
@@ -634,7 +645,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			words := gjson.Get(args, "words").String()
-			res := data.NewSearchStockApi(words).SearchETF(random.RandInt(50, 120))
+			res := emapi.NewSearchStockApi(words).SearchETF(random.RandInt(50, 120))
 			content := thsResultToMarkdown(res, "工具筛选出的相关ETF数据")
 			return content, nil
 		},
@@ -672,7 +683,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if pageSizeNum == 0 {
 				pageSizeNum = 50
 			}
-			datas := data.NewMarketNewsApi().InteractiveAnswer(int(pageNo), int(pageSizeNum), keyWord)
+			datas := newsapi.NewMarketNewsApi().InteractiveAnswer(int(pageNo), int(pageSizeNum), keyWord)
 			content := util.MarkdownTableWithTitle("投资互动数据", datas.Results)
 			return content, nil
 		},
@@ -690,7 +701,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			stockCode := gjson.Get(args, "stockCode").String()
-			news := data.NewMarketNewsApi()
+			news := newsapi.NewMarketNewsApi()
 			res := news.StockResearchReport(stockCode, 30)
 			var md strings.Builder
 			for _, a := range res {
@@ -714,7 +725,7 @@ func GetAllDataTools() []tool.BaseTool {
 		"获取当前热门选股策略排行榜（东方财富选股热榜，含各策略近期收益表现），用于了解市场当前有效的选股思路。无需参数，无需额外API Key。",
 		map[string]*schema.ParameterInfo{},
 		func(args string) (string, error) {
-			result := data.NewSearchStockApi("").HotStrategyTable()
+			result := emapi.NewSearchStockApi("").HotStrategyTable()
 			return result, nil
 		},
 	))
@@ -737,7 +748,7 @@ func GetAllDataTools() []tool.BaseTool {
 					pageSizeNum = int64(d)
 				}
 			}
-			res := data.NewMarketNewsApi().XUEQIUHotStock(int(pageSizeNum), "10")
+			res := newsapi.NewMarketNewsApi().XUEQIUHotStock(int(pageSizeNum), "10")
 			md := util.MarkdownTableWithTitle("当前热门股票排名", res)
 			return md, nil
 		},
@@ -748,7 +759,7 @@ func GetAllDataTools() []tool.BaseTool {
 		"今日股票资金流入排名",
 		map[string]*schema.ParameterInfo{},
 		func(args string) (string, error) {
-			res := data.NewStockDataApi().GetStockMoneyData()
+			res := stockapi.NewStockDataApi().GetStockMoneyData()
 			md := util.MarkdownTableWithTitle("今日个股资金流向Top50", res.Data.Diff)
 			return md, nil
 		},
@@ -790,7 +801,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if pageSize == 0 {
 				pageSize = 10
 			}
-			result := data.NewStockDataApi().GetMutualTop10Deal(mutualType, tradeDate, page, pageSize)
+			result := stockapi.NewStockDataApi().GetMutualTop10Deal(mutualType, tradeDate, page, pageSize)
 			title := mutualTypeName(mutualType) + " " + tradeDate
 			md := util.MarkdownTableWithTitle(title, result.Result.Data)
 			return md, nil
@@ -809,7 +820,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			stockCode := gjson.Get(args, "stockCode").String()
-			result := data.NewStockDataApi().GetStockFinancialInfo(stockCode)
+			result := stockapi.NewStockDataApi().GetStockFinancialInfo(stockCode)
 			md := util.MarkdownTableWithTitle("股票"+stockCode+"财务报表信息", result.Result.Data)
 			return md, nil
 		},
@@ -827,7 +838,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			stockCode := gjson.Get(args, "stockCode").String()
-			result := data.NewStockDataApi().GetStockHolderNum(stockCode)
+			result := stockapi.NewStockDataApi().GetStockHolderNum(stockCode)
 			md := util.MarkdownTableWithTitle("股票"+stockCode+"股东人数信息", result.Result.Data)
 			return md, nil
 		},
@@ -845,7 +856,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			stockCode := gjson.Get(args, "stockCode").String()
-			result := data.NewStockDataApi().GetStockHistoryMoneyData(stockCode)
+			result := stockapi.NewStockDataApi().GetStockHistoryMoneyData(stockCode)
 			md := util.MarkdownTableWithTitle("股票"+stockCode+"历史资金流向数据", result)
 			return md, nil
 		},
@@ -863,7 +874,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			stockCode := gjson.Get(args, "stockCode").String()
-			result := data.NewStockDataApi().GetStockRZRQInfo(stockCode)
+			result := stockapi.NewStockDataApi().GetStockRZRQInfo(stockCode)
 			md := util.MarkdownTableWithTitle(stockCode+" 融资融券信息", result.Result.Data)
 			return md, nil
 		},
@@ -881,7 +892,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			bkName := gjson.Get(args, "bkName").String()
-			result := data.NewStockDataApi().GetIndustryValuation(bkName)
+			result := stockapi.NewStockDataApi().GetIndustryValuation(bkName)
 			md := util.MarkdownTableWithTitle(bkName+"行业估值", result.Result.Data)
 			return md, nil
 		},
@@ -937,7 +948,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if err != nil {
 				parseTime = time.Now().Add(-time.Hour * 24)
 			}
-			list, total := data.NewMarketNewsApi().GetNewsListData(keyWord, parseTime, page, pageSize)
+			list, total := newsapi.NewMarketNewsApi().GetNewsListData(keyWord, parseTime, page, pageSize)
 
 			var md strings.Builder
 			md.WriteString("### 最近新闻资讯（共 " + convertor.ToString(total) + " 条，本页 " + convertor.ToString(len(*list)) + " 条）\r\n")
@@ -953,7 +964,7 @@ func GetAllDataTools() []tool.BaseTool {
 		"获取全球主要指数概览",
 		map[string]*schema.ParameterInfo{},
 		func(args string) (string, error) {
-			result := data.NewMarketNewsApi().GlobalStockIndexesReadable(30)
+			result := newsapi.NewMarketNewsApi().GlobalStockIndexesReadable(30)
 			if result == "" {
 				return "暂无全球指数数据。", nil
 			}
@@ -973,7 +984,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			stockList := gjson.Get(args, "stock_list").String()
-			res := data.NewMarketNewsApi().StockNotice(stockList)
+			res := newsapi.NewMarketNewsApi().StockNotice(stockList)
 			if len(res) == 0 {
 				return "未查询到相关上市公司公告。", nil
 			}
@@ -1026,7 +1037,7 @@ func GetAllDataTools() []tool.BaseTool {
 		func(args string) (string, error) {
 			startDate := gjson.Get(args, "startDate").String()
 			endDate := gjson.Get(args, "endDate").String()
-			res := data.NewMarketNewsApi().GetSecuritiesCompanyOpinion(startDate, endDate)
+			res := newsapi.NewMarketNewsApi().GetSecuritiesCompanyOpinion(startDate, endDate)
 			var md strings.Builder
 			for _, d := range res.Data {
 				md.WriteString(d.OpinionData + "\r\n")
@@ -1041,8 +1052,8 @@ func GetAllDataTools() []tool.BaseTool {
 		map[string]*schema.ParameterInfo{},
 		func(args string) (string, error) {
 			now := time.Now()
-			weekday := data.WeekdayCN(now.Weekday())
-			marketStatus := data.NewMarketNewsApi().GlobalStockIndexesReadable(30)
+			weekday := toolsapi.WeekdayCN(now.Weekday())
+			marketStatus := newsapi.NewMarketNewsApi().GlobalStockIndexesReadable(30)
 			return "当前本地时间是：" + now.Format("2006-01-02 15:04:05") + " " + weekday + "\n\n" + marketStatus, nil
 		},
 	))
@@ -1106,7 +1117,7 @@ func GetAllDataTools() []tool.BaseTool {
 				}
 			}
 
-			pageData, svcErr := data.NewAiRecommendStocksService().GetAiRecommendStocksList(&models.AiRecommendStocksQuery{
+			pageData, svcErr := stockapi.NewAiRecommendStocksService().GetAiRecommendStocksList(&models.AiRecommendStocksQuery{
 				StartDate: startDate,
 				EndDate:   endDate,
 				Page:      int(pageNo),
@@ -1440,11 +1451,11 @@ func GetAllDataTools() []tool.BaseTool {
 			for _, code := range codes {
 				var klineData *[]data.KLineData
 				if strings.HasPrefix(code, "hk") || strings.HasPrefix(code, "us") || strings.HasPrefix(code, "gb_") {
-					api := data.NewStockDataApi()
+					api := stockapi.NewStockDataApi()
 					klineData = api.GetHK_KLineData(code, "day", int64(toIntDay))
 				} else {
 					// A股优先使用 FetchKLineWithFallback（MAC→东方财富→新浪→腾讯→通达信）
-					fallbackResult := data.FetchKLineWithFallback(code, "", "101", toIntDay, "")
+					fallbackResult := klineapi.FetchKLineWithFallback(code, "", "101", toIntDay, "")
 					if fallbackResult.Data != nil && len(*fallbackResult.Data) > 0 {
 						klineData = fallbackResult.Data
 					}
@@ -1521,19 +1532,19 @@ func GetAllDataTools() []tool.BaseTool {
 			if len(codes) == 0 {
 				return "参数 stockCode 或 stockCodes 不能为空", nil
 			}
-			kType := data.NormalizeKLineType(kLineType)
+			kType := toolsapi.NormalizeKLineType(kLineType)
 			var results []string
 			for _, code := range codes {
 				if code == "" {
 					continue
 				}
 				// A股优先使用 FetchKLineWithFallback（MAC→东方财富→新浪→腾讯→通达信）
-				if data.IsAStockCode(code) {
-					res := data.FetchKLineWithFallbackAsSection(code, kType, limit)
+				if stockcode.IsAStockCode(code) {
+					res := toolsapi.FetchKLineWithFallbackAsSection(code, kType, limit)
 					results = append(results, res)
 				} else {
-					api := data.NewEastMoneyKLineApi(data.GetSettingConfig())
-					res := data.EastMoneyKLineSection(api, code, kLineType, adjustFlag, limit)
+					api := klineapi.NewEastMoneyKLineApi(data.GetSettingConfig())
+					res := toolsapi.EastMoneyKLineSection(api, code, kLineType, adjustFlag, limit)
 					results = append(results, res)
 				}
 			}
@@ -1590,19 +1601,19 @@ func GetAllDataTools() []tool.BaseTool {
 			if len(codes) == 0 {
 				return "参数 stockCode 或 stockCodes 不能为空", nil
 			}
-			kType := data.NormalizeKLineType(kLineType)
+			kType := toolsapi.NormalizeKLineType(kLineType)
 			var results []string
 			for _, code := range codes {
 				if code == "" {
 					continue
 				}
 				// A股优先使用 FetchKLineWithFallback + 均线计算
-				if data.IsAStockCode(code) {
-					res := data.FetchKLineWithMASection(code, kType, limit, maPeriodsStr)
+				if stockcode.IsAStockCode(code) {
+					res := toolsapi.FetchKLineWithMASection(code, kType, limit, maPeriodsStr)
 					results = append(results, res)
 				} else {
-					api := data.NewEastMoneyKLineApi(data.GetSettingConfig())
-					res := data.EastMoneyKLineWithMASection(api, code, kLineType, limit, maPeriodsStr)
+					api := klineapi.NewEastMoneyKLineApi(data.GetSettingConfig())
+					res := toolsapi.EastMoneyKLineWithMASection(api, code, kLineType, limit, maPeriodsStr)
 					results = append(results, res)
 				}
 			}
@@ -1700,7 +1711,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if err := json.Unmarshal([]byte(args), &recommend); err != nil {
 				return "", err
 			}
-			if err := data.NewAiRecommendStocksService().CreateAiRecommendStocks(&recommend); err != nil {
+			if err := stockapi.NewAiRecommendStocksService().CreateAiRecommendStocks(&recommend); err != nil {
 				return "保存股票推荐失败: " + err.Error(), nil
 			}
 			return "保存股票推荐成功", nil
@@ -1809,7 +1820,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if err := json.Unmarshal([]byte(stocks), &recommends); err != nil {
 				return "", err
 			}
-			if err := data.NewAiRecommendStocksService().BatchCreateAiRecommendStocks(recommends); err != nil {
+			if err := stockapi.NewAiRecommendStocksService().BatchCreateAiRecommendStocks(recommends); err != nil {
 				return "批量保存股票推荐失败: " + err.Error(), nil
 			}
 			return "批量保存股票推荐成功，共保存 " + convertor.ToString(len(recommends)) + " 条记录", nil
@@ -1852,7 +1863,7 @@ func GetAllDataTools() []tool.BaseTool {
 			takeProfitPrice := gjson.Get(args, "takeProfitPrice").Float()
 			stopLossPrice := gjson.Get(args, "stopLossPrice").Float()
 			costPrice := gjson.Get(args, "costPrice").Float()
-			result := data.NewStockDataApi().SetTradingPrice(entryPrice, takeProfitPrice, stopLossPrice, costPrice, stockCode)
+			result := stockapi.NewStockDataApi().SetTradingPrice(entryPrice, takeProfitPrice, stopLossPrice, costPrice, stockCode)
 			if result == "设置成功" {
 				return fmt.Sprintf("✅ 价位线设置成功！\n\n📈 %s\n💰 开仓价：%.2f\n🎯 止盈价：%.2f\n🛑 止损价：%.2f\n💵 成本价：%.2f", stockCode, entryPrice, takeProfitPrice, stopLossPrice, costPrice), nil
 			}
@@ -1929,18 +1940,18 @@ func GetAllDataTools() []tool.BaseTool {
 			if planDate == "" {
 				planDate = time.Now().Format("2006-01-02")
 			}
-			scenarios := data.ParseScenariosFromArgs(args)
+			scenarios := toolsapi.ParseScenariosFromArgs(args)
 			if len(scenarios) == 0 {
 				return "❌ 参数 scenarios 不能为空，至少需要一个情景方案。", nil
 			}
 			scenariosJSON, _ := json.Marshal(scenarios)
-			discipline := data.ParseDisciplineFromArgs(args)
+			discipline := toolsapi.ParseDisciplineFromArgs(args)
 			disciplineJSON, _ := json.Marshal(discipline)
 			enableAlert := true
 			if gjson.Get(args, "enableAlert").Exists() {
 				enableAlert = gjson.Get(args, "enableAlert").Bool()
 			}
-			channels := data.ParseNotifyChannelsFromArgs(args)
+			channels := toolsapi.ParseNotifyChannelsFromArgs(args)
 			channelsJSON, _ := json.Marshal(channels)
 			riskWarning := strings.TrimSpace(gjson.Get(args, "riskWarning").String())
 			if riskWarning == "" {
@@ -1961,7 +1972,7 @@ func GetAllDataTools() []tool.BaseTool {
 				EnableAlert:     enableAlert,
 				NotifyChannels:  string(channelsJSON),
 			}
-			result := data.NewDailyOperationPlanApi().SaveDailyOperationPlan(plan)
+			result := signalapi.NewDailyOperationPlanApi().SaveDailyOperationPlan(plan)
 			var lines []string
 			if strings.Contains(result, "成功") {
 				lines = append(lines, fmt.Sprintf("✅ %s(%s) 操作计划已创建，计划日期 %s", stockName, stockCode, planDate))
@@ -1970,7 +1981,7 @@ func GetAllDataTools() []tool.BaseTool {
 					lines = append(lines, fmt.Sprintf("📌 共 %d 条操作纪律", len(discipline)))
 				}
 				if enableAlert {
-					lines = append(lines, fmt.Sprintf("🔔 已开启盘中预警，通知渠道：%s", strings.Join(data.ChannelLabels(channels), "、")))
+					lines = append(lines, fmt.Sprintf("🔔 已开启盘中预警，通知渠道：%s", strings.Join(toolsapi.ChannelLabels(channels), "、")))
 				} else {
 					lines = append(lines, "🔕 未开启盘中预警")
 				}
@@ -2012,12 +2023,12 @@ func GetAllDataTools() []tool.BaseTool {
 			},
 		},
 		func(args string) (string, error) {
-			query := data.BuildPlanQuery(args)
-			result, err := data.NewDailyOperationPlanApi().GetDailyOperationPlanList(query)
+			query := toolsapi.BuildPlanQuery(args)
+			result, err := signalapi.NewDailyOperationPlanApi().GetDailyOperationPlanList(query)
 			if err != nil {
 				return "❌ 查询失败: " + err.Error(), nil
 			}
-			return data.RenderPlanListToMarkdown(result), nil
+			return toolsapi.RenderPlanListToMarkdown(result), nil
 		},
 	))
 
@@ -2081,7 +2092,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if planID == 0 {
 				return "❌ 参数 planId 不能为空。可先调用 GetDailyOperationPlanList 查询计划列表获取 ID。", nil
 			}
-			existing, err := data.NewDailyOperationPlanApi().GetDailyOperationPlanByID(planID)
+			existing, err := signalapi.NewDailyOperationPlanApi().GetDailyOperationPlanByID(planID)
 			if err != nil || existing.ID == 0 {
 				return fmt.Sprintf("❌ 计划 ID %d 不存在", planID), nil
 			}
@@ -2111,14 +2122,14 @@ func GetAllDataTools() []tool.BaseTool {
 				updated.Status = v
 			}
 			if gjson.Get(args, "scenarios").Exists() {
-				scenarios := data.ParseScenariosFromArgs(args)
+				scenarios := toolsapi.ParseScenariosFromArgs(args)
 				if len(scenarios) > 0 {
 					scenariosJSON, _ := json.Marshal(scenarios)
 					updated.Scenarios = string(scenariosJSON)
 				}
 			}
 			if gjson.Get(args, "discipline").Exists() {
-				discipline := data.ParseDisciplineFromArgs(args)
+				discipline := toolsapi.ParseDisciplineFromArgs(args)
 				disciplineJSON, _ := json.Marshal(discipline)
 				updated.Discipline = string(disciplineJSON)
 			}
@@ -2126,11 +2137,11 @@ func GetAllDataTools() []tool.BaseTool {
 				updated.EnableAlert = gjson.Get(args, "enableAlert").Bool()
 			}
 			if gjson.Get(args, "notifyChannels").Exists() {
-				channels := data.ParseNotifyChannelsFromArgs(args)
+				channels := toolsapi.ParseNotifyChannelsFromArgs(args)
 				channelsJSON, _ := json.Marshal(channels)
 				updated.NotifyChannels = string(channelsJSON)
 			}
-			result := data.NewDailyOperationPlanApi().SaveDailyOperationPlan(updated)
+			result := signalapi.NewDailyOperationPlanApi().SaveDailyOperationPlan(updated)
 			if strings.Contains(result, "成功") {
 				return fmt.Sprintf("✅ %s(%s) 操作计划已更新\n📋 计划ID：%d，计划日期：%s\n👉 可在「研究中心 → 每日操作计划」页面查看详情",
 					updated.StockName, updated.StockCode, planID, updated.PlanDate), nil
@@ -2164,11 +2175,11 @@ func GetAllDataTools() []tool.BaseTool {
 			if !validStatus[status] {
 				return "❌ 参数 status 无效，可选值：pending(待执行)、executing(执行中)、done(已完成)、cancelled(已取消)", nil
 			}
-			existing, err := data.NewDailyOperationPlanApi().GetDailyOperationPlanByID(planID)
+			existing, err := signalapi.NewDailyOperationPlanApi().GetDailyOperationPlanByID(planID)
 			if err != nil || existing.ID == 0 {
 				return fmt.Sprintf("❌ 计划 ID %d 不存在", planID), nil
 			}
-			if err := data.NewDailyOperationPlanApi().UpdateDailyOperationPlanStatus(planID, status); err != nil {
+			if err := signalapi.NewDailyOperationPlanApi().UpdateDailyOperationPlanStatus(planID, status); err != nil {
 				return "❌ 状态更新失败: " + err.Error(), nil
 			}
 			return fmt.Sprintf("✅ %s(%s) 操作计划状态已更新", existing.StockName, existing.StockCode), nil
@@ -2190,7 +2201,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if keyword == "" {
 				return "请输入搜索关键词", nil
 			}
-			funds := data.NewFundApi().GetFundList(keyword)
+			funds := fundapi.NewFundApi().GetFundList(keyword)
 			if len(funds) == 0 {
 				return "未找到相关基金，请检查关键词是否正确", nil
 			}
@@ -2236,7 +2247,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if fundCode == "" {
 				return "请输入基金代码", nil
 			}
-			fund, err := data.NewFundApi().CrawlFundBasic(fundCode)
+			fund, err := fundapi.NewFundApi().CrawlFundBasic(fundCode)
 			if err != nil || fund.Code == "" {
 				return "未找到该基金信息，请检查基金代码是否正确", nil
 			}
@@ -2315,7 +2326,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 100
 			}
-			result := data.NewFundKLineApi().GetFundKLine(fundCode, klt, int(limit))
+			result := fundapi.NewFundKLineApi().GetFundKLine(fundCode, klt, int(limit))
 			if result == nil || result.Data == nil || len(*result.Data) == 0 {
 				return "未获取到该基金的K线数据", nil
 			}
@@ -2399,7 +2410,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if pageSize <= 0 {
 				pageSize = 20
 			}
-			values, err := data.NewFundApi().GetFundHistoryNetValue(fundCode, int(pageIndex), int(pageSize), startDate, endDate)
+			values, err := fundapi.NewFundApi().GetFundHistoryNetValue(fundCode, int(pageIndex), int(pageSize), startDate, endDate)
 			if err != nil {
 				return fmt.Sprintf("获取基金历史净值失败: %v", err), nil
 			}
@@ -2440,7 +2451,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if fundCode == "" {
 				return "请输入基金代码", nil
 			}
-			holdings, err := data.NewFundApi().GetFundTop10Holdings(fundCode)
+			holdings, err := fundapi.NewFundApi().GetFundTop10Holdings(fundCode)
 			if err != nil {
 				return fmt.Sprintf("获取基金十大持仓股失败: %v", err), nil
 			}
@@ -2498,9 +2509,9 @@ func GetAllDataTools() []tool.BaseTool {
 			groupId := int(gjson.Get(args, "groupId").Int())
 			var rows []followedRow
 			if groupId > 0 {
-				groupStocks := data.NewStockGroupApi(db.Dao).GetGroupStockByGroupId(groupId)
+				groupStocks := stockapi.NewStockGroupApi(db.Dao).GetGroupStockByGroupId(groupId)
 				for _, gs := range groupStocks {
-					stockInfo := data.NewStockDataApi().GetFollowedStockByStockCode(gs.StockCode)
+					stockInfo := stockapi.NewStockDataApi().GetFollowedStockByStockCode(gs.StockCode)
 					if stockInfo.StockCode != "" {
 						rows = append(rows, followedRow{
 							StockCode: stockInfo.StockCode,
@@ -2511,7 +2522,7 @@ func GetAllDataTools() []tool.BaseTool {
 					}
 				}
 			} else {
-				list := data.NewStockDataApi().GetFollowList(0)
+				list := stockapi.NewStockDataApi().GetFollowList(0)
 				if list != nil {
 					for _, s := range *list {
 						rows = append(rows, followedRow{
@@ -2544,7 +2555,7 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			dryRun := gjson.Get(args, "dryRun").Bool()
-			result := data.CleanupStockCodesTable(dryRun)
+			result := toolsapi.CleanupStockCodesTable(dryRun)
 
 			var sb strings.Builder
 			if dryRun {
@@ -2596,7 +2607,7 @@ func GetAllDataTools() []tool.BaseTool {
 				if code == "" {
 					continue
 				}
-				stockData, err := data.NewStockDataApi().GetStockCodeRealTimeData(code)
+				stockData, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(code)
 				if err != nil || stockData == nil || len(*stockData) == 0 {
 					results = append(results, code+"：未找到股票信息")
 					continue
@@ -2646,7 +2657,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if marketType == "" {
 				marketType = "10"
 			}
-			hotItems := data.NewMarketNewsApi().XUEQIUHotStock(size, marketType)
+			hotItems := newsapi.NewMarketNewsApi().XUEQIUHotStock(size, marketType)
 			if hotItems == nil || len(*hotItems) == 0 {
 				return "暂无热门股票数据", nil
 			}
@@ -2696,7 +2707,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if size <= 0 {
 				size = 20
 			}
-			hotEvents := data.NewMarketNewsApi().HotEvent(size)
+			hotEvents := newsapi.NewMarketNewsApi().HotEvent(size)
 			if hotEvents == nil || len(*hotEvents) == 0 {
 				return "暂无热门话题数据", nil
 			}
@@ -2752,7 +2763,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if sort == "" {
 				sort = "netamount"
 			}
-			rankData := data.NewMarketNewsApi().GetIndustryMoneyRankSina(fenlei, sort)
+			rankData := newsapi.NewMarketNewsApi().GetIndustryMoneyRankSina(fenlei, sort)
 			if len(rankData) == 0 {
 				return "暂无行业资金流向数据", nil
 			}
@@ -2797,9 +2808,9 @@ func GetAllDataTools() []tool.BaseTool {
 		func(args string) (string, error) {
 			date := gjson.Get(args, "date").String()
 			if date == "" {
-				date = data.LatestLhbTradeDate()
+				date = emapi.LatestLhbTradeDate()
 			}
-			longTigerData := data.NewMarketNewsApi().LongTiger(date)
+			longTigerData := newsapi.NewMarketNewsApi().LongTiger(date)
 			if longTigerData == nil || len(*longTigerData) == 0 {
 				// 带上数据日期，避免 AI 误以为是其他日期无数据
 				return fmt.Sprintf("%s 龙虎榜数据：当日暂无数据（龙虎榜于交易日收盘后约17点发布，非交易日或17点前查询会无数据）", date), nil
@@ -2864,7 +2875,7 @@ func GetAllDataTools() []tool.BaseTool {
 				return "请输入股票代码", nil
 			}
 			date := gjson.Get(args, "date").String()
-			return data.NewLhbSeatApi().GetLhbSeatDetailToMarkdown(stockCode, date), nil
+			return emapi.NewLhbSeatApi().GetLhbSeatDetailToMarkdown(stockCode, date), nil
 		},
 	))
 
@@ -2898,7 +2909,7 @@ func GetAllDataTools() []tool.BaseTool {
 			direction := gjson.Get(args, "direction").String()
 			date := gjson.Get(args, "date").String()
 			topN := gjson.Get(args, "topN").Int()
-			return data.GetBkFundFlowRankToMarkdown(boardType, date, direction, int(topN)), nil
+			return emapi.GetBkFundFlowRankToMarkdown(boardType, date, direction, int(topN)), nil
 		},
 	))
 
@@ -2935,7 +2946,7 @@ func GetAllDataTools() []tool.BaseTool {
 			sortBy := gjson.Get(args, "sortBy").String()
 			order := gjson.Get(args, "order").String()
 			topN := gjson.Get(args, "topN").Int()
-			return data.GetBkConstituentStocksToMarkdown(bkCodeOrName, sortBy, order, int(topN)), nil
+			return emapi.GetBkConstituentStocksToMarkdown(bkCodeOrName, sortBy, order, int(topN)), nil
 		},
 	))
 
@@ -2963,7 +2974,7 @@ func GetAllDataTools() []tool.BaseTool {
 			department := gjson.Get(args, "department").String()
 			keyword := gjson.Get(args, "keyword").String()
 			limit := gjson.Get(args, "limit").Int()
-			return data.NewPolicyNewsApi().GetPolicyNewsToMarkdown(department, keyword, int(limit)), nil
+			return newsapi.NewPolicyNewsApi().GetPolicyNewsToMarkdown(department, keyword, int(limit)), nil
 		},
 	))
 
@@ -2982,7 +2993,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if rawurl == "" {
 				return "参数 url 不能为空", nil
 			}
-			return data.NewPolicyNewsApi().GetPolicyNewsDetail(rawurl), nil
+			return newsapi.NewPolicyNewsApi().GetPolicyNewsDetail(rawurl), nil
 		},
 	))
 
@@ -3040,7 +3051,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 20
 			}
-			return data.NewGovPolicyLibApi().SearchGovPolicyLibraryToMarkdown(keyword, searchField, department, category, sortBy, int(page), int(limit)), nil
+			return newsapi.NewGovPolicyLibApi().SearchGovPolicyLibraryToMarkdown(keyword, searchField, department, category, sortBy, int(page), int(limit)), nil
 		},
 	))
 
@@ -3059,7 +3070,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if dataType == "" {
 				return "请指定数据类型", nil
 			}
-			api := data.NewMarketNewsApi()
+			api := newsapi.NewMarketNewsApi()
 			var result string
 			switch dataType {
 			case "gdp":
@@ -3174,7 +3185,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if yearMonth == "" {
 				yearMonth = time.Now().Format("2006-01")
 			}
-			calendarData := data.NewMarketNewsApi().InvestCalendar(yearMonth)
+			calendarData := newsapi.NewMarketNewsApi().InvestCalendar(yearMonth)
 			if len(calendarData) == 0 {
 				return "当日暂无投资日历数据", nil
 			}
@@ -3225,7 +3236,7 @@ func GetAllDataTools() []tool.BaseTool {
 			date := gjson.Get(args, "date").String()
 			todayStr := time.Now().Format("2006-01-02")
 
-			res := data.NewMarketNewsApi().ClsCalendar()
+			res := newsapi.NewMarketNewsApi().ClsCalendar()
 			if len(res) == 0 {
 				return "无符合条件的数据", nil
 			}
@@ -3333,7 +3344,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if stockCodes == "" {
 				return "请输入股票代码", nil
 			}
-			noticeData := data.NewMarketNewsApi().StockNotice(stockCodes)
+			noticeData := newsapi.NewMarketNewsApi().StockNotice(stockCodes)
 			if len(noticeData) == 0 {
 				return "暂无公告数据", nil
 			}
@@ -3374,7 +3385,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if stockCode == "" {
 				return "请输入股票代码", nil
 			}
-			minuteData, updateTime := data.NewStockDataApi().GetStockMinutePriceData(stockCode)
+			minuteData, updateTime := stockapi.NewStockDataApi().GetStockMinutePriceData(stockCode)
 			if minuteData == nil || len(*minuteData) == 0 {
 				return "未获取到分时数据", nil
 			}
@@ -3426,7 +3437,7 @@ func GetAllDataTools() []tool.BaseTool {
 					count = uint32(n)
 				}
 			}
-			list := data.NewTdxKLineApi().GetCallAuctionAuto(stockCode, 0, count)
+			list := tdxapi.NewTdxKLineApi().GetCallAuctionAuto(stockCode, 0, count)
 			if list == nil || len(*list) == 0 {
 				return "未获取到 " + stockCode + " 的集合竞价数据（非竞价时段或代码不支持）", nil
 			}
@@ -3466,7 +3477,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if stockCode == "" {
 				return "请输入股票代码", nil
 			}
-			conceptInfo := data.NewStockDataApi().GetStockConceptInfo(stockCode)
+			conceptInfo := stockapi.NewStockDataApi().GetStockConceptInfo(stockCode)
 			if !conceptInfo.Success || len(conceptInfo.Result.Data) == 0 {
 				return "未获取到概念板块信息", nil
 			}
@@ -3597,7 +3608,7 @@ func GetAllDataTools() []tool.BaseTool {
 				}
 			}
 
-			return data.NewStockChangesApi().GetStockChangesReadable(changeTypes, 0, pageSize), nil
+			return stockapi.NewStockChangesApi().GetStockChangesReadable(changeTypes, 0, pageSize), nil
 		},
 	))
 
@@ -3730,7 +3741,7 @@ func GetAllDataTools() []tool.BaseTool {
 				Concept:       concept,
 			}
 
-			pageData, err := data.NewStockChangeHistoryService().GetHistoryList(query)
+			pageData, err := stockapi.NewStockChangeHistoryService().GetHistoryList(query)
 			if err != nil {
 				return "", err
 			}
@@ -3790,7 +3801,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if days <= 0 {
 				days = 30
 			}
-			result, err := data.NewStockChangeHistoryService().GetDailyChangeStats(days)
+			result, err := stockapi.NewStockChangeHistoryService().GetDailyChangeStats(days)
 			if err != nil {
 				return "", err
 			}
@@ -3844,7 +3855,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if topN <= 0 {
 				topN = 20
 			}
-			result, err := data.NewStockChangeHistoryService().GetChangeRank(days, topN)
+			result, err := stockapi.NewStockChangeHistoryService().GetChangeRank(days, topN)
 			if err != nil {
 				return "", err
 			}
@@ -3936,7 +3947,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if days <= 0 {
 				days = 30
 			}
-			result, err := data.NewStockChangeHistoryService().GetDailyDimensionStats(dimension, name, days)
+			result, err := stockapi.NewStockChangeHistoryService().GetDailyDimensionStats(dimension, name, days)
 			if err != nil {
 				return "", err
 			}
@@ -3979,7 +3990,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if date == "" {
 				return "请提供date参数", nil
 			}
-			result, err := data.NewStockChangeHistoryService().GetTypeStatsByDate(date)
+			result, err := stockapi.NewStockChangeHistoryService().GetTypeStatsByDate(date)
 			if err != nil {
 				return "", err
 			}
@@ -4038,7 +4049,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4058,7 +4069,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入搜索关键词", nil
 			}
-			result := data.NewIwencaiAPI().SearchReportToMarkdown(query)
+			result := iwencaiapi.NewIwencaiAPI().SearchReportToMarkdown(query)
 			return result, nil
 		},
 	))
@@ -4096,7 +4107,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4134,7 +4145,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4172,7 +4183,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4192,7 +4203,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入搜索关键词", nil
 			}
-			result := data.NewIwencaiAPI().SearchNewsToMarkdown(query)
+			result := iwencaiapi.NewIwencaiAPI().SearchNewsToMarkdown(query)
 			return result, nil
 		},
 	))
@@ -4212,7 +4223,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入搜索关键词", nil
 			}
-			result := data.NewIwencaiAPI().SearchInvestorToMarkdown(query)
+			result := iwencaiapi.NewIwencaiAPI().SearchInvestorToMarkdown(query)
 			return result, nil
 		},
 	))
@@ -4250,7 +4261,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4288,7 +4299,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4326,7 +4337,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4364,7 +4375,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4402,7 +4413,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4440,7 +4451,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4478,7 +4489,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4516,7 +4527,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4554,7 +4565,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4592,7 +4603,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4612,7 +4623,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入搜索关键词", nil
 			}
-			result := data.NewIwencaiAPI().SearchAnnouncementToMarkdown(query)
+			result := iwencaiapi.NewIwencaiAPI().SearchAnnouncementToMarkdown(query)
 			return result, nil
 		},
 	))
@@ -4650,7 +4661,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4688,7 +4699,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4726,7 +4737,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4764,7 +4775,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4802,7 +4813,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4840,7 +4851,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4878,7 +4889,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4916,7 +4927,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4954,7 +4965,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 10
 			}
-			result := data.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
+			result := iwencaiapi.NewIwencaiAPI().QueryToMarkdown(query, page, limit)
 			return result, nil
 		},
 	))
@@ -4980,7 +4991,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入股票名称或代码", nil
 			}
-			result := data.NewEmAPI().EarningsReviewToMarkdown(query, reportDate)
+			result := emapi.NewEmAPI().EarningsReviewToMarkdown(query, reportDate)
 			return result, nil
 		},
 	))
@@ -5006,7 +5017,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if question == "" {
 				return "请输入您想问的问题", nil
 			}
-			result := data.NewEmAPI().FinancialQAToMarkdown(question, deepThink)
+			result := emapi.NewEmAPI().FinancialQAToMarkdown(question, deepThink)
 			return result, nil
 		},
 	))
@@ -5026,7 +5037,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入行业关键词", nil
 			}
-			result := data.NewEmAPI().IndustryResearchToMarkdown(query)
+			result := emapi.NewEmAPI().IndustryResearchToMarkdown(query)
 			return result, nil
 		},
 	))
@@ -5046,7 +5057,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入股票名称/代码或行业关键词", nil
 			}
-			result := data.NewEmAPI().TrackingReportToMarkdown(query)
+			result := emapi.NewEmAPI().TrackingReportToMarkdown(query)
 			return result, nil
 		},
 	))
@@ -5066,7 +5077,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入查询内容", nil
 			}
-			result := data.NewEmAPI().FinanceDataQueryToMarkdown(query)
+			result := emapi.NewEmAPI().FinanceDataQueryToMarkdown(query)
 			return result, nil
 		},
 	))
@@ -5086,7 +5097,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入搜索内容", nil
 			}
-			result := data.NewEmAPI().FinanceSearchToMarkdown(query)
+			result := emapi.NewEmAPI().FinanceSearchToMarkdown(query)
 			return result, nil
 		},
 	))
@@ -5097,18 +5108,18 @@ func GetAllDataTools() []tool.BaseTool {
 		paramDesc string
 		handler   func(string) string
 	}{
-		{"GetStockLatestFinance", "获取A股股票最新财务主要数据，包括每股收益(EPS)、每股净资产(BPS)、净资产收益率(ROE)、营业收入、净利润及同比/环比增速等。数据来源于东方财富F10（HSF10，沪深京A股市场）。仅适用于A股，港股请使用 GetHKStockLatestFinance。", "A股股票代码，如 600519、000001.SZ、600000.SH", data.NewStockDataApi().GetStockLatestFinanceToMarkdown},
-		{"GetHKStockLatestFinance", "获取港股最新财务主要指标，包括基本/稀释每股收益、TTM每股收益、每股净资产、每股经营现金流、营业总收入、毛利润、归母净利润、同比/环比增速、平均/年化净资产收益率、毛利率、净利率、资产负债率、流动比率等。数据来源于东方财富港股F10（HKF10）。仅适用于港股（.HK 后缀）。", "港股股票代码，如 00700.HK、00700、hk00700", data.NewStockDataApi().GetHKStockLatestFinanceToMarkdown},
-		{"GetStockQtrMainFinance", "获取股票季度主要财务指标，包括EPS、BPS、营业收入、净利润、同比增长率、ROE、毛利率等按季度列示。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", data.NewStockDataApi().GetStockQtrMainFinanceToMarkdown},
-		{"GetStockOrgPredict", "获取股票机构预测数据，包括各券商/机构对未来数年的EPS和PE预测明细。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", data.NewStockDataApi().GetStockOrgPredictToMarkdown},
-		{"GetStockPredictSummary", "获取股票机构预测汇总，按年度汇总多家机构的EPS预测均值、增长率和PE估值。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", data.NewStockDataApi().GetStockPredictSummaryToMarkdown},
-		{"GetStockValuationPercentile", "获取股票估值百分位数据，展示当前PE在历史30%/50%/70%分位的值，判断估值高低。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", data.NewStockDataApi().GetStockValuationPercentileToMarkdown},
-		{"GetStockMarginTrading", "获取股票融资融券数据，包括融资买入额、融资余额、融券卖出量、融券余额等按日列示。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", data.NewStockDataApi().GetStockMarginTradingToMarkdown},
-		{"GetStockBlockTrade", "获取股票大宗交易数据，包括成交价、溢价率、成交金额、买方/卖方营业部等。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", data.NewStockDataApi().GetStockBlockTradeToMarkdown},
-		{"GetStockHolderTrend", "获取股票户均持股趋势数据，展示股东户数和户均持股数量随时间的变化趋势。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", data.NewStockDataApi().GetStockHolderTrendToMarkdown},
-		{"GetStockBillboard", "获取股票龙虎榜数据，包括上榜日期、上榜原因、买入/卖出总额等。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", data.NewStockDataApi().GetStockBillboardToMarkdown},
-		{"GetStockOperationDeptTrade", "获取股票营业部买卖明细，展示各营业部在龙虎榜上的买入/卖出金额和占比。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", data.NewStockDataApi().GetStockOperationDeptTradeToMarkdown},
-		{"GetStockOrgBasicInfo", "获取A股上市公司基础资料，包括公司全称/英文名、上市交易所、所属行业(东财/证监会/申万)、董事长/总经理/董秘/法人代表/独立董事/证券事务代表、控股股东及实际控制人持股比例、注册资本、成立/上市日期、发行价、主营业务、经营范围、公司简介、最赚钱产品及毛利率、收入构成、雇员/管理人员人数、联系方式(电话/传真/邮箱/网址/办公地址/注册地址/邮编)、会计师事务所/律师事务所、概念板块/地域板块/所属省份等。数据来源于东方财富F10公司概况(RPT_F10_ORG_BASICINFO)。\n\n调用示例：GetStockOrgBasicInfo(stockCode=\"002008\")\n返回格式：## {股票简称} 公司基础资料\\n| 指标 | 数值 |\\n| --- | --- |\\n| 股票代码 | 002008 |\\n| 公司全称 | ... |\\n... （约 50 个字段平铺为两列表格）", "A股股票代码，如 600519、000001.SZ、002008", data.NewStockDataApi().GetStockOrgBasicInfoToMarkdown},
+		{"GetStockLatestFinance", "获取A股股票最新财务主要数据，包括每股收益(EPS)、每股净资产(BPS)、净资产收益率(ROE)、营业收入、净利润及同比/环比增速等。数据来源于东方财富F10（HSF10，沪深京A股市场）。仅适用于A股，港股请使用 GetHKStockLatestFinance。", "A股股票代码，如 600519、000001.SZ、600000.SH", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockLatestFinanceToMarkdown},
+		{"GetHKStockLatestFinance", "获取港股最新财务主要指标，包括基本/稀释每股收益、TTM每股收益、每股净资产、每股经营现金流、营业总收入、毛利润、归母净利润、同比/环比增速、平均/年化净资产收益率、毛利率、净利率、资产负债率、流动比率等。数据来源于东方财富港股F10（HKF10）。仅适用于港股（.HK 后缀）。", "港股股票代码，如 00700.HK、00700、hk00700", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetHKStockLatestFinanceToMarkdown},
+		{"GetStockQtrMainFinance", "获取股票季度主要财务指标，包括EPS、BPS、营业收入、净利润、同比增长率、ROE、毛利率等按季度列示。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockQtrMainFinanceToMarkdown},
+		{"GetStockOrgPredict", "获取股票机构预测数据，包括各券商/机构对未来数年的EPS和PE预测明细。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockOrgPredictToMarkdown},
+		{"GetStockPredictSummary", "获取股票机构预测汇总，按年度汇总多家机构的EPS预测均值、增长率和PE估值。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockPredictSummaryToMarkdown},
+		{"GetStockValuationPercentile", "获取股票估值百分位数据，展示当前PE在历史30%/50%/70%分位的值，判断估值高低。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockValuationPercentileToMarkdown},
+		{"GetStockMarginTrading", "获取股票融资融券数据，包括融资买入额、融资余额、融券卖出量、融券余额等按日列示。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockMarginTradingToMarkdown},
+		{"GetStockBlockTrade", "获取股票大宗交易数据，包括成交价、溢价率、成交金额、买方/卖方营业部等。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockBlockTradeToMarkdown},
+		{"GetStockHolderTrend", "获取股票户均持股趋势数据，展示股东户数和户均持股数量随时间的变化趋势。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockHolderTrendToMarkdown},
+		{"GetStockBillboard", "获取股票龙虎榜数据，包括上榜日期、上榜原因、买入/卖出总额等。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockBillboardToMarkdown},
+		{"GetStockOperationDeptTrade", "获取股票营业部买卖明细，展示各营业部在龙虎榜上的买入/卖出金额和占比。数据来源于东方财富F10。", "股票代码，如 600519、000001.SZ", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockOperationDeptTradeToMarkdown},
+		{"GetStockOrgBasicInfo", "获取A股上市公司基础资料，包括公司全称/英文名、上市交易所、所属行业(东财/证监会/申万)、董事长/总经理/董秘/法人代表/独立董事/证券事务代表、控股股东及实际控制人持股比例、注册资本、成立/上市日期、发行价、主营业务、经营范围、公司简介、最赚钱产品及毛利率、收入构成、雇员/管理人员人数、联系方式(电话/传真/邮箱/网址/办公地址/注册地址/邮编)、会计师事务所/律师事务所、概念板块/地域板块/所属省份等。数据来源于东方财富F10公司概况(RPT_F10_ORG_BASICINFO)。\n\n调用示例：GetStockOrgBasicInfo(stockCode=\"002008\")\n返回格式：## {股票简称} 公司基础资料\\n| 指标 | 数值 |\\n| --- | --- |\\n| 股票代码 | 002008 |\\n| 公司全称 | ... |\\n... （约 50 个字段平铺为两列表格）", "A股股票代码，如 600519、000001.SZ、002008", emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetStockOrgBasicInfoToMarkdown},
 	}
 
 	for _, t := range f10Tools {
@@ -5130,8 +5141,8 @@ func GetAllDataTools() []tool.BaseTool {
 				}
 				// GetStockLatestFinance 收到港股代码时自动路由到港股专用接口
 				// 支持纯 5 位数字（如 00700）、.HK 后缀、HK 前缀等格式
-				if tool.name == "GetStockLatestFinance" && data.IsHKCodeForRoute(stockCode) {
-					return data.NewStockDataApi().GetHKStockLatestFinanceToMarkdown(stockCode), nil
+				if tool.name == "GetStockLatestFinance" && stockcode.IsHKCodeForRoute(stockCode) {
+					return emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig()).GetHKStockLatestFinanceToMarkdown(stockCode), nil
 				}
 				result := tool.handler(stockCode)
 				// "不经常变化"的 F10 数据自动向量化到"A股基础数据"知识库
@@ -5173,7 +5184,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if query == "" {
 				return "请输入公司名称或股票代码", nil
 			}
-			return data.NewEmAPI().ComparableCompanyAnalysisToMarkdown(query), nil
+			return emapi.NewEmAPI().ComparableCompanyAnalysisToMarkdown(query), nil
 		},
 	))
 
@@ -5192,7 +5203,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if question == "" {
 				return "请输入热点描述", nil
 			}
-			return data.NewEmAPI().HotspotDiscoveryToMarkdown(question), nil
+			return emapi.NewEmAPI().HotspotDiscoveryToMarkdown(question), nil
 		},
 	))
 
@@ -5309,7 +5320,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 20
 			}
-			return data.NewWallstreetcnApi().GetLivesReadable(channel, limit), nil
+			return newsapi.NewWallstreetcnApi().GetLivesReadable(channel, limit), nil
 		},
 	))
 
@@ -5329,7 +5340,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if prodCodesStr != "" {
 				prodCodes = strings.Split(prodCodesStr, ",")
 			}
-			return data.NewWallstreetcnApi().GetMarketRealReadable(prodCodes), nil
+			return newsapi.NewWallstreetcnApi().GetMarketRealReadable(prodCodes), nil
 		},
 	))
 
@@ -5366,7 +5377,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if limit <= 0 {
 				limit = 50
 			}
-			return data.NewWallstreetcnApi().GetKlineReadable(prodCode, periodType, limit), nil
+			return newsapi.NewWallstreetcnApi().GetKlineReadable(prodCode, periodType, limit), nil
 		},
 	))
 
@@ -5385,7 +5396,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if days <= 0 {
 				days = 3
 			}
-			return data.NewWallstreetcnApi().GetCalendarReadable(days), nil
+			return newsapi.NewWallstreetcnApi().GetCalendarReadable(days), nil
 		},
 	))
 
@@ -5680,7 +5691,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if stockCode == "" {
 				return "请提供股票代码参数 stockCode", nil
 			}
-			api := data.NewTdxKLineApi()
+			api := tdxapi.NewTdxKLineApi()
 			bundle := api.GetF10Data(stockCode)
 			var sb strings.Builder
 			sb.WriteString(fmt.Sprintf("# %s F10公司资料（通达信）\n\n", stockCode))
@@ -5749,7 +5760,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if stockCode == "" {
 				return "请提供股票代码参数 stockCode", nil
 			}
-			api := data.NewTdxKLineApi()
+			api := tdxapi.NewTdxKLineApi()
 			f := api.GetFinanceInfo(stockCode)
 			if f == nil {
 				return fmt.Sprintf("%s：获取财务信息失败", stockCode), nil
@@ -5797,7 +5808,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if stockCode == "" {
 				return "请提供股票代码参数 stockCode", nil
 			}
-			api := data.NewTdxKLineApi()
+			api := tdxapi.NewTdxKLineApi()
 			items := api.GetXDXRInfo(stockCode)
 			if items == nil || len(*items) == 0 {
 				return fmt.Sprintf("%s：暂无除权除息数据", stockCode), nil
@@ -5850,7 +5861,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if stockCode == "" {
 				return "请提供股票代码参数 stockCode", nil
 			}
-			api := data.NewTdxKLineApi()
+			api := tdxapi.NewTdxKLineApi()
 			if category == "" {
 				cats := api.GetF10CategoryList(stockCode)
 				if cats == nil || len(*cats) == 0 {
@@ -5892,7 +5903,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if stockCode == "" {
 				return "请提供股票代码参数 stockCode", nil
 			}
-			api := data.NewTdxKLineApi()
+			api := tdxapi.NewTdxKLineApi()
 			items := api.GetMACSymbolBelongBoard(stockCode)
 			if items == nil || len(*items) == 0 {
 				return fmt.Sprintf("%s：获取所属板块信息失败或无数据", stockCode), nil
@@ -5917,7 +5928,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if len(codes) == 0 {
 				return "请提供股票代码参数 stockCode", nil
 			}
-			api := data.NewTdxKLineApi()
+			api := tdxapi.NewTdxKLineApi()
 			sections := make([]string, 0, len(codes))
 			for _, code := range codes {
 				row := api.GetMACCapitalFlow(code)
@@ -5964,7 +5975,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if days > 120 {
 				days = 120
 			}
-			api := data.NewFuturesPositionApi()
+			api := stockapi.NewFuturesPositionApi()
 			resp := api.GetFuturesPositionTrend(variety, "", days)
 			if resp == nil || len(resp.Rows) == 0 {
 				return fmt.Sprintf("未获取到 %s 期指持仓数据，请确认品种代码（IF/IH/IC/IM）", variety), nil
@@ -6053,7 +6064,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if stockCode == "" {
 				return "❌ 参数 stockCode 不能为空。", nil
 			}
-			api := data.NewStockDataApi()
+			api := stockapi.NewStockDataApi()
 			followResult := api.Follow(stockCode)
 			// 关注失败（非"已经关注了"）则中止
 			if followResult != "关注成功" && followResult != "已经关注了" {
@@ -6070,7 +6081,7 @@ func GetAllDataTools() []tool.BaseTool {
 			// 分组：按名查找/创建并关联
 			groupNames := gjson.Get(args, "groupNames").String()
 			if strings.TrimSpace(groupNames) != "" {
-				groupApi := data.NewStockGroupApi(db.Dao)
+				groupApi := stockapi.NewStockGroupApi(db.Dao)
 				var added []string
 				for _, name := range splitNamesEino(groupNames) {
 					name = strings.TrimSpace(name)
@@ -6092,7 +6103,7 @@ func GetAllDataTools() []tool.BaseTool {
 			// 概念：按名查找/去重创建并关联
 			conceptNames := gjson.Get(args, "conceptNames").String()
 			if strings.TrimSpace(conceptNames) != "" {
-				conceptApi := data.NewStockConceptApi(db.Dao)
+				conceptApi := stockapi.NewStockConceptApi(db.Dao)
 				var added []string
 				for _, name := range splitNamesEino(conceptNames) {
 					name = strings.TrimSpace(name)
@@ -6145,7 +6156,7 @@ func GetAllDataTools() []tool.BaseTool {
 		"获取所有股票分组列表，以及每个分组下的股票代码。可用于查看分组结构、确认分组ID。",
 		map[string]*schema.ParameterInfo{},
 		func(args string) (string, error) {
-			groupApi := data.NewStockGroupApi(db.Dao)
+			groupApi := stockapi.NewStockGroupApi(db.Dao)
 			groups := groupApi.GetGroupList()
 			allStocks := groupApi.GetAllGroupStocks()
 			stocksByGroup := map[int][]string{}
@@ -6188,7 +6199,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if name == "" {
 				return "❌ 参数 groupName 不能为空。", nil
 			}
-			groupApi := data.NewStockGroupApi(db.Dao)
+			groupApi := stockapi.NewStockGroupApi(db.Dao)
 			lower := strings.ToLower(name)
 			for _, g := range groupApi.GetGroupList() {
 				if strings.ToLower(g.Name) == lower {
@@ -6221,7 +6232,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if id <= 0 || name == "" {
 				return "❌ 参数 groupId 和 groupName 均不能为空。", nil
 			}
-			if data.NewStockGroupApi(db.Dao).UpdateGroup(int(id), name) {
+			if stockapi.NewStockGroupApi(db.Dao).UpdateGroup(int(id), name) {
 				return fmt.Sprintf("✅ 已将分组 ID=%d 重命名为「%s」", id, name), nil
 			}
 			return fmt.Sprintf("⚠️ 重命名失败（可能 ID=%d 不存在）", id), nil
@@ -6240,7 +6251,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if id <= 0 {
 				return "❌ 参数 groupId 不能为空。", nil
 			}
-			if data.NewStockGroupApi(db.Dao).RemoveGroup(int(id)) {
+			if stockapi.NewStockGroupApi(db.Dao).RemoveGroup(int(id)) {
 				return fmt.Sprintf("✅ 已删除分组 ID=%d（其下归属已一并清除，股票未被取消关注）", id), nil
 			}
 			return fmt.Sprintf("⚠️ 删除分组失败（可能 ID=%d 不存在）", id), nil
@@ -6290,7 +6301,7 @@ func GetAllDataTools() []tool.BaseTool {
 			"stockCode": {Type: "string", Desc: "可选，股票代码，传入则只返回该股票的概念标签", Required: false},
 		},
 		func(args string) (string, error) {
-			conceptApi := data.NewStockConceptApi(db.Dao)
+			conceptApi := stockapi.NewStockConceptApi(db.Dao)
 			stockCode := strings.TrimSpace(gjson.Get(args, "stockCode").String())
 			type row struct {
 				ConceptId   int    `md:"概念ID"`
@@ -6331,7 +6342,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if ok {
 				return fmt.Sprintf("✅ 概念「%s」已就绪（ID: %d）", name, id), nil
 			}
-			conceptApi := data.NewStockConceptApi(db.Dao)
+			conceptApi := stockapi.NewStockConceptApi(db.Dao)
 			if !conceptApi.AddConcept(data.Concept{Name: name, Sort: 1}) {
 				return fmt.Sprintf("❌ 创建概念失败：%s", name), nil
 			}
@@ -6356,7 +6367,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if id <= 0 || name == "" {
 				return "❌ 参数 conceptId 和 conceptName 均不能为空。", nil
 			}
-			if data.NewStockConceptApi(db.Dao).UpdateConcept(int(id), name) {
+			if stockapi.NewStockConceptApi(db.Dao).UpdateConcept(int(id), name) {
 				return fmt.Sprintf("✅ 已将概念 ID=%d 重命名为「%s」", id, name), nil
 			}
 			return fmt.Sprintf("⚠️ 重命名失败（可能 ID=%d 不存在或名称已被占用）", id), nil
@@ -6375,7 +6386,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if id <= 0 {
 				return "❌ 参数 conceptId 不能为空。", nil
 			}
-			if data.NewStockConceptApi(db.Dao).RemoveConcept(int(id)) {
+			if stockapi.NewStockConceptApi(db.Dao).RemoveConcept(int(id)) {
 				return fmt.Sprintf("✅ 已删除概念 ID=%d（其下归属已一并清除）", id), nil
 			}
 			return fmt.Sprintf("⚠️ 删除概念失败（可能 ID=%d 不存在）", id), nil
@@ -6442,7 +6453,7 @@ func GetAllDataTools() []tool.BaseTool {
 			// 创建/查找目标概念
 			tgtId, tgtOk := findConceptByNameEino(tgtName)
 			if !tgtOk {
-				conceptApi := data.NewStockConceptApi(db.Dao)
+				conceptApi := stockapi.NewStockConceptApi(db.Dao)
 				if !conceptApi.AddConcept(data.Concept{Name: tgtName, Sort: 1}) {
 					return fmt.Sprintf("❌ 创建目标概念失败：%s", tgtName), nil
 				}
@@ -6451,7 +6462,7 @@ func GetAllDataTools() []tool.BaseTool {
 					return fmt.Sprintf("❌ 创建目标概念后未找到：%s", tgtName), nil
 				}
 			}
-			conceptApi := data.NewStockConceptApi(db.Dao)
+			conceptApi := stockapi.NewStockConceptApi(db.Dao)
 			var codes []string
 			for _, cs := range conceptApi.GetAllStockConcepts() {
 				if int(cs.ConceptId) == srcId {
@@ -6485,7 +6496,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if len(assigns) == 0 {
 				return "❌ 参数 assignments 不能为空。", nil
 			}
-			groupApi := data.NewStockGroupApi(db.Dao)
+			groupApi := stockapi.NewStockGroupApi(db.Dao)
 			var stocksByCode map[string][]int
 			if clearExisting {
 				stocksByCode = map[string][]int{}
@@ -6583,7 +6594,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if pageSize <= 0 || pageSize > 50 {
 				pageSize = 20
 			}
-			pageData, err := data.NewStockDataApi().GetTradingRecordList(data.TradingRecordListQuery{
+			pageData, err := stockapi.NewStockDataApi().GetTradingRecordList(data.TradingRecordListQuery{
 				Keyword:   gjson.Get(args, "keyword").String(),
 				Direction: gjson.Get(args, "direction").String(),
 				StartDate: gjson.Get(args, "startDate").String(),
@@ -6638,7 +6649,7 @@ func GetAllDataTools() []tool.BaseTool {
 		"获取用户交易日志的统计概况，包括累计买入/卖出金额、总盈亏、收益率、当前持仓数、持仓成本与市值，以及当日盈亏与收益率。基于全部历史记录按FIFO计算，无需传参。",
 		map[string]*schema.ParameterInfo{},
 		func(args string) (string, error) {
-			stats, err := data.NewStockDataApi().GetTradingRecordStatistics()
+			stats, err := stockapi.NewStockDataApi().GetTradingRecordStatistics()
 			if err != nil {
 				return "", err
 			}
@@ -6851,7 +6862,7 @@ func GetAllDataTools() []tool.BaseTool {
 				length = 20
 			}
 
-			res := data.NewMarketNewsApi().RzrqRank(rzrqType, sortKey, sortType, date, length, 0)
+			res := newsapi.NewMarketNewsApi().RzrqRank(rzrqType, sortKey, sortType, date, length, 0)
 			// 无数据时逐日回退，最多尝试前 7 天
 			if res == nil || len(res.List) == 0 {
 				loc, _ := time.LoadLocation("Asia/Shanghai")
@@ -6863,7 +6874,7 @@ func GetAllDataTools() []tool.BaseTool {
 				}
 				for i := 1; i <= 7; i++ {
 					prev := baseTs.AddDate(0, 0, -i).Format("2006-01-02")
-					res = data.NewMarketNewsApi().RzrqRank(rzrqType, sortKey, sortType, prev, length, 0)
+					res = newsapi.NewMarketNewsApi().RzrqRank(rzrqType, sortKey, sortType, prev, length, 0)
 					if res != nil && len(res.List) > 0 {
 						break
 					}
@@ -6904,7 +6915,7 @@ func GetAllDataTools() []tool.BaseTool {
 		"获取融资融券余额走势数据（全市场汇总），含融资余额、融资净买入、上证收盘价及涨幅的时间序列。数据来源于同花顺。",
 		map[string]*schema.ParameterInfo{},
 		func(args string) (string, error) {
-			res := data.NewMarketNewsApi().RzrqTrend("", "")
+			res := newsapi.NewMarketNewsApi().RzrqTrend("", "")
 			if res == nil || len(res.Items) == 0 {
 				return "无符合条件的数据", nil
 			}
@@ -6937,7 +6948,7 @@ func GetAllDataTools() []tool.BaseTool {
 			startDate := gjson.Get(args, "startDate").String()
 			endDate := gjson.Get(args, "endDate").String()
 			limit := agentIntArg(args, "limit", 40, 500)
-			api := data.NewIcfqsApi()
+			api := tdxapi.NewIcfqsApi()
 			sections := make([]string, 0, len(codes))
 			for _, code := range codes {
 				columns, rows, err := api.GetStockLHBDetail(code, startDate, endDate)
@@ -6945,7 +6956,7 @@ func GetAllDataTools() []tool.BaseTool {
 					sections = append(sections, fmt.Sprintf("\n## %s 龙虎榜\n获取失败：%v\n", code, err))
 					continue
 				}
-				sections = append(sections, data.IcfqsMarkdown(code+" 龙虎榜席位明细（ICFQS）", columns, rows, data.IcfqsLHBLabels, limit))
+				sections = append(sections, tdxapi.IcfqsMarkdown(code+" 龙虎榜席位明细（ICFQS）", columns, rows, tdxapi.IcfqsLHBLabels, limit))
 			}
 			return strings.Join(sections, "\r\n\r\n"), nil
 		},
@@ -6967,11 +6978,11 @@ func GetAllDataTools() []tool.BaseTool {
 				return "请提供营业部名称参数 yybName", nil
 			}
 			limit := agentIntArg(args, "limit", 40, 500)
-			columns, rows, err := data.NewIcfqsApi().GetYYBLHBDetail(yybName, gjson.Get(args, "startDate").String(), gjson.Get(args, "endDate").String())
+			columns, rows, err := tdxapi.NewIcfqsApi().GetYYBLHBDetail(yybName, gjson.Get(args, "startDate").String(), gjson.Get(args, "endDate").String())
 			if err != nil {
 				return fmt.Sprintf("营业部龙虎榜获取失败：%v", err), nil
 			}
-			return data.IcfqsMarkdown(yybName+" 营业部龙虎榜（ICFQS）", columns, rows, data.IcfqsLHBLabels, limit), nil
+			return tdxapi.IcfqsMarkdown(yybName+" 营业部龙虎榜（ICFQS）", columns, rows, tdxapi.IcfqsLHBLabels, limit), nil
 		},
 	))
 
@@ -6991,11 +7002,11 @@ func GetAllDataTools() []tool.BaseTool {
 				return "请提供游资/席位代码参数 code", nil
 			}
 			limit := agentIntArg(args, "limit", 40, 500)
-			columns, rows, err := data.NewIcfqsApi().GetActiveCapitalDetail(code, gjson.Get(args, "startDate").String(), gjson.Get(args, "endDate").String())
+			columns, rows, err := tdxapi.NewIcfqsApi().GetActiveCapitalDetail(code, gjson.Get(args, "startDate").String(), gjson.Get(args, "endDate").String())
 			if err != nil {
 				return fmt.Sprintf("游资席位明细获取失败：%v", err), nil
 			}
-			return data.IcfqsMarkdown(code+" 游资席位明细（ICFQS）", columns, rows, data.IcfqsLHBLabels, limit), nil
+			return tdxapi.IcfqsMarkdown(code+" 游资席位明细（ICFQS）", columns, rows, tdxapi.IcfqsLHBLabels, limit), nil
 		},
 	))
 
@@ -7017,11 +7028,11 @@ func GetAllDataTools() []tool.BaseTool {
 			dataType := agentIntArg(args, "dataType", 1, 10)
 			dataDate := agentIntArg(args, "dataDate", 2, 10)
 			limit := agentIntArg(args, "limit", 30, 200)
-			columns, rows, err := data.NewIcfqsApi().GetTopicRotation(dataNum, dataType, dataDate, strings.TrimSpace(gjson.Get(args, "themeType").String()))
+			columns, rows, err := tdxapi.NewIcfqsApi().GetTopicRotation(dataNum, dataType, dataDate, strings.TrimSpace(gjson.Get(args, "themeType").String()))
 			if err != nil {
 				return fmt.Sprintf("主题轮动数据获取失败：%v", err), nil
 			}
-			return data.IcfqsMarkdown("主题轮动排行（ICFQS）", columns, rows, data.IcfqsTopicRotationLabels, limit), nil
+			return tdxapi.IcfqsMarkdown("主题轮动排行（ICFQS）", columns, rows, tdxapi.IcfqsTopicRotationLabels, limit), nil
 		},
 	))
 
@@ -7034,11 +7045,11 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			limit := agentIntArg(args, "limit", 20, 100)
-			columns, rows, err := data.NewIcfqsApi().GetHotTopics()
+			columns, rows, err := tdxapi.NewIcfqsApi().GetHotTopics()
 			if err != nil {
 				return fmt.Sprintf("热门主题数据获取失败：%v", err), nil
 			}
-			return data.IcfqsMarkdown("热门主题（ICFQS）", columns, rows, data.IcfqsHotTopicsLabels, limit), nil
+			return tdxapi.IcfqsMarkdown("热门主题（ICFQS）", columns, rows, tdxapi.IcfqsHotTopicsLabels, limit), nil
 		},
 	))
 
@@ -7051,11 +7062,11 @@ func GetAllDataTools() []tool.BaseTool {
 		},
 		func(args string) (string, error) {
 			topN := agentIntArg(args, "topN", 10, 100)
-			columns, rows, err := data.NewIcfqsApi().GetTopTopics(topN)
+			columns, rows, err := tdxapi.NewIcfqsApi().GetTopTopics(topN)
 			if err != nil {
 				return fmt.Sprintf("领涨主题数据获取失败：%v", err), nil
 			}
-			return data.IcfqsMarkdown("领涨主题排行（ICFQS）", columns, rows, data.IcfqsTopTopicsLabels, topN), nil
+			return tdxapi.IcfqsMarkdown("领涨主题排行（ICFQS）", columns, rows, tdxapi.IcfqsTopTopicsLabels, topN), nil
 		},
 	))
 
@@ -7080,11 +7091,11 @@ func GetAllDataTools() []tool.BaseTool {
 			}
 			page := agentIntArg(args, "page", 1, 0)
 			size := agentIntArg(args, "size", 30, 200)
-			columns, rows, err := data.NewIcfqsApi().GetTopicStocks(code, setcode, page, size)
+			columns, rows, err := tdxapi.NewIcfqsApi().GetTopicStocks(code, setcode, page, size)
 			if err != nil {
 				return fmt.Sprintf("主题成分股获取失败：%v", err), nil
 			}
-			return data.IcfqsMarkdown(code+" 主题成分股（ICFQS）", columns, rows, data.IcfqsTopicStocksLabels, size), nil
+			return tdxapi.IcfqsMarkdown(code+" 主题成分股（ICFQS）", columns, rows, tdxapi.IcfqsTopicStocksLabels, size), nil
 		},
 	))
 
@@ -7107,11 +7118,11 @@ func GetAllDataTools() []tool.BaseTool {
 				setcode = "2"
 			}
 			limit := agentIntArg(args, "limit", 30, 250)
-			columns, rows, err := data.NewIcfqsApi().GetTopicKLine(code, setcode)
+			columns, rows, err := tdxapi.NewIcfqsApi().GetTopicKLine(code, setcode)
 			if err != nil {
 				return fmt.Sprintf("主题走势获取失败：%v", err), nil
 			}
-			return data.IcfqsMarkdown(code+" 主题历史走势（ICFQS）", columns, rows, data.IcfqsTopicKLineLabels, limit), nil
+			return tdxapi.IcfqsMarkdown(code+" 主题历史走势（ICFQS）", columns, rows, tdxapi.IcfqsTopicKLineLabels, limit), nil
 		},
 	))
 
@@ -7131,7 +7142,7 @@ func GetAllDataTools() []tool.BaseTool {
 			count := agentIntArg(args, "count", 50, 300)
 			market := strings.TrimSpace(gjson.Get(args, "market").String())
 			useEx := strings.HasPrefix(strings.ToLower(market), "hk") || strings.HasPrefix(strings.ToLower(market), "us")
-			items := data.NewTdxKLineApi().GetMACBoardList(uint16(boardType), uint32(count), useEx)
+			items := tdxapi.NewTdxKLineApi().GetMACBoardList(uint16(boardType), uint32(count), useEx)
 			if items == nil || len(*items) == 0 {
 				return "未获取到板块列表数据，请确认 market 与 boardType 参数（A股默认 market=a、boardType=0）。", nil
 			}
@@ -7164,7 +7175,7 @@ func GetAllDataTools() []tool.BaseTool {
 			sortOrder := agentIntArg(args, "sortOrder", 1, 255)
 			market := strings.TrimSpace(gjson.Get(args, "market").String())
 			useEx := strings.HasPrefix(strings.ToLower(market), "hk") || strings.HasPrefix(strings.ToLower(market), "us")
-			items := data.NewTdxKLineApi().GetMACBoardMemberQuotes(boardSymbol, uint32(count), uint16(sortType), uint8(sortOrder), useEx)
+			items := tdxapi.NewTdxKLineApi().GetMACBoardMemberQuotes(boardSymbol, uint32(count), uint16(sortType), uint8(sortOrder), useEx)
 			if items == nil || len(*items) == 0 {
 				return fmt.Sprintf("未获取到板块 %s 的成分股报价，请确认板块代码是否正确。", boardSymbol), nil
 			}
@@ -7183,12 +7194,12 @@ func GetAllDataTools() []tool.BaseTool {
 		func(args string) (string, error) {
 			count := agentIntArg(args, "count", 30, 200)
 			market := strings.TrimSpace(gjson.Get(args, "market").String())
-			markets := data.MACMarketCodes(market)
+			markets := tdxapi.MACMarketCodes(market)
 			if markets == nil {
 				return "参数 market 取值不合法，可选：all（默认）、sz、sh、bj。", nil
 			}
-			api := data.NewTdxKLineApi()
-			merged := make([]data.MACMarketMonitorItem, 0, count*len(markets))
+			api := tdxapi.NewTdxKLineApi()
+			merged := make([]tdxapi.MACMarketMonitorItem, 0, count*len(markets))
 			for _, m := range markets {
 				items := api.GetMACMarketMonitorData(m, uint32(count))
 				if items == nil {
@@ -7215,7 +7226,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if len(codes) == 0 {
 				return "请提供股票代码参数 stockCode", nil
 			}
-			api := data.NewTdxKLineApi()
+			api := tdxapi.NewTdxKLineApi()
 			sections := make([]string, 0, len(codes))
 			for _, code := range codes {
 				row := api.GetMACSymbolInfoData(code)
@@ -7223,7 +7234,7 @@ func GetAllDataTools() []tool.BaseTool {
 					sections = append(sections, code+"：获取MAC盘口摘要失败或无数据")
 					continue
 				}
-				sections = append(sections, util.MarkdownTableWithTitle(code+" 盘口摘要（通达信MAC）", []data.MACSymbolInfoData{*row}))
+				sections = append(sections, util.MarkdownTableWithTitle(code+" 盘口摘要（通达信MAC）", []tdxapi.MACSymbolInfoData{*row}))
 			}
 			return strings.Join(sections, "\r\n\r\n"), nil
 		},
@@ -7247,10 +7258,10 @@ func GetAllDataTools() []tool.BaseTool {
 			}
 			tradeDate := strings.TrimSpace(gjson.Get(args, "tradeDate").String())
 			topN := agentIntArg(args, "topN", 15, 50)
-			api := data.NewTdxKLineApi()
+			api := tdxapi.NewTdxKLineApi()
 			sections := make([]string, 0, len(codes))
 			for _, code := range codes {
-				section, err := data.TdxTickSection(api, code, tradeDate, topN)
+				section, err := tdxapi.TdxTickSection(api, code, tradeDate, topN)
 				if err != nil {
 					sections = append(sections, fmt.Sprintf("%s：%v", code, err))
 					continue
@@ -7277,10 +7288,10 @@ func GetAllDataTools() []tool.BaseTool {
 			}
 			tradeDate := strings.TrimSpace(gjson.Get(args, "tradeDate").String())
 			points := agentIntArg(args, "points", 30, 100)
-			api := data.NewTdxKLineApi()
+			api := tdxapi.NewTdxKLineApi()
 			sections := make([]string, 0, len(codes))
 			for _, code := range codes {
-				section := data.TdxMinuteTrendSection(api, code, tradeDate, points)
+				section := tdxapi.TdxMinuteTrendSection(api, code, tradeDate, points)
 				sections = append(sections, section)
 			}
 			return strings.Join(sections, "\r\n\r\n"), nil
@@ -7306,7 +7317,7 @@ func GetAllDataTools() []tool.BaseTool {
 	filtered := make([]tool.BaseTool, 0, len(tools))
 	for _, t := range tools {
 		if wrapper, ok := t.(*DataToolWrapper); ok {
-			if !data.IsToolKeyConfigured(wrapper.name) {
+			if !toolsapi.IsToolKeyConfigured(wrapper.name) {
 				continue
 			}
 		}
@@ -7318,7 +7329,7 @@ func GetAllDataTools() []tool.BaseTool {
 // fetchUplimitData 拉取涨停梯队数据；date 为空时自动回退到最近有数据的交易日。
 // 返回值二参为实际数据日期（回退后可能与入参 date 不同），调用方须用它标注输出。
 func fetchUplimitData(date string) (map[string]any, string, error) {
-	result, actualDate := data.NewMarketNewsApi().GetUplimitHotSmart(date, 20)
+	result, actualDate := newsapi.NewMarketNewsApi().GetUplimitHotSmart(date, 20)
 	if result == nil || result["code"] == nil {
 		return nil, actualDate, fmt.Errorf("获取涨停梯队数据失败")
 	}
@@ -7483,7 +7494,7 @@ type APIPurchase struct {
 }
 
 func getMarketDataContent() (string, error) {
-	client := data.SharedHTTPClient
+	client := httpclient.SharedHTTPClient
 	apiURL := "https://x-quote.cls.cn/quote/index/home?app=CailianpressWeb&os=web&sv=8.4.6"
 
 	uaGen, err := fakeUserAgent.New()

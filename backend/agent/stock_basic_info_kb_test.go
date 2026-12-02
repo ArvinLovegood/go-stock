@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"go-stock/backend/data"
+	emapi "go-stock/backend/data/eastmoney"
+	httpclient "go-stock/backend/data/httpclient"
 	"go-stock/backend/db"
 )
 
@@ -36,7 +38,7 @@ func TestMaybeVectorizeStockBasicInfo(t *testing.T) {
 		t.Skip("integration test disabled; set GO_STOCK_RUN_INTEGRATION_TESTS=1 to enable")
 	}
 	db.Init("../../data/stock.db")
-	api := data.NewStockDataApi()
+	api := emapi.NewF10Api(httpclient.SharedHTTPClient, data.GetSettingConfig())
 
 	// 1. 获取基础资料 Markdown
 	md := api.GetStockOrgBasicInfoToMarkdown("002008")

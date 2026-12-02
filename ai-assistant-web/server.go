@@ -6,6 +6,10 @@ import (
 	"encoding/json"
 	"go-stock/backend/apppath"
 	"go-stock/backend/data"
+	httpclient "go-stock/backend/data/httpclient"
+	llmapi "go-stock/backend/data/llm"
+	toolkit "go-stock/backend/data/toolkit"
+	toolsapi "go-stock/backend/data/tools"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -232,12 +236,12 @@ func (a *app) summaryChatStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	history := parseHistory(req.HistoryJSON)
-	tools := make([]data.Tool, 0)
+	tools := make([]toolkit.Tool, 0)
 	if req.EnableTools {
 		// 临时屏蔽响应较慢的工具（见 data.tempDisabledToolNames），避免拖长 AI 总结等待时间
-		tools = data.FilterTempDisabledTools(data.Tools(tools))
+		tools = toolsapi.FilterTempDisabledTools(toolsapi.Tools(tools))
 	}
-	o := data.NewDeepSeekOpenAi(ctx, req.AIConfigID)
+	o := llmapi.NewDeepSeekOpenAi(ctx, req.AIConfigID)
 	var ch <-chan map[string]any
 	if req.EnableTools {
 		ch = o.NewSummaryStockNewsStreamWithTools(req.Question, sysPromptID, tools, req.Thinking, history, nil)
@@ -291,7 +295,7 @@ func (a *app) shareText(w http.ResponseWriter, r *http.Request) {
 	// 上传地址：广场服务地址为固定配置（定制版不可修改），
 	// 主地址网络层不可用（超时/连接失败）时自动回退备用地址，见 data.PromptPlazaApiBases。
 	uploadBase := strings.TrimSpace(data.GetSettingConfig().PromptPlazaApiBase)
-	uploadClient := data.CreateHTTPClientWithTimeout(15 * time.Second)
+	uploadClient := httpclient.CreateHTTPClientWithTimeout(15 * time.Second)
 	var (
 		uploadResp string
 		uploadErr  error

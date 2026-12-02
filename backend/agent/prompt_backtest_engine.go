@@ -24,6 +24,9 @@ import (
 	"time"
 
 	"go-stock/backend/data"
+	emapi "go-stock/backend/data/eastmoney"
+	klineapi "go-stock/backend/data/kline"
+	newsapi "go-stock/backend/data/news"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -121,7 +124,7 @@ func allDigits(s string) bool {
 // promptBacktestTradeDays 返回 [start, end] 内、且后续仍有 periodDays 个交易日
 // （保证收益可计算）的交易日列表（升序），以沪深300 K线日期为准。
 func promptBacktestTradeDays(start, end string, periodDays int) []string {
-	res := data.FetchKLineWithFallback(backtestBenchmarkCode, "沪深300", "101", 300, "")
+	res := klineapi.FetchKLineWithFallback(backtestBenchmarkCode, "沪深300", "101", 300, "")
 	if res == nil || res.Data == nil {
 		return nil
 	}
@@ -172,7 +175,7 @@ func buildPromptBacktestMaterial(date string) string {
 		{"399006.SZ", "创业板指"},
 	} {
 		sb.WriteString("- " + idx.name + "：")
-		if res := data.FetchKLineWithFallback(idx.code, idx.name, "101", 40, ""); res != nil && res.Data != nil {
+		if res := klineapi.FetchKLineWithFallback(idx.code, idx.name, "101", 40, ""); res != nil && res.Data != nil {
 			bars := *res.Data
 			cnt := 0
 			for i := len(bars) - 1; i >= 0 && cnt < 10; i-- {
@@ -197,7 +200,7 @@ func buildPromptBacktestMaterial(date string) string {
 
 	// 2. 市场统计（当日收盘快照）
 	sb.WriteString("\n## 2. 市场统计\n")
-	stats := data.NewMarketStatisticApi().GetByDate(date)
+	stats := emapi.NewMarketStatisticApi().GetByDate(date)
 	if len(stats) == 0 {
 		sb.WriteString("（无数据）\n")
 	} else {
@@ -208,7 +211,7 @@ func buildPromptBacktestMaterial(date string) string {
 
 	// 3. 涨停梯队（当日，JSON 原样）
 	sb.WriteString("\n## 3. 涨停梯队（" + date + "）\n")
-	res, actualDate := data.NewMarketNewsApi().GetUplimitHotSmart(date, 20)
+	res, actualDate := newsapi.NewMarketNewsApi().GetUplimitHotSmart(date, 20)
 	if res != nil {
 		if bs, err := json.Marshal(res); err == nil && strings.TrimSpace(string(bs)) != "null" {
 			sb.WriteString("数据日期：" + actualDate + "\n```json\n" + string(bs) + "\n```\n")
@@ -221,7 +224,7 @@ func buildPromptBacktestMaterial(date string) string {
 
 	// 4. 龙虎榜游资动向（当日）
 	sb.WriteString("\n## 4. 龙虎榜游资/机构动向\n")
-	summary := data.NewLhbSeatApi().GetLhbDailySummary(date)
+	summary := emapi.NewLhbSeatApi().GetLhbDailySummary(date)
 	if summary == nil || (len(summary.HotMoneyActivities) == 0 && len(summary.InstitutionActions) == 0) {
 		sb.WriteString("（无数据）\n")
 	} else {
@@ -248,7 +251,7 @@ func buildPromptBacktestMaterial(date string) string {
 
 	// 5. 板块资金流（当日 top10 主力净流入）
 	sb.WriteString("\n## 5. 板块主力资金净流入TOP10\n")
-	flows := data.NewBKFundFlowApi().GetBKFundFlowTopListByDate(date, 10)
+	flows := emapi.NewBKFundFlowApi().GetBKFundFlowTopListByDate(date, 10)
 	if len(flows) == 0 {
 		sb.WriteString("（无数据）\n")
 	} else {
@@ -516,7 +519,7 @@ func computePromptBacktestPicks(taskId uint, periodDays int) (computed, skipped 
 	}
 
 	// 基准K线
-	benchRes := data.FetchKLineWithFallback(backtestBenchmarkCode, "沪深300", "101", 300, "")
+	benchRes := klineapi.FetchKLineWithFallback(backtestBenchmarkCode, "沪深300", "101", 300, "")
 	benchBars := []data.KLineData{}
 	if benchRes != nil && benchRes.Data != nil {
 		benchBars = *benchRes.Data
@@ -532,7 +535,7 @@ func computePromptBacktestPicks(taskId uint, periodDays int) (computed, skipped 
 		p := &picks[i]
 		meta, ok := stockCache[p.StockCode]
 		if !ok {
-			res := data.FetchKLineWithFallback(p.StockCode, p.StockName, "101", 300, "")
+			res := klineapi.FetchKLineWithFallback(p.StockCode, p.StockName, "101", 300, "")
 			if res == nil || res.Data == nil || len(*res.Data) == 0 {
 				stockCache[p.StockCode] = &stockMeta{name: p.StockName}
 				continue

@@ -10,6 +10,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"go-stock/backend/data"
+	emapi "go-stock/backend/data/eastmoney"
+	stockapi "go-stock/backend/data/stock"
+	llmapi "go-stock/backend/data/llm"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -58,14 +61,14 @@ func (a *DailyReviewApi) GenerateDailyReview(ctx context.Context, date string, a
 	}
 
 	// cron 触发时无市场统计数据（节假日/非交易日）直接跳过，不生成空报告
-	if triggerType == "cron" && len(data.NewMarketStatisticApi().GetByDate(date)) == 0 {
+	if triggerType == "cron" && len(emapi.NewMarketStatisticApi().GetByDate(date)) == 0 {
 		logger.SugaredLogger.Infof("%s 无市场统计数据（可能为非交易日），跳过复盘生成", date)
 		return nil, nil
 	}
 
 	// 当日数据先刷新一次，确保拿到最新快照
 	if date == time.Now().Format("2006-01-02") {
-		_ = data.NewMarketStatisticApi().FetchAndSave()
+		_ = emapi.NewMarketStatisticApi().FetchAndSave()
 	}
 
 	// Upsert：一天一条，重新生成覆盖
@@ -136,7 +139,7 @@ func (a *DailyReviewApi) GenerateDailyReview(ctx context.Context, date string, a
 
 	logger.SugaredLogger.Infof("每日复盘报告生成完成：%s（耗时 %dms）", date, review.DurationMs)
 	// 同步保存到 AI 分析报告，供研究中心查看
-	go data.NewDeepSeekOpenAi(ctx, aiConfigId).SaveAIResponseResult("每日复盘", "每日复盘", result, "", prompt)
+	go llmapi.NewDeepSeekOpenAi(ctx, aiConfigId).SaveAIResponseResult("每日复盘", "每日复盘", result, "", prompt)
 	a.emitEvent(ctx, date, review)
 	return &review, nil
 }
@@ -158,7 +161,7 @@ func (a *DailyReviewApi) buildDailyReviewMaterial(date string) string {
 
 	// 1. 市场统计：当日收盘快照 + 情绪演变 + 近5日趋势
 	sb.WriteString("## 1. 市场统计数据\n")
-	stats := data.NewMarketStatisticApi().GetByDate(date)
+	stats := emapi.NewMarketStatisticApi().GetByDate(date)
 	if len(stats) == 0 {
 		sb.WriteString("（无数据）\n")
 	} else {
@@ -174,7 +177,7 @@ func (a *DailyReviewApi) buildDailyReviewMaterial(date string) string {
 			sb.WriteString("\n")
 		}
 	}
-	recent := data.NewMarketStatisticApi().GetRecentDaysData(5)
+	recent := emapi.NewMarketStatisticApi().GetRecentDaysData(5)
 	if len(recent) > 0 {
 		sb.WriteString("- 近5日趋势：")
 		seen := map[string]bool{}
@@ -193,7 +196,7 @@ func (a *DailyReviewApi) buildDailyReviewMaterial(date string) string {
 
 	// 2. 当日交易记录
 	sb.WriteString("\n## 2. 当日交易记录\n")
-	trades, err := data.NewStockDataApi().GetTradingRecordList(data.TradingRecordListQuery{Page: 1, PageSize: 50, StartDate: date, EndDate: date})
+	trades, err := stockapi.NewStockDataApi().GetTradingRecordList(data.TradingRecordListQuery{Page: 1, PageSize: 50, StartDate: date, EndDate: date})
 	if err != nil || trades == nil || len(trades.List) == 0 {
 		sb.WriteString("（无数据，今日无交易）\n")
 	} else {
@@ -209,7 +212,7 @@ func (a *DailyReviewApi) buildDailyReviewMaterial(date string) string {
 			}
 			fmt.Fprintf(sb, "- %s[%s] %s %.2f元 x %d股%s%s\n", t.StockName, t.StockCode, t.Direction, t.Price, t.Volume, reason, mindset)
 		}
-		if stat, e := data.NewStockDataApi().GetTradingRecordStatistics(); e == nil && stat != nil {
+		if stat, e := stockapi.NewStockDataApi().GetTradingRecordStatistics(); e == nil && stat != nil {
 			fmt.Fprintf(sb, "- 当日合计：买入 %.2f 元，卖出 %.2f 元，今日总盈亏 %.2f 元（收益率 %.2f%%）\n",
 				stat.TodayBuyAmount, stat.TodaySellAmount, stat.TodayProfit, stat.TodayProfitRate)
 		}
@@ -217,7 +220,7 @@ func (a *DailyReviewApi) buildDailyReviewMaterial(date string) string {
 
 	// 3. 龙虎榜游资动向（收盘后约17点发布，可能无数据）
 	sb.WriteString("\n## 3. 龙虎榜游资/机构动向\n")
-	summary := data.NewLhbSeatApi().GetLhbDailySummary(date)
+	summary := emapi.NewLhbSeatApi().GetLhbDailySummary(date)
 	if summary == nil || (len(summary.HotMoneyActivities) == 0 && len(summary.InstitutionActions) == 0) {
 		sb.WriteString("（无数据，龙虎榜一般于收盘后约17点发布）\n")
 	} else {

@@ -3,7 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"go-stock/backend/data"
+	llmapi "go-stock/backend/data/llm"
+	stockapi "go-stock/backend/data/stock"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -90,7 +91,7 @@ func TestGetAiRecommendStocksList(t *testing.T) {
 	query := &models.AiRecommendStocksQuery{}
 	json.Unmarshal([]byte(str), query)
 
-	pageData, err := data.NewAiRecommendStocksService().GetAiRecommendStocksList(query)
+	pageData, err := stockapi.NewAiRecommendStocksService().GetAiRecommendStocksList(query)
 	logger.SugaredLogger.Infof("pageData:%+v", pageData.List)
 	if err != nil {
 		pageData = &models.AiRecommendStocksPageData{}
@@ -107,7 +108,7 @@ func TestSummaryStockNews(t *testing.T) {
 	db.Init("./data/stock.db")
 	question := "分析今日的市场行情走势是否和券商的观点一致"
 	app := NewApp()
-	msgs := data.NewDeepSeekOpenAi(app.ctx, 0).NewSummaryStockNewsStreamWithTools(question, nil, app.AiTools, true, nil, nil)
+	msgs := llmapi.NewDeepSeekOpenAi(app.ctx, 0).NewSummaryStockNewsStreamWithTools(question, nil, app.AiTools, true, nil, nil)
 
 	content := &strings.Builder{}
 	for msg := range msgs {

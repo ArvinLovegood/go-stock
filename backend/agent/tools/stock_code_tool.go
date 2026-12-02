@@ -6,7 +6,7 @@ import (
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
-	"go-stock/backend/data"
+	stockapi "go-stock/backend/data/stock"
 	"go-stock/backend/logger"
 )
 
@@ -50,7 +50,7 @@ func (q QueryStockCodeInfo) InvokableRun(ctx context.Context, argumentsInJSON st
 		return "未找到股票信息", nil
 	}
 	logger.SugaredLogger.Infof("QueryStockCodeInfo searching for: %s", searchWord)
-	stockList := data.NewStockDataApi().GetStockList(searchWord)
+	stockList := stockapi.NewStockDataApi().GetStockList(searchWord)
 	marshal, err := json.Marshal(stockList)
 	if err != nil {
 		logger.SugaredLogger.Errorf("QueryStockCodeInfo marshal error: %v", err)

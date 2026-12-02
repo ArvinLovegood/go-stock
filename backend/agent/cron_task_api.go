@@ -5,6 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"go-stock/backend/data"
+	stockcode "go-stock/backend/data/code"
+	toolkit "go-stock/backend/data/toolkit"
+	toolsapi "go-stock/backend/data/tools"
+	newsapi "go-stock/backend/data/news"
+	stockapi "go-stock/backend/data/stock"
+	llmapi "go-stock/backend/data/llm"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -267,9 +273,9 @@ func (a *CronTaskApi) executeStockAnalysis(ctx context.Context, task *models.Cro
 
 	prompt := fmt.Sprintf("分析总结市场资讯，针对%s[%s]，找出潜在投资机会", params.StockName, params.StockCode)
 	prompt = data.NewPromptTemplateApi().GetPromptTemplateByID(params.PromptId)
-	var tools []data.Tool
-	tools = data.Tools(tools)
-	msgs := data.NewDeepSeekOpenAi(ctx, params.AiConfigId).NewChatStream(params.StockName, data.ConvertTushareCodeToStockCode(params.StockCode), prompt, &params.SysPromptId, tools, params.Thinking)
+	var tools []toolkit.Tool
+	tools = toolsapi.Tools(tools)
+	msgs := llmapi.NewDeepSeekOpenAi(ctx, params.AiConfigId).NewChatStream(params.StockName, stockcode.ConvertTushareCodeToStockCode(params.StockCode), prompt, &params.SysPromptId, tools, params.Thinking)
 	content := &strings.Builder{}
 	for msg := range msgs {
 		if v, ok := msg["content"].(string); ok {
@@ -277,7 +283,7 @@ func (a *CronTaskApi) executeStockAnalysis(ctx context.Context, task *models.Cro
 		}
 	}
 	logger.SugaredLogger.Infof("content:%s", content.String())
-	data.NewDeepSeekOpenAi(ctx, params.AiConfigId).SaveAIResponseResult(params.StockCode, params.StockName, content.String(), "", prompt)
+	llmapi.NewDeepSeekOpenAi(ctx, params.AiConfigId).SaveAIResponseResult(params.StockCode, params.StockName, content.String(), "", prompt)
 	return nil
 }
 
@@ -312,7 +318,7 @@ func (a *CronTaskApi) executeNewsFetch(ctx context.Context, task *models.CronTas
 	case <-ctx.Done():
 		return ctx.Err()
 	default:
-		data.NewMarketNewsApi().TelegraphList(30)
+		newsapi.NewMarketNewsApi().TelegraphList(30)
 		logger.SugaredLogger.Info("新闻抓取完成")
 		return nil
 	}
@@ -384,7 +390,7 @@ func (a *CronTaskApi) executeMarketAnalysis(ctx context.Context, task *models.Cr
 		content.WriteString(msg.Content)
 	}
 	logger.SugaredLogger.Infof("content:%s", content.String())
-	data.NewDeepSeekOpenAi(ctx, params.AiConfigId).SaveAIResponseResult("市场分析", "市场分析", content.String(), "", prompt)
+	llmapi.NewDeepSeekOpenAi(ctx, params.AiConfigId).SaveAIResponseResult("市场分析", "市场分析", content.String(), "", prompt)
 	return nil
 }
 
@@ -485,7 +491,7 @@ func (a *CronTaskApi) executeGlobalStockIndexCache(ctx context.Context, task *mo
 	if params.CrawlTimeOut == 0 {
 		params.CrawlTimeOut = 30
 	}
-	return data.NewMarketNewsApi().CacheGlobalStockIndexes(params.CrawlTimeOut)
+	return newsapi.NewMarketNewsApi().CacheGlobalStockIndexes(params.CrawlTimeOut)
 }
 
 func (a *CronTaskApi) executeStockChangeSave(ctx context.Context, task *models.CronTask) error {
@@ -516,14 +522,14 @@ func (a *CronTaskApi) executeStockChangeSave(ctx context.Context, task *models.C
 		}
 	}
 
-	api := data.NewStockChangesApi()
+	api := stockapi.NewStockChangesApi()
 	result := api.GetStockChanges(params.ChangeTypes, 0, 500)
 	if result == nil || len(result.Data) == 0 {
 		logger.SugaredLogger.Info("没有获取到异动数据")
 		return nil
 	}
 
-	savedCount, err := data.NewStockChangeHistoryService().SaveStockChangesWithDedup(result.Data)
+	savedCount, err := stockapi.NewStockChangeHistoryService().SaveStockChangesWithDedup(result.Data)
 	if err != nil {
 		logger.SugaredLogger.Errorf("保存异动数据失败：%v", err)
 		return err
@@ -532,7 +538,7 @@ func (a *CronTaskApi) executeStockChangeSave(ctx context.Context, task *models.C
 	logger.SugaredLogger.Infof("成功保存 %d 条异动数据（去重后）", savedCount)
 
 	if params.DeleteDays > 0 {
-		err = data.NewStockChangeHistoryService().DeleteOldData(params.DeleteDays)
+		err = stockapi.NewStockChangeHistoryService().DeleteOldData(params.DeleteDays)
 		if err != nil {
 			logger.SugaredLogger.Warnf("删除旧数据失败：%v", err)
 		} else {

@@ -6,7 +6,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 	"github.com/duke-git/lancet/v2/convertor"
 	"github.com/tidwall/gjson"
-	"go-stock/backend/data"
+	newsapi "go-stock/backend/data/news"
 	"go-stock/backend/util"
 )
 
@@ -58,7 +58,7 @@ func (i InteractiveAnswerDataTool) InvokableRun(ctx context.Context, funcArgumen
 	if err != nil {
 		pageSizeNum = 50
 	}
-	datas := data.NewMarketNewsApi().InteractiveAnswer(int(pageNo), int(pageSizeNum), keyWord)
+	datas := newsapi.NewMarketNewsApi().InteractiveAnswer(int(pageNo), int(pageSizeNum), keyWord)
 	content := util.MarkdownTableWithTitle("投资互动数据", datas.Results)
 	return content, nil
 }
