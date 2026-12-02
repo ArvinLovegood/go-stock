@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
-	"go-stock/backend/data"
+	newsapi "go-stock/backend/data/news"
 	"go-stock/backend/util"
 	"strings"
 )
@@ -46,32 +46,32 @@ func (t ToolQueryEconomicData) InvokableRun(ctx context.Context, argumentsInJSON
 
 	switch parms["flag"].(string) {
 	case "GDP":
-		res := data.NewMarketNewsApi().GetGDP()
+		res := newsapi.NewMarketNewsApi().GetGDP()
 		md := util.MarkdownTableWithTitle("国内生产总值(GDP)", res.GDPResult.Data)
 		market.WriteString(md)
 	case "CPI":
-		res2 := data.NewMarketNewsApi().GetCPI()
+		res2 := newsapi.NewMarketNewsApi().GetCPI()
 		md2 := util.MarkdownTableWithTitle("居民消费价格指数(CPI)", res2.CPIResult.Data)
 		market.WriteString(md2)
 	case "PPI":
-		res3 := data.NewMarketNewsApi().GetPPI()
+		res3 := newsapi.NewMarketNewsApi().GetPPI()
 		md3 := util.MarkdownTableWithTitle("工业品出厂价格指数(PPI)", res3.PPIResult.Data)
 		market.WriteString(md3)
 	case "PMI":
-		res4 := data.NewMarketNewsApi().GetPMI()
+		res4 := newsapi.NewMarketNewsApi().GetPMI()
 		md4 := util.MarkdownTableWithTitle("商品价格指数(PMI)", res4.PMIResult.Data)
 		market.WriteString(md4)
 	default:
-		res := data.NewMarketNewsApi().GetGDP()
+		res := newsapi.NewMarketNewsApi().GetGDP()
 		md := util.MarkdownTableWithTitle("国内生产总值(GDP)", res.GDPResult.Data)
 		market.WriteString(md)
-		res2 := data.NewMarketNewsApi().GetCPI()
+		res2 := newsapi.NewMarketNewsApi().GetCPI()
 		md2 := util.MarkdownTableWithTitle("居民消费价格指数(CPI)", res2.CPIResult.Data)
 		market.WriteString(md2)
-		res3 := data.NewMarketNewsApi().GetPPI()
+		res3 := newsapi.NewMarketNewsApi().GetPPI()
 		md3 := util.MarkdownTableWithTitle("工业品出厂价格指数(PPI)", res3.PPIResult.Data)
 		market.WriteString(md3)
-		res4 := data.NewMarketNewsApi().GetPMI()
+		res4 := newsapi.NewMarketNewsApi().GetPMI()
 		md4 := util.MarkdownTableWithTitle("采购经理人指数(PMI)", res4.PMIResult.Data)
 		market.WriteString(md4)
 	}

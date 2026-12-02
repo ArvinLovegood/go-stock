@@ -3,6 +3,7 @@
 import {models} from '../models';
 import {data} from '../models';
 import {context} from '../models';
+import {futures} from '../models';
 import {agent} from '../models';
 import {main} from '../models';
 import {lo} from '../models';
@@ -71,9 +72,9 @@ export function ClearSignalTradeRecords(arg1:string):Promise<string>;
 
 export function ClearUserProfile():Promise<void>;
 
-export function CloseOKXPosition(arg1:string,arg2:string,arg3:string):Promise<data.OKXPlaceOrderResult>;
+export function CloseOKXPosition(arg1:string,arg2:string,arg3:string):Promise<futures.OKXPlaceOrderResult>;
 
-export function CloseOKXPositionEnv(arg1:boolean,arg2:string,arg3:string,arg4:string):Promise<data.OKXPlaceOrderResult>;
+export function CloseOKXPositionEnv(arg1:boolean,arg2:string,arg3:string,arg4:string):Promise<futures.OKXPlaceOrderResult>;
 
 export function ClsCalendar():Promise<Array<any>>;
 
@@ -407,45 +408,45 @@ export function GetMorningStrategyByDate(arg1:string):Promise<models.MorningStra
 
 export function GetMorningStrategyList(arg1:number,arg2:number):Promise<models.MorningStrategyPageData>;
 
-export function GetOKXAccountConfigVM():Promise<data.OKXAccountConfig>;
+export function GetOKXAccountConfigVM():Promise<futures.OKXAccountConfig>;
 
-export function GetOKXAccountConfigVMEnv(arg1:boolean):Promise<data.OKXAccountConfig>;
+export function GetOKXAccountConfigVMEnv(arg1:boolean):Promise<futures.OKXAccountConfig>;
 
-export function GetOKXCandleList(arg1:string,arg2:string,arg3:number):Promise<Array<data.OKXCandle>>;
+export function GetOKXCandleList(arg1:string,arg2:string,arg3:number):Promise<Array<futures.OKXCandle>>;
 
-export function GetOKXFillsHistory(arg1:string,arg2:string,arg3:number):Promise<Array<data.OKXTradeFill>>;
+export function GetOKXFillsHistory(arg1:string,arg2:string,arg3:number):Promise<Array<futures.OKXTradeFill>>;
 
-export function GetOKXFillsHistoryEnv(arg1:boolean,arg2:string,arg3:string,arg4:number):Promise<Array<data.OKXTradeFill>>;
+export function GetOKXFillsHistoryEnv(arg1:boolean,arg2:string,arg3:string,arg4:number):Promise<Array<futures.OKXTradeFill>>;
 
-export function GetOKXHistoryOrders():Promise<Array<data.OKXOrder>>;
+export function GetOKXHistoryOrders():Promise<Array<futures.OKXOrder>>;
 
-export function GetOKXHistoryOrdersEnv(arg1:boolean):Promise<Array<data.OKXOrder>>;
+export function GetOKXHistoryOrdersEnv(arg1:boolean):Promise<Array<futures.OKXOrder>>;
 
-export function GetOKXInstTicker(arg1:string):Promise<data.OKXTicker>;
+export function GetOKXInstTicker(arg1:string):Promise<futures.OKXTicker>;
 
-export function GetOKXInstTickers(arg1:string):Promise<Array<data.OKXTicker>>;
+export function GetOKXInstTickers(arg1:string):Promise<Array<futures.OKXTicker>>;
 
-export function GetOKXOpenOrders():Promise<Array<data.OKXOrder>>;
+export function GetOKXOpenOrders():Promise<Array<futures.OKXOrder>>;
 
-export function GetOKXOpenOrdersEnv(arg1:boolean):Promise<Array<data.OKXOrder>>;
+export function GetOKXOpenOrdersEnv(arg1:boolean):Promise<Array<futures.OKXOrder>>;
 
-export function GetOKXPositionList(arg1:string):Promise<Array<data.OKXPosition>>;
+export function GetOKXPositionList(arg1:string):Promise<Array<futures.OKXPosition>>;
 
-export function GetOKXPositionListEnv(arg1:boolean,arg2:string):Promise<Array<data.OKXPosition>>;
+export function GetOKXPositionListEnv(arg1:boolean,arg2:string):Promise<Array<futures.OKXPosition>>;
 
-export function GetOKXPositionTPSLEnv(arg1:boolean):Promise<Array<data.OKXPositionTPSLView>>;
+export function GetOKXPositionTPSLEnv(arg1:boolean):Promise<Array<futures.OKXPositionTPSLView>>;
 
-export function GetOKXRankings(arg1:string,arg2:number):Promise<Array<data.OKXRankItem>>;
+export function GetOKXRankings(arg1:string,arg2:number):Promise<Array<futures.OKXRankItem>>;
 
 export function GetOKXTradingOverview():Promise<main.OKXTradingOverview>;
 
 export function GetOKXTradingOverviewEnv(arg1:boolean):Promise<main.OKXTradingOverview>;
 
-export function GetOKXWallet():Promise<data.OKXBalance>;
+export function GetOKXWallet():Promise<futures.OKXBalance>;
 
-export function GetOKXWalletEnv(arg1:boolean):Promise<data.OKXBalance>;
+export function GetOKXWalletEnv(arg1:boolean):Promise<futures.OKXBalance>;
 
-export function GetOkxInstruments():Promise<Array<data.OKXInstrument>>;
+export function GetOkxInstruments():Promise<Array<futures.OKXInstrument>>;
 
 export function GetPolicyNews(arg1:string,arg2:number):Promise<any>;
 
@@ -689,9 +690,9 @@ export function RestartApp():Promise<void>;
 
 export function RestartAsAdmin():Promise<void>;
 
-export function RevokeOKXOrder(arg1:string,arg2:string):Promise<data.OKXPlaceOrderResult>;
+export function RevokeOKXOrder(arg1:string,arg2:string):Promise<futures.OKXPlaceOrderResult>;
 
-export function RevokeOKXOrderEnv(arg1:boolean,arg2:string,arg3:string):Promise<data.OKXPlaceOrderResult>;
+export function RevokeOKXOrderEnv(arg1:boolean,arg2:string,arg3:string):Promise<futures.OKXPlaceOrderResult>;
 
 export function RunRecommendBacktest(arg1:number):Promise<string>;
 
@@ -755,7 +756,7 @@ export function SetLongTermMemoryAiConfigId(arg1:number):Promise<void>;
 
 export function SetLongTermMemoryRetentionSetting(arg1:number,arg2:number):Promise<void>;
 
-export function SetOKXLeverageEnv(arg1:boolean,arg2:string,arg3:string):Promise<data.OKXSetLeverageResult>;
+export function SetOKXLeverageEnv(arg1:boolean,arg2:string,arg3:string):Promise<futures.OKXSetLeverageResult>;
 
 export function SetProfileLearnAiConfigId(arg1:number):Promise<void>;
 
@@ -799,9 +800,9 @@ export function StopMassZoneScan():Promise<void>;
 
 export function SubmitAgentFeedback(arg1:models.AgentFeedback):Promise<void>;
 
-export function SubmitOKXOrder(arg1:data.OKXOrderRequest):Promise<data.OKXPlaceOrderResult>;
+export function SubmitOKXOrder(arg1:futures.OKXOrderRequest):Promise<futures.OKXPlaceOrderResult>;
 
-export function SubmitOKXOrderEnv(arg1:boolean,arg2:data.OKXOrderRequest):Promise<data.OKXPlaceOrderResult>;
+export function SubmitOKXOrderEnv(arg1:boolean,arg2:futures.OKXOrderRequest):Promise<futures.OKXPlaceOrderResult>;
 
 export function SummaryStockNews(arg1:string,arg2:number,arg3:any,arg4:boolean,arg5:boolean,arg6:string,arg7:string,arg8:string):Promise<void>;
 

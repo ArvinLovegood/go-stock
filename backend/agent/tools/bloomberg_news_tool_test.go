@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-stock/backend/data"
+	toolsapi "go-stock/backend/data/tools"
 )
 
 func TestBloombergNewsToolAvailabilityAndBacktest(t *testing.T) {
@@ -20,7 +20,7 @@ func TestBloombergNewsToolAvailabilityAndBacktest(t *testing.T) {
 			found = item.(*DataToolWrapper)
 		}
 	}
-	if found == nil || !data.IsToolKeyConfigured("GetBloombergMarketNews") {
+	if found == nil || !toolsapi.IsToolKeyConfigured("GetBloombergMarketNews") {
 		t.Fatal("Bloomberg news tool must be registered without an API key")
 	}
 	ctx := WithAgentMeta(context.Background(), AgentMeta{IsPromptBacktest: true})

@@ -3,6 +3,7 @@ package data
 import (
 	"encoding/json"
 	"errors"
+	browser "go-stock/backend/data/browser"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"strings"
@@ -661,7 +662,7 @@ func GetSettingConfig() *SettingConfig {
 		}
 	}
 	if settings.BrowserPath == "" {
-		settings.BrowserPath, _ = CheckBrowser()
+		settings.BrowserPath, _ = browser.CheckBrowser()
 	}
 	if settings.BrowserPoolSize <= 0 {
 		settings.BrowserPoolSize = 1

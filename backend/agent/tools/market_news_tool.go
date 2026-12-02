@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"go-stock/backend/data"
+	newsapi "go-stock/backend/data/news"
 	"strings"
 
 	"github.com/cloudwego/eino/components/tool"
@@ -69,7 +69,7 @@ func (q QueryMarketNews) InvokableRun(ctx context.Context, argumentsInJSON strin
 
 	// 无关键词时附带财联社财经日历（事件/会议安排），关键词搜索场景下日历无意义，省 token
 	if keyword == "" {
-		res := data.NewMarketNewsApi().ClsCalendar()
+		res := newsapi.NewMarketNewsApi().ClsCalendar()
 		for _, a := range res {
 			bytes, err := json.Marshal(a)
 			if err != nil {
@@ -85,7 +85,7 @@ func (q QueryMarketNews) InvokableRun(ctx context.Context, argumentsInJSON strin
 		}
 	}
 
-	news, total := data.NewMarketNewsApi().SearchNewsList(keyword, source, page, pageSize)
+	news, total := newsapi.NewMarketNewsApi().SearchNewsList(keyword, source, page, pageSize)
 	md.WriteString(fmt.Sprintf("\n### 市场资讯（共 %d 条匹配，第 %d/%d 页）\n", total, page, (int(total)+pageSize-1)/pageSize))
 	if total == 0 {
 		md.WriteString("无匹配快讯，可尝试更换关键词或来源。\n")

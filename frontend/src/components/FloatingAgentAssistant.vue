@@ -565,7 +565,7 @@ import 'md-editor-v3/lib/preview.css'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import MessageGroup from './agent/MessageGroup.vue'
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from './kline/useKlineModalFit'
-import { resolveStockName } from './kline/stockName'
+import { resolveStockName, loadAllStockNameMap } from './kline/stockName'
 import { sanitizeMd } from './agent/format'
 import { useAgentSessions } from './agent/useAgentSessions'
 import { useAgentStream, AGENT_EVENT } from './agent/useAgentStream'
@@ -924,6 +924,10 @@ const klineCode = ref('')
 const klineName = ref('')
 /** 自选股票 名称 → 内部代码 映射，用于 AI 输出中识别股票名称 */
 const followListNameMap = ref(new Map())
+/** 全量股票 名称 → 代码 映射（本地股票库：A股/指数/港股/美股），AI 输出中的任意已知股票名称都可点击 */
+const allStockNameMap = ref(new Map())
+/** 名称匹配器缓存：进程内全量名称集合格式固定，仅当两个名称映射大小变化时重建 */
+let nameMatcherCache = null
 
 // K 线弹窗尺寸与图表高度自适应：与全站其他 K 线弹窗统一
 const klineWrapRef = ref(null)
@@ -969,12 +973,80 @@ function parseStockCodeMatch(matched) {
   return matched.trim()
 }
 
-/** 根据代码反查股票名称（来自自选列表） */
+/** 根据代码反查股票名称（自选列表优先，其次全量股票库） */
 function nameForCode(code) {
   for (const [name, fc] of followListNameMap.value) {
     if (fc === code) return name
   }
+  for (const [name, fc] of allStockNameMap.value) {
+    if (fc === code) return name
+  }
   return ''
+}
+
+/** 名称 → 代码：自选列表优先，其次全量股票库 */
+function codeForName(name) {
+  return followListNameMap.value.get(name) || allStockNameMap.value.get(name) || ''
+}
+
+/** 加载全量股票名称映射，完成后对已渲染消息补做股票名称链接 */
+async function loadAllStockNames() {
+  try {
+    const map = await loadAllStockNameMap()
+    if (map.size && map.size !== allStockNameMap.value.size) {
+      allStockNameMap.value = map
+      nameMatcherCache = null
+      nextTick(() => linkifyStocksInPreview())
+    }
+  } catch (_) {
+    // 静默失败：识别降级为仅自选列表 + 代码规则
+  }
+}
+
+/** 构建名称匹配器（名称集合 + 最长名称长度），集合为空返回 null */
+function buildNameMatcher(maps) {
+  const names = new Set()
+  let maxLen = 0
+  for (const map of maps) {
+    for (const name of map.keys()) {
+      if (name && name.length >= 2) {
+        names.add(name)
+        if (name.length > maxLen) maxLen = name.length
+      }
+    }
+  }
+  return names.size ? { names, maxLen } : null
+}
+
+/** 获取缓存的名称匹配器：映射大小未变化时直接复用，避免流式渲染期间反复重建 */
+function getNameMatcher() {
+  const followSize = followListNameMap.value.size
+  const allSize = allStockNameMap.value.size
+  if (nameMatcherCache && nameMatcherCache.followSize === followSize && nameMatcherCache.allSize === allSize) {
+    return nameMatcherCache.matcher
+  }
+  const matcher = buildNameMatcher([followListNameMap.value, allStockNameMap.value])
+  nameMatcherCache = { followSize, allSize, matcher }
+  return matcher
+}
+
+/**
+ * 从 text 的 from 位置起做最长优先名称匹配，命中返回 {name, length}，否则 null。
+ * 纯英文/数字名称（如 AAPL、TCL）要求前后不是字母数字，避免误命中英文单词片段
+ */
+function findNameAt(matcher, text, from) {
+  const maxL = Math.min(matcher.maxLen, text.length - from)
+  for (let l = maxL; l >= 2; l--) {
+    const sub = text.substr(from, l)
+    if (!matcher.names.has(sub)) continue
+    if (/^[A-Za-z0-9]+$/.test(sub)) {
+      const prev = from > 0 ? text[from - 1] : ''
+      const next = from + l < text.length ? text[from + l] : ''
+      if (/[A-Za-z0-9]/.test(prev) || /[A-Za-z0-9]/.test(next)) continue
+    }
+    return { name: sub, length: l }
+  }
+  return null
 }
 
 /** 加载自选列表，构建 名称 → 代码 映射，用于识别 AI 输出中的股票名称；同时保留原始列表供 @引用 展开 */
@@ -991,6 +1063,9 @@ async function loadFollowListForLinks() {
       }
     })
     followListNameMap.value = map
+    nameMatcherCache = null
+    // 全量股票名称映射（本地股票库）加载完成后补做一次链接；两者先后到达各自触发
+    loadAllStockNames()
     // 自选列表加载完成后，对已渲染的消息补做一次股票名称链接
     nextTick(() => linkifyStocksInPreview())
   } catch (_) {
@@ -1015,18 +1090,8 @@ function linkifyStocksInPreview() {
   const previews = document.querySelectorAll('.msg-markdown .md-editor-preview')
   if (!previews.length) return
 
-  // 基于自选列表构建名称匹配正则
-  const names = [...followListNameMap.value.keys()]
-  let nameRegex = null
-  if (names.length > 0) {
-    const escaped = names
-      .filter(n => n && n.length >= 2)
-      .sort((a, b) => b.length - a.length)
-      .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    if (escaped.length > 0) {
-      nameRegex = new RegExp(escaped.join('|'), 'g')
-    }
-  }
+  // 名称匹配器：自选列表优先，其次全量股票库（A股/指数/港股/美股），最长优先匹配
+  const nameMatcher = getNameMatcher()
 
   previews.forEach(preview => {
     const walker = document.createTreeWalker(
@@ -1061,7 +1126,7 @@ function linkifyStocksInPreview() {
     }
 
     for (const textNode of textNodes) {
-      linkifyTextNode(textNode, nameRegex)
+      linkifyTextNode(textNode, nameMatcher)
     }
 
     // 处理 md-editor-v3 linkify 自动生成的 <a> 链接（如 600114.SH 被识别为域名）
@@ -1094,7 +1159,7 @@ function linkifyStocksInPreview() {
 }
 
 /** 将单个文本节点中的股票代码/名称替换为 <a> 标签 */
-function linkifyTextNode(textNode, nameRegex) {
+function linkifyTextNode(textNode, nameMatcher) {
   const text = textNode.nodeValue
   if (!text) return
 
@@ -1114,20 +1179,24 @@ function linkifyTextNode(textNode, nameRegex) {
     })
   }
 
-  if (nameRegex) {
-    nameRegex.lastIndex = 0
-    while ((m = nameRegex.exec(text)) !== null) {
-      const matched = m[0]
-      const code = followListNameMap.value.get(matched)
-      if (code) {
-        matches.push({
-          index: m.index,
-          length: matched.length,
-          text: matched,
-          code,
-          name: matched
-        })
+  if (nameMatcher) {
+    for (let i = 0; i < text.length - 1;) {
+      const hit = findNameAt(nameMatcher, text, i)
+      if (hit) {
+        const code = codeForName(hit.name)
+        if (code) {
+          matches.push({
+            index: i,
+            length: hit.length,
+            text: hit.name,
+            code,
+            name: hit.name
+          })
+          i += hit.length
+          continue
+        }
       }
+      i++
     }
   }
 

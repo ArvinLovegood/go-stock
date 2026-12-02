@@ -2,7 +2,7 @@ package agent
 
 // web_search_tool.go — 将 DeepSeek 联网搜索/网页抓取暴露为 Agent 可调用的工具。
 //
-// 底层: api.deepseek.com/v1/tools/search 与 /v1/tools/fetch（data.DeepSeekSearchAPI）
+// 底层: api.deepseek.com/v1/tools/search 与 /v1/tools/fetch（searchapi.DeepSeekSearchAPI）
 // 认证: 设置页 deepSeekSearchApiKey（配置后无需重启，工具执行时实时读取）
 // 计费: 按成功请求次数计费，故工具描述中明确「仅在必要时使用」，
 //       并将默认 count 压到 5、need_content 默认 false，控制单次调用成本。
@@ -21,7 +21,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 	"github.com/tidwall/gjson"
 
-	"go-stock/backend/data"
+	searchapi "go-stock/backend/data/search"
 	"go-stock/backend/logger"
 )
 
@@ -118,7 +118,7 @@ func (t *webSearchTool) InvokableRun(ctx context.Context, argumentsInJSON string
 	needContent := gjson.Get(argumentsInJSON, "need_content").Bool()
 	oriQuestion := strings.TrimSpace(gjson.Get(argumentsInJSON, "ori_question").String())
 
-	results, err := data.NewDeepSeekSearchAPI().Search(query, count, needContent, oriQuestion)
+	results, err := searchapi.NewDeepSeekSearchAPI().Search(query, count, needContent, oriQuestion)
 	if err != nil {
 		// 工具失败不中断 Agent：返回错误文案，由模型决定降级（改用其他工具或告知用户）
 		return fmt.Sprintf("联网搜索失败: %v", err), nil
@@ -131,7 +131,7 @@ func (t *webSearchTool) InvokableRun(ctx context.Context, argumentsInJSON string
 }
 
 // formatWebSearchResults 将搜索结果格式化为 markdown，便于 LLM 引用来源。
-func formatWebSearchResults(results []data.DeepSeekSearchResult) string {
+func formatWebSearchResults(results []searchapi.DeepSeekSearchResult) string {
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("联网搜索结果（共 %d 条，按相关性排序）:\n\n", len(results)))
 
@@ -223,7 +223,7 @@ func (t *webFetchTool) InvokableRun(ctx context.Context, argumentsInJSON string,
 		return "请提供要抓取的网页地址（url 参数）。", nil
 	}
 
-	page, err := data.NewDeepSeekSearchAPI().Fetch(rawURL)
+	page, err := searchapi.NewDeepSeekSearchAPI().Fetch(rawURL)
 	if err != nil {
 		return fmt.Sprintf("网页抓取失败: %v。可告知用户该链接暂时无法读取，或尝试通过 WebSearch 获取相关内容。", err), nil
 	}

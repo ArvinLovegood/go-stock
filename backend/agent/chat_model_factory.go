@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"go-stock/backend/data"
+	llmapi "go-stock/backend/data/llm"
 	"go-stock/backend/logger"
 	"net/http"
 	"net/url"
@@ -440,7 +441,7 @@ func resolveAIProxyAddr(itemEnabled bool, itemProxy string) string {
 // 代理是否生效由 AI 配置项的代理开关决定（见 resolveAIProxyForConfig）。
 // extraHeaders 为 JSON 格式字符串，sessionId 用于 Header 模板变量展开。
 func buildChatModelHTTPClient(timeout time.Duration, aiConfig data.AIConfig) *http.Client {
-	headers := data.ParseHeaders(aiConfig.ExtraHeaders)
+	headers := llmapi.ParseHeaders(aiConfig.ExtraHeaders)
 
 	proxyURL := resolveAIProxyForConfig(&aiConfig)
 	configuredTransport := newChatModelTransport(proxyURL)
@@ -497,7 +498,7 @@ type headerInjectTransport struct {
 func (t *headerInjectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	cloned := req.Clone(req.Context())
 	for k, v := range t.headers {
-		cloned.Header.Set(k, data.ExpandHeaderVars(v, t.sessionId))
+		cloned.Header.Set(k, llmapi.ExpandHeaderVars(v, t.sessionId))
 	}
 	return t.base.RoundTrip(cloned)
 }

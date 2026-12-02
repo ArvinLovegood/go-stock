@@ -11,6 +11,7 @@ import (
 
 	"go-stock/backend/agent/tools"
 	"go-stock/backend/data"
+	stockapi "go-stock/backend/data/stock"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -54,7 +55,7 @@ func MonitorDailyOperationPlan(a *App) {
 	codeToPlans := make(map[string][]*models.DailyOperationPlan)
 	for i := range plans {
 		p := &plans[i]
-		if data.IsSoftDeletedFollowedStock(p.StockCode) {
+		if stockapi.IsSoftDeletedFollowedStock(p.StockCode) {
 			continue
 		}
 		code := tools.GetStockCode(p.StockCode)
@@ -68,7 +69,7 @@ func MonitorDailyOperationPlan(a *App) {
 		return
 	}
 
-	stockData, err := data.NewStockDataApi().GetStockCodeRealTimeData(stockCodes...)
+	stockData, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(stockCodes...)
 	if err != nil || stockData == nil || len(*stockData) == 0 {
 		logger.SugaredLogger.Errorf("获取操作计划实时行情失败: %v", err)
 		return

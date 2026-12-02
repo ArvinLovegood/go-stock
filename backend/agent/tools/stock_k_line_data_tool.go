@@ -10,6 +10,9 @@ import (
 	"github.com/duke-git/lancet/v2/strutil"
 	"github.com/tidwall/gjson"
 	"go-stock/backend/data"
+	stockcode "go-stock/backend/data/code"
+	klineapi "go-stock/backend/data/kline"
+	stockapi "go-stock/backend/data/stock"
 )
 
 // @Author spark
@@ -50,17 +53,17 @@ func (q QueryStockKLine) InvokableRun(ctx context.Context, argumentsInJSON strin
 	if err != nil {
 		toIntDay = 90
 	}
-	if strutil.HasPrefixAny(stockCode, []string{"sz", "sh", "hk", "us", "gb_"}) || data.IsBinanceFuturesCode(stockCode) || data.IsBitgetFuturesCode(stockCode) {
+	if strutil.HasPrefixAny(stockCode, []string{"sz", "sh", "hk", "us", "gb_"}) || stockcode.IsBinanceFuturesCode(stockCode) || stockcode.IsBitgetFuturesCode(stockCode) {
 		K := &[]data.KLineData{}
 		if strutil.HasPrefixAny(stockCode, []string{"sz", "sh"}) {
-			K = data.NewStockDataApi().GetKLineData(stockCode, "240", toIntDay)
+			K = stockapi.NewStockDataApi().GetKLineData(stockCode, "240", toIntDay)
 		}
 		if strutil.HasPrefixAny(stockCode, []string{"hk", "us", "gb_"}) {
-			K = data.NewStockDataApi().GetHK_KLineData(stockCode, "day", toIntDay)
+			K = stockapi.NewStockDataApi().GetHK_KLineData(stockCode, "day", toIntDay)
 		}
 		var sourceLabel string
 		if K == nil || len(*K) == 0 {
-			fallbackResult := data.FetchKLineWithFallback(stockCode, "", "101", int(toIntDay), "")
+			fallbackResult := klineapi.FetchKLineWithFallback(stockCode, "", "101", int(toIntDay), "")
 			if fallbackResult.Data != nil && len(*fallbackResult.Data) > 0 {
 				K = fallbackResult.Data
 				sourceLabel = fallbackResult.Source

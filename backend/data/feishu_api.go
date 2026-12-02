@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	httpclient "go-stock/backend/data/httpclient"
 	"go-stock/backend/logger"
 
 	"github.com/duke-git/lancet/v2/strutil"
@@ -28,7 +29,7 @@ type FeishuAPI struct {
 
 func NewFeishuAPI() *FeishuAPI {
 	return &FeishuAPI{
-		client: SharedHTTPClient,
+		client: httpclient.SharedHTTPClient,
 	}
 }
 
@@ -104,7 +105,7 @@ func postFeishuMessage(body, robot string) string {
 }
 
 func doPostFeishuMessage(body, robot string) (*resty.Response, error) {
-	return SharedHTTPClient.R().
+	return httpclient.SharedHTTPClient.R().
 		SetHeader("Content-Type", "application/json").
 		SetBody(body).
 		Post(robot)

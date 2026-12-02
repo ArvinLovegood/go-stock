@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"go-stock/backend/data"
+	klineapi "go-stock/backend/data/kline"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
@@ -26,7 +26,7 @@ func getYahooFinanceTools() []tool.BaseTool {
 			if gjson.Get(args, "limit").Exists() {
 				limit = int(gjson.Get(args, "limit").Int())
 			}
-			items, err := data.NewYahooFinanceAPI().StockNews(code, limit)
+			items, err := klineapi.NewYahooFinanceAPI().StockNews(code, limit)
 			if err != nil {
 				return "", err
 			}

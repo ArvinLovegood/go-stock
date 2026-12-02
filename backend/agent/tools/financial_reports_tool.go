@@ -6,7 +6,7 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 	"github.com/tidwall/gjson"
-	"go-stock/backend/data"
+	llmapi "go-stock/backend/data/llm"
 	"strings"
 )
 
@@ -38,7 +38,7 @@ func (f FinancialReportTool) Info(ctx context.Context) (*schema.ToolInfo, error)
 
 func (f FinancialReportTool) InvokableRun(ctx context.Context, argumentsInJSON string, opts ...tool.Option) (string, error) {
 	stockCode := gjson.Get(argumentsInJSON, "stockCode").String()
-	messages := data.GetFinancialReportsByXUEQIU(GetStockCode(stockCode), 30)
+	messages := llmapi.GetFinancialReportsByXUEQIU(GetStockCode(stockCode), 30)
 	if messages == nil || len(*messages) == 0 {
 		return "", fmt.Errorf("没有找到%s的财务报告", stockCode)
 	}

@@ -31,6 +31,21 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"go-stock/backend/data/futures"
+
+	// 业务子包向 data 注册钩子与 AI 工具处理器（data.*Hooks），
+	// 须保证被链接进程序，否则 OpenAI 直连模式下对应工具不会被注册。
+	_ "go-stock/backend/data/eastmoney"
+	_ "go-stock/backend/data/fund"
+	_ "go-stock/backend/data/kline"
+	_ "go-stock/backend/data/llm"
+	markdownapi "go-stock/backend/data/markdown"
+	_ "go-stock/backend/data/news"
+	_ "go-stock/backend/data/signal"
+	stockapi "go-stock/backend/data/stock"
+	_ "go-stock/backend/data/tdx"
+	_ "go-stock/backend/data/tools"
 )
 
 //go:embed frontend/dist
@@ -100,7 +115,7 @@ func main() {
 	checkDir(apppath.DataDir())
 	machineid.Init(BuildKey)
 	data.SponsorDecryptKeyHex = BuildKey
-	data.SetAppIcon(icon)
+	markdownapi.SetAppIcon(icon)
 	db.Init("")
 	go func() {
 		AutoMigrate()
@@ -109,7 +124,7 @@ func main() {
 	// 每笔持仓止盈止损监控守护协程（幂等；未开启开关时空转，10 秒一次仅读配置）
 	// 定制版本（-tags custom）不含 OKX/合约功能，不启动该守护
 	if !CustomBuild {
-		data.StartOKXTPSLMonitor()
+		futures.StartOKXTPSLMonitor()
 	}
 
 	//db.Dao.Model(&data.Group{}).Where("id = ?", 0).FirstOrCreate(&data.Group{
@@ -442,8 +457,8 @@ func updateBasicInfo() {
 	config := data.GetSettingConfig()
 	if config.UpdateBasicInfoOnStart {
 		//更新基本信息
-		go data.NewStockDataApi().GetStockBaseInfo()
-		go data.NewStockDataApi().GetIndexBasic()
+		go stockapi.NewStockDataApi().GetStockBaseInfo()
+		go stockapi.NewStockDataApi().GetIndexBasic()
 	}
 }
 

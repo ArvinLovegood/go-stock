@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
-	"go-stock/backend/data"
+	stockapi "go-stock/backend/data/stock"
 	"strings"
 )
 
@@ -45,7 +45,7 @@ func (t ToolQueryStockPriceInfo) InvokableRun(ctx context.Context, argumentsInJS
 	for _, code := range stockCodes {
 		codes = append(codes, GetStockCode(code))
 	}
-	realTimeData, err := data.NewStockDataApi().GetStockCodeRealTimeData(codes...)
+	realTimeData, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(codes...)
 	if err != nil {
 		return "", err
 	}

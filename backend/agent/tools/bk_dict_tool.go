@@ -3,7 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"go-stock/backend/data"
+	newsapi "go-stock/backend/data/news"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
@@ -27,7 +27,7 @@ func (t ToolQueryBKDict) Info(ctx context.Context) (*schema.ToolInfo, error) {
 }
 
 func (t ToolQueryBKDict) InvokableRun(ctx context.Context, argumentsInJSON string, opts ...tool.Option) (string, error) {
-	resp := data.NewMarketNewsApi().EMDictCode("016", freecache.NewCache(100))
+	resp := newsapi.NewMarketNewsApi().EMDictCode("016", freecache.NewCache(100))
 	bytes, err := json.Marshal(resp)
 	return string(bytes), err
 }

@@ -3,7 +3,7 @@ package tools
 import (
 	"fmt"
 
-	"go-stock/backend/data"
+	newsapi "go-stock/backend/data/news"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
@@ -25,7 +25,7 @@ func getBloombergNewsTools() []tool.BaseTool {
 					return "", fmt.Errorf("新闻条数必须在 1 至 20 之间")
 				}
 			}
-			return data.NewBloombergNewsAPI().MarketNewsForAI(limit)
+			return newsapi.NewBloombergNewsAPI().MarketNewsForAI(limit)
 		},
 	)}
 }

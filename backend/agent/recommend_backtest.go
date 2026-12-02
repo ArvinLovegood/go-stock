@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"go-stock/backend/data"
+	klineapi "go-stock/backend/data/kline"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -223,7 +224,7 @@ func backtestKLineLimit(recTime time.Time, periodDays int, now time.Time) int {
 // fetchBenchmarkBars 拉取沪深300 基准日 K（整轮回测只调用一次，供所有推荐复用）；
 // 失败返回 nil，此时基准收益按 0 计（与逐条拉取失败的降级行为一致）。
 func fetchBenchmarkBars(limit int) []data.KLineData {
-	res := data.FetchKLineWithFallback(backtestBenchmarkCode, "沪深300", "101", limit, "")
+	res := klineapi.FetchKLineWithFallback(backtestBenchmarkCode, "沪深300", "101", limit, "")
 	if res == nil || res.Data == nil {
 		logger.SugaredLogger.Warnf("回测基准(沪深300)K线获取失败，基准收益按 0 计")
 		return nil
@@ -235,7 +236,7 @@ func fetchBenchmarkBars(limit int) []data.KLineData {
 func (a *RecommendBacktestApi) backtestOne(c backtestCandidate, periodDays int, benchBars []data.KLineData) (bool, error) {
 	r, recDate := c.rec, c.recDate
 
-	stockRes := data.FetchKLineWithFallback(r.StockCode, r.StockName, "101", c.limit, "")
+	stockRes := klineapi.FetchKLineWithFallback(r.StockCode, r.StockName, "101", c.limit, "")
 	if stockRes == nil || stockRes.Data == nil || len(*stockRes.Data) == 0 {
 		return false, fmt.Errorf("个股K线为空")
 	}

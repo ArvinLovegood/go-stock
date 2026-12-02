@@ -3,7 +3,8 @@ package tools
 import (
 	"context"
 	"fmt"
-	"go-stock/backend/data"
+	httpclient "go-stock/backend/data/httpclient"
+	stockapi "go-stock/backend/data/stock"
 	"go-stock/backend/logger"
 	"sort"
 	"strings"
@@ -90,7 +91,7 @@ func GetHolidayTools() []tool.BaseTool {
 				date = time.Now().Format("2006-01-02")
 			}
 
-			client := data.SharedHTTPClient
+			client := httpclient.SharedHTTPClient
 			apiURL := fmt.Sprintf("https://timor.tech/api/holiday/info/%s", date)
 
 			var result HolidayInfo
@@ -165,7 +166,7 @@ func GetHolidayTools() []tool.BaseTool {
 				year = time.Now().Format("2006")
 			}
 
-			client := data.SharedHTTPClient
+			client := httpclient.SharedHTTPClient
 			apiURL := fmt.Sprintf("https://timor.tech/api/holiday/year/%s/", year)
 
 			var result HolidayYearInfo
@@ -258,7 +259,7 @@ func GetHolidayTools() []tool.BaseTool {
 				return "请提供要查询的日期列表", nil
 			}
 
-			// 走年度节假日表缓存本地判断（见 data.HolidayInfoOn），避免逐日串行请求外部 API
+			// 走年度节假日表缓存本地判断（见 stockapi.HolidayInfoOn），避免逐日串行请求外部 API
 			type batchRow struct {
 				Date      string `md:"日期"`
 				IsHoliday string `md:"是否节假日"`
@@ -280,7 +281,7 @@ func GetHolidayTools() []tool.BaseTool {
 					continue
 				}
 
-				info, err := data.HolidayInfoOn(t)
+				info, err := stockapi.HolidayInfoOn(t)
 				if err != nil {
 					rows = append(rows, batchRow{Date: date, IsHoliday: "查询失败", Name: "-", Wage: "-"})
 					continue
@@ -349,8 +350,8 @@ func GetHolidayTools() []tool.BaseTool {
 				return "", fmt.Errorf("日期格式错误: %v", err)
 			}
 
-			// 走年度节假日表缓存本地判断（见 data.IsTradingDayInfo），无需请求外部 API
-			trading, reason, holidayName, err := data.IsTradingDayInfo(parsedDate)
+			// 走年度节假日表缓存本地判断（见 stockapi.IsTradingDayInfo），无需请求外部 API
+			trading, reason, holidayName, err := stockapi.IsTradingDayInfo(parsedDate)
 			if err != nil {
 				return "", fmt.Errorf("查询节假日信息失败: %v", err)
 			}
@@ -418,9 +419,9 @@ func GetHolidayTools() []tool.BaseTool {
 				}
 			}
 
-			// 走年度节假日表缓存本地查找（见 data.NextTradingDayAfter），避免逐日串行请求外部 API
+			// 走年度节假日表缓存本地查找（见 stockapi.NextTradingDayAfter），避免逐日串行请求外部 API
 			var nextTradingDay *time.Time
-			next, err := data.NextTradingDayAfter(currentDate, days)
+			next, err := stockapi.NextTradingDayAfter(currentDate, days)
 			if err == nil {
 				nextTradingDay = &next
 			}

@@ -2,15 +2,16 @@
 // TdxUnusualStatsPanel.vue — 通达信主力异动统计看板（实时）。
 // 数据来源：盘中「通达信异动通知」轮询落库的 tdx_unusual_events 表，
 // 后端 GetTdxUnusualDashboard 汇总返回，页面每 60 秒自动刷新。
-// 看板内容：今日概览 / 逐日趋势 / 异动类型分布 / 市场分布 / 活跃股排行 /
-//           今日首次异动股票 / 分时热度。
+// 布局按统计口径分区：今日概览 → 今日统计（分时热度/今日类型分布/今日首次异动）→
+// 近 N 日统计（逐日趋势/类型分布/类型明细/市场分布/活跃股排行）→
+// 板块概念异动统计（行业/概念，今日与近 N 日对比）→ 异动明细查询。
 import {computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref} from "vue";
 import * as echarts from "echarts";
 import {GetTdxUnusualDashboard, GetTdxUnusualEventList, GetTdxUnusualTypeOptions} from "../../wailsjs/go/main/App";
 import {GetConfig, GetGroupList, Follow, AddStockGroup, AddGroup, GetTdxMinuteTimeData, GetAllTdxTransactionData} from "../../wailsjs/go/main/App";
 import {NButton, NDropdown, NIcon, NTag, useMessage} from "naive-ui";
 import {AddOutline, FolderOpenOutline} from "@vicons/ionicons5";
-import KLineChart from "./KLineChart.vue";
+import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 
 const message = useMessage()
 
@@ -24,8 +25,12 @@ const today = ref({total: 0, bull: 0, bear: 0, neutral: 0, activeStocks: 0, date
 const hotStocks = ref([])
 const newActive = ref([])
 const topTypes = ref([])
+const topTypesToday = ref([])
+const topSectors = ref([])
+const marketDist = ref([])
 
 let refreshTask = null
+let todayTypeChart = null
 let trendChart = null
 let typeChart = null
 let heatChart = null
@@ -84,6 +89,22 @@ function renderTypeChart(topTypes) {
   }, true)
 }
 
+function renderTodayTypeChart(types) {
+  if (!todayTypeChart) return
+  const colorOf = (trend) => trend === 1 ? '#ef4444' : trend === -1 ? '#22c55e' : '#549EC8'
+  todayTypeChart.setOption({
+    tooltip: {trigger: 'item', formatter: '{b}: {c} 次（{d}%）'},
+    legend: {type: 'scroll', bottom: 0, textStyle: {fontSize: 11}},
+    series: [{
+      type: 'pie',
+      radius: ['35%', '65%'],
+      center: ['50%', '45%'],
+      data: types.map(t => ({name: t.typeName, value: t.count, itemStyle: {color: colorOf(t.trend)}})),
+      label: {fontSize: 11, formatter: '{b} {c}'},
+    }],
+  }, true)
+}
+
 function renderHeatChart(timeHeat) {
   if (!heatChart) return
   heatChart.setOption({
@@ -113,8 +134,12 @@ async function fetchData() {
     hotStocks.value = d.hotStocks || []
     newActive.value = d.newActive || []
     topTypes.value = d.topTypes || []
+    topTypesToday.value = d.topTypesToday || []
+    topSectors.value = d.topSectors || []
+    marketDist.value = d.marketDist || []
     renderTrendChart(d.trend || [])
     renderTypeChart(topTypes.value)
+    renderTodayTypeChart(topTypesToday.value)
     renderHeatChart(d.timeHeat || [])
     if (!d.trend || d.trend.length === 0) {
       errorMsg.value = '暂无异动数据：需在交易时段开启「设置 → 通达信异动通知」进行采集'
@@ -135,6 +160,7 @@ function onDaysChange(v) {
 onMounted(() => {
   trendChart = echarts.init(document.getElementById('tdx-trend-chart'))
   typeChart = echarts.init(document.getElementById('tdx-type-chart'))
+  todayTypeChart = echarts.init(document.getElementById('tdx-today-type-chart'))
   heatChart = echarts.init(document.getElementById('tdx-heat-chart'))
   fetchData()
   fetchEvents()
@@ -148,6 +174,7 @@ onBeforeUnmount(() => {
   if (refreshTask) clearInterval(refreshTask)
   trendChart?.dispose()
   typeChart?.dispose()
+  todayTypeChart?.dispose()
   heatChart?.dispose()
 })
 
@@ -179,6 +206,9 @@ const hotColumns = [
     render: (row) => h('span', {style: {color: row.trend === 1 ? '#ef4444' : row.trend === -1 ? '#22c55e' : ''}}, bullBearLabel(row.trend))},
   {title: '主要异动类型', key: 'mainTypes', ellipsis: {tooltip: true}},
   {title: '最近异动', key: 'lastSeen', width: 160},
+  {title: '操作', key: 'actions', width: 70,
+    render: (row) => h(NButton, {secondary: true, size: 'tiny', type: 'info',
+      onClick: () => showKline(row)}, {default: () => 'K线'})},
 ]
 
 const newColumns = [
@@ -188,6 +218,9 @@ const newColumns = [
   {title: '今日次数', key: 'count', width: 90, sorter: (a, b) => a.count - b.count},
   {title: '首次异动', key: 'firstSeen', width: 160},
   {title: '异动类型', key: 'types', ellipsis: {tooltip: true}},
+  {title: '操作', key: 'actions', width: 70,
+    render: (row) => h(NButton, {secondary: true, size: 'tiny', type: 'info',
+      onClick: () => showKline(row)}, {default: () => 'K线'})},
 ]
 
 const typeColumns = [
@@ -196,6 +229,31 @@ const typeColumns = [
   {title: '股票数', key: 'stocks', width: 80},
   {title: '倾向', key: 'trend', width: 80,
     render: (row) => h('span', {style: {color: row.trend === 1 ? '#ef4444' : row.trend === -1 ? '#22c55e' : ''}}, bullBearLabel(row.trend))},
+]
+
+// 板块/概念异动统计（今日 + 近 N 日对比）
+const sectorColumns = [
+  {title: '#', key: 'rank', width: 50, render: (row, idx) => idx + 1},
+  {title: '板块名称', key: 'name', ellipsis: {tooltip: true}},
+  {title: '类型', key: 'kind', width: 70,
+    render: (row) => h(NTag, {size: 'tiny', type: row.kind === '行业' ? 'primary' : 'info', bordered: false}, {default: () => row.kind})},
+  {title: '今日异动', key: 'today', width: 90, sorter: (a, b) => a.today - b.today,
+    render: (row) => row.today > 0
+      ? h('span', {style: {color: '#ef4444', fontWeight: '600'}}, String(row.today))
+      : h('span', {style: {color: '#999'}}, '0')},
+  {title: '近N日异动', key: 'count', width: 90, sorter: (a, b) => a.count - b.count},
+  {title: '涉及股票', key: 'stocks', width: 80, sorter: (a, b) => a.stocks - b.stocks},
+  {title: '多空倾向', key: 'trend', width: 90,
+    render: (row) => h('span', {style: {color: row.trend === 1 ? '#ef4444' : row.trend === -1 ? '#22c55e' : ''}}, bullBearLabel(row.trend))},
+]
+
+// 市场分布（今日 + 近 N 日对比）
+const marketColumns = [
+  {title: '市场', key: 'market', width: 80},
+  {title: '今日异动', key: 'today', width: 90, sorter: (a, b) => (a.today || 0) - (b.today || 0),
+    render: (row) => h('span', {style: {color: (row.today || 0) > 0 ? '#ef4444' : '#999'}}, String(row.today || 0))},
+  {title: '近N日异动', key: 'count', width: 90, sorter: (a, b) => a.count - b.count},
+  {title: '股票数', key: 'stocks', width: 80, sorter: (a, b) => a.stocks - b.stocks},
 ]
 
 // ===== 异动明细（服务端分页 + 多条件查询） =====
@@ -268,8 +326,8 @@ const eventColumns = [
     title: '操作', width: 200,
     render(row) {
       return [
-        h(NButton, {secondary: true, size: 'tiny', type: 'error', style: 'margin-right:4px;',
-          onClick: () => showKline(row)}, {default: () => '日K'}),
+        h(NButton, {secondary: true, size: 'tiny', type: 'info', style: 'margin-right:4px;',
+          onClick: () => showKline(row)}, {default: () => 'K线'}),
         h(NButton, {secondary: true, size: 'tiny', type: 'info', style: 'margin-right:4px;',
           onClick: () => showTransactionDetail(row)}, {default: () => '成交明细'}),
         h(NDropdown, {
@@ -351,11 +409,17 @@ function toApiCode(row) {
   return prefix + code
 }
 
-// 日K弹窗
+// 日K弹窗（StockLightweightKlineChart 要求东财后缀格式：600000.SH / 000001.SZ / 830799.BJ）
 const darkTheme = ref(false)
 const klineModal = reactive({visible: false, title: '', stockCode: '', stockName: ''})
+// 异动行 → 东财后缀格式代码（与 toApiCode 的 sh600000 前缀格式区分）
+function toDotCode(row) {
+  const code = String(row.stockCode || '').trim()
+  if (!code) return ''
+  return code + (row.market === 1 ? '.SH' : row.market === 2 ? '.BJ' : '.SZ')
+}
 function showKline(row) {
-  const code = toApiCode(row)
+  const code = toDotCode(row)
   if (!code) {
     message.warning('当前行缺少股票代码')
     return
@@ -706,8 +770,68 @@ function renderTransactionChart() {
         </n-grid-item>
       </n-grid>
 
-      <!-- 异动明细：服务端分页 + 多条件查询（置顶便于查询） -->
-      <n-card size="small" :title="'异动明细（共 ' + eventTotal + ' 条）'" style="margin-bottom: 12px">
+      <!-- ===== 今日统计：今日口径的图表与名单集中在此 ===== -->
+      <n-divider title-placement="left" style="margin: 8px 0 12px">今日统计</n-divider>
+      <n-grid :cols="2" :x-gap="12" :y-gap="12" responsive="screen" item-responsive style="margin-bottom: 12px">
+        <n-grid-item span="2 m:1">
+          <n-card size="small" title="今日分时热度（30分钟粒度）">
+            <div id="tdx-heat-chart" style="height: 280px"></div>
+          </n-card>
+        </n-grid-item>
+        <n-grid-item span="2 m:1">
+          <n-card size="small" title="今日异动类型分布">
+            <div id="tdx-today-type-chart" style="height: 280px"></div>
+          </n-card>
+        </n-grid-item>
+      </n-grid>
+      <n-card size="small" title="今日首次异动股票（潜在新题材 / 新资金关注）" style="margin-bottom: 12px">
+        <n-data-table :columns="newColumns" :data="newActive" size="small" :bordered="false"
+                      :single-line="false" striped :max-height="360"/>
+      </n-card>
+
+      <!-- ===== 近 N 日统计：与今日口径区分 ===== -->
+      <n-divider title-placement="left" style="margin: 8px 0 12px">近 N 日统计</n-divider>
+      <n-grid :cols="2" :x-gap="12" :y-gap="12" responsive="screen" item-responsive style="margin-bottom: 12px">
+        <n-grid-item span="2 m:1">
+          <n-card size="small" title="逐日异动趋势（近 N 日）">
+            <div id="tdx-trend-chart" style="height: 280px"></div>
+          </n-card>
+        </n-grid-item>
+        <n-grid-item span="2 m:1">
+          <n-card size="small" title="异动类型分布（近 N 日）">
+            <div id="tdx-type-chart" style="height: 280px"></div>
+          </n-card>
+        </n-grid-item>
+      </n-grid>
+      <n-grid :cols="2" :x-gap="12" :y-gap="12" responsive="screen" item-responsive style="margin-bottom: 12px">
+        <n-grid-item span="2 m:1">
+          <n-card size="small" title="异动类型明细（近 N 日 Top20）">
+            <n-data-table :columns="typeColumns" :data="topTypes" size="small" :bordered="false"
+                          :single-line="false" striped :max-height="300"/>
+          </n-card>
+        </n-grid-item>
+        <n-grid-item span="2 m:1">
+          <n-card size="small" title="市场分布（今日 / 近 N 日对比）">
+            <n-data-table :columns="marketColumns" :data="marketDist" size="small" :bordered="false"
+                          :single-line="false" striped :max-height="300"/>
+          </n-card>
+        </n-grid-item>
+      </n-grid>
+      <n-card size="small" title="活跃股排行（近 N 日异动次数 Top，潜力股线索）" style="margin-bottom: 12px">
+        <n-data-table :columns="hotColumns" :data="hotStocks" size="small" :bordered="false"
+                      :single-line="false" striped :max-height="360"/>
+      </n-card>
+
+      <!-- ===== 板块 / 概念异动统计：同表对比今日与近 N 日 ===== -->
+      <n-divider title-placement="left" style="margin: 8px 0 12px">板块 / 概念异动统计</n-divider>
+      <n-card size="small" title="异动板块 / 概念排行（今日与近 N 日对比，行业+概念分列）" style="margin-bottom: 12px">
+        <n-data-table :columns="sectorColumns" :data="topSectors" size="small" :bordered="false"
+                      :single-line="false" striped :max-height="420"/>
+      </n-card>
+
+      <!-- ===== 异动明细：服务端分页 + 多条件查询 ===== -->
+      <n-divider title-placement="left" style="margin: 8px 0 12px">异动明细</n-divider>
+      <n-card size="small" :title="'异动明细（共 ' + eventTotal + ' 条）'">
         <n-flex align="center" :size="8" style="margin-bottom: 10px" :wrap="true">
           <n-input v-model:value="eventQuery.stockCode" placeholder="股票代码" size="small" clearable style="width: 130px" @keyup.enter="searchEvents"/>
           <n-input v-model:value="eventQuery.stockName" placeholder="股票名称" size="small" clearable style="width: 130px" @keyup.enter="searchEvents"/>
@@ -731,61 +855,16 @@ function renderTransactionChart() {
           :max-height="380"
         />
       </n-card>
-
-      <!-- 趋势 + 类型分布 -->
-      <n-grid :cols="2" :x-gap="12" :y-gap="12" responsive="screen" item-responsive style="margin-bottom: 12px">
-        <n-grid-item span="2 m:1">
-          <n-card size="small" title="逐日异动趋势（近 N 日）">
-            <div id="tdx-trend-chart" style="height: 280px"></div>
-          </n-card>
-        </n-grid-item>
-        <n-grid-item span="2 m:1">
-          <n-card size="small" title="异动类型分布（近 N 日）">
-            <div id="tdx-type-chart" style="height: 280px"></div>
-          </n-card>
-        </n-grid-item>
-      </n-grid>
-
-      <!-- 分时热度 + 类型明细表 -->
-      <n-grid :cols="2" :x-gap="12" :y-gap="12" responsive="screen" item-responsive style="margin-bottom: 12px">
-        <n-grid-item span="2 m:1">
-          <n-card size="small" title="今日分时热度（30分钟粒度）">
-            <div id="tdx-heat-chart" style="height: 280px"></div>
-          </n-card>
-        </n-grid-item>
-        <n-grid-item span="2 m:1">
-          <n-card size="small" title="异动类型明细（近 N 日 Top20）">
-            <n-data-table :columns="typeColumns" :data="topTypes" size="small" :bordered="false"
-                          :single-line="false" striped :max-height="300"/>
-          </n-card>
-        </n-grid-item>
-      </n-grid>
-
-      <!-- 活跃股 + 首次异动 -->
-      <n-grid :cols="2" :x-gap="12" :y-gap="12" responsive="screen" item-responsive>
-        <n-grid-item span="2 m:1">
-          <n-card size="small" title="活跃股排行（近 N 日异动次数 Top，潜力股线索）">
-            <n-data-table :columns="hotColumns" :data="hotStocks" size="small" :bordered="false"
-                          :single-line="false" striped :max-height="360"/>
-          </n-card>
-        </n-grid-item>
-        <n-grid-item span="2 m:1">
-          <n-card size="small" title="今日首次异动股票（潜在新题材 / 新资金关注）">
-            <n-data-table :columns="newColumns" :data="newActive" size="small" :bordered="false"
-                          :single-line="false" striped :max-height="360"/>
-          </n-card>
-        </n-grid-item>
-      </n-grid>
     </n-spin>
 
-    <!-- 日K弹窗 -->
-    <n-modal v-model:show="klineModal.visible" :title="klineModal.title + ' — 日K'" preset="card"
-             style="width: 850px; max-width: calc(100vw - 32px);">
-      <n-card size="small">
-        <KLineChart v-if="klineModal.visible && klineModal.stockCode" style="width: 100%; max-width: 800px;"
-                    :code="klineModal.stockCode" :chart-height="500" :stock-name="klineModal.stockName"
-                    :k-days="30" :dark-theme="darkTheme"/>
-      </n-card>
+    <!-- K线弹窗（轻量 K 线图，含周期切换/指标/画线工具） -->
+    <n-modal v-model:show="klineModal.visible" :title="klineModal.title + ' — K线'" preset="card"
+             style="width: 1200px; max-width: calc(100vw - 32px);"
+             :content-style="{padding: '8px'}">
+      <StockLightweightKlineChart v-if="klineModal.visible && klineModal.stockCode"
+                                  style="width: 100%;"
+                                  :code="klineModal.stockCode" :stock-name="klineModal.stockName"
+                                  :chart-height="680" :dark-theme="darkTheme"/>
     </n-modal>
 
     <!-- 成交明细弹窗：分时图 + 大小单统计 + 明细表 -->
@@ -821,7 +900,7 @@ function renderTransactionChart() {
   overflow-y: auto;
   overflow-x: hidden;
 }
-#tdx-trend-chart, #tdx-type-chart, #tdx-heat-chart {
+#tdx-trend-chart, #tdx-type-chart, #tdx-today-type-chart, #tdx-heat-chart {
   width: 100%;
 }
 </style>

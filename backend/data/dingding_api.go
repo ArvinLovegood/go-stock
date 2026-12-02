@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	httpclient "go-stock/backend/data/httpclient"
 	"go-stock/backend/logger"
 
 	"github.com/duke-git/lancet/v2/strutil"
@@ -30,7 +31,7 @@ type DingDingAPI struct {
 
 func NewDingDingAPI() *DingDingAPI {
 	return &DingDingAPI{
-		client: SharedHTTPClient,
+		client: httpclient.SharedHTTPClient,
 	}
 }
 
@@ -161,7 +162,7 @@ func postDingMessage(msg *Message, robot string) string {
 }
 
 func doPostDingMessage(msg *Message, robot string) (dingDingResp, error) {
-	resp, err := SharedHTTPClient.R().
+	resp, err := httpclient.SharedHTTPClient.R().
 		SetHeader("Content-Type", "application/json").
 		SetBody(msg).
 		Post(robot)

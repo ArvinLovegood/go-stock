@@ -1,7 +1,7 @@
 package tools
 
 import (
-	"go-stock/backend/data"
+	emapi "go-stock/backend/data/eastmoney"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
@@ -19,7 +19,7 @@ func getPublicMacroTools() []tool.BaseTool {
 				"limit":     {Type: "integer", Desc: "最近记录数量，默认5，最大30"},
 			},
 			func(args string) (string, error) {
-				return data.NewPublicMacroAPI().WorldBankIndicator(gjson.Get(args, "country").String(), gjson.Get(args, "indicator").String(), int(gjson.Get(args, "limit").Int()))
+				return emapi.NewPublicMacroAPI().WorldBankIndicator(gjson.Get(args, "country").String(), gjson.Get(args, "indicator").String(), int(gjson.Get(args, "limit").Int()))
 			},
 		),
 		NewDataToolWrapper(
@@ -30,7 +30,7 @@ func getPublicMacroTools() []tool.BaseTool {
 				"limit":    {Type: "integer", Desc: "最近记录数量，默认5，最大30"},
 			},
 			func(args string) (string, error) {
-				return data.NewPublicMacroAPI().TreasuryExchangeRates(gjson.Get(args, "currency").String(), int(gjson.Get(args, "limit").Int()))
+				return emapi.NewPublicMacroAPI().TreasuryExchangeRates(gjson.Get(args, "currency").String(), int(gjson.Get(args, "limit").Int()))
 			},
 		),
 	}

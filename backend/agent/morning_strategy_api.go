@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"go-stock/backend/data"
+	emapi "go-stock/backend/data/eastmoney"
+	llmapi "go-stock/backend/data/llm"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -60,7 +62,7 @@ func (a *MorningStrategyApi) GenerateMorningStrategy(ctx context.Context, date s
 		prev := prevTradeDate(date)
 		var prevReview models.DailyReview
 		db.Dao.Where("review_date = ? AND status = ?", prev, "success").First(&prevReview)
-		if prevReview.ID == 0 && len(data.NewMarketStatisticApi().GetByDate(prev)) == 0 {
+		if prevReview.ID == 0 && len(emapi.NewMarketStatisticApi().GetByDate(prev)) == 0 {
 			logger.SugaredLogger.Infof("%s 前一交易日无复盘与市场数据（可能为长假），跳过盘前策略生成", date)
 			return nil, nil
 		}
@@ -134,7 +136,7 @@ func (a *MorningStrategyApi) GenerateMorningStrategy(ctx context.Context, date s
 
 	logger.SugaredLogger.Infof("盘前策略生成完成：%s（耗时 %dms）", date, strategy.DurationMs)
 	// 同步保存到 AI 分析报告，供研究中心查看
-	go data.NewDeepSeekOpenAi(ctx, aiConfigId).SaveAIResponseResult("盘前策略", "盘前策略", result, "", prompt)
+	go llmapi.NewDeepSeekOpenAi(ctx, aiConfigId).SaveAIResponseResult("盘前策略", "盘前策略", result, "", prompt)
 	a.emitEvent(ctx, date, strategy)
 	return &strategy, nil
 }
@@ -175,7 +177,7 @@ func (a *MorningStrategyApi) buildMorningStrategyMaterial(date string) string {
 
 	// 2. 昨日收盘市场统计快照
 	sb.WriteString("\n## 2. 昨日市场统计\n")
-	stats := data.NewMarketStatisticApi().GetByDate(prevDate)
+	stats := emapi.NewMarketStatisticApi().GetByDate(prevDate)
 	if len(stats) == 0 {
 		sb.WriteString("（无数据）\n")
 	} else {
@@ -205,7 +207,7 @@ func (a *MorningStrategyApi) buildMorningStrategyMaterial(date string) string {
 
 	// 4. 昨日龙虎榜游资动向摘要（此时数据已可得）
 	sb.WriteString("\n## 4. 昨日龙虎榜游资/机构动向\n")
-	summary := data.NewLhbSeatApi().GetLhbDailySummary(prevDate)
+	summary := emapi.NewLhbSeatApi().GetLhbDailySummary(prevDate)
 	if summary == nil || (len(summary.HotMoneyActivities) == 0 && len(summary.InstitutionActions) == 0) {
 		sb.WriteString("（无数据）\n")
 	} else {

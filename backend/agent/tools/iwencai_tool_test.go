@@ -2,7 +2,7 @@ package tools
 
 import (
 	"encoding/json"
-	"go-stock/backend/data"
+	toolsapi "go-stock/backend/data/tools"
 	"go-stock/backend/db"
 	"os"
 	"strings"
@@ -14,7 +14,7 @@ func TestIwencaiToolRegisteredAndCallable(t *testing.T) {
 		t.Skip("integration test disabled; set GO_STOCK_RUN_INTEGRATION_TESTS=1 to enable")
 	}
 	db.Init("../../../data/stock.db")
-	if !data.IsToolKeyConfigured("QueryIwencai") {
+	if !toolsapi.IsToolKeyConfigured("QueryIwencai") {
 		t.Fatal("QueryIwencai should be enabled after iwencai_api_key is configured")
 	}
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go-stock/backend/data"
+	newsapi "go-stock/backend/data/news"
 	"go-stock/backend/logger"
 )
 
@@ -333,11 +334,11 @@ var (
 const marketStatusTTL = 30 * time.Second
 
 // getMarketStatusShortTTL 返回全球指数状态，30s TTL 缓存。
-// 缓存未命中时调用 data.NewMarketNewsApi().GlobalStockIndexesReadable(30)。
+// 缓存未命中时调用 newsapi.NewMarketNewsApi().GlobalStockIndexesReadable(30)。
 // 失败返回空字符串（不阻断主流程）。
 func getMarketStatusShortTTL() string {
 	if noSysPromptCache {
-		return strings.TrimSpace(data.NewMarketNewsApi().GlobalStockIndexesReadable(30))
+		return strings.TrimSpace(newsapi.NewMarketNewsApi().GlobalStockIndexesReadable(30))
 	}
 
 	marketStatusMu.Lock()
@@ -347,7 +348,7 @@ func getMarketStatusShortTTL() string {
 		return marketStatusCache
 	}
 
-	status := strings.TrimSpace(data.NewMarketNewsApi().GlobalStockIndexesReadable(30))
+	status := strings.TrimSpace(newsapi.NewMarketNewsApi().GlobalStockIndexesReadable(30))
 	marketStatusCache = status
 	marketStatusExpire = time.Now().Add(marketStatusTTL)
 	return status

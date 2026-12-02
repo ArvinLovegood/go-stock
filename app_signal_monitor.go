@@ -7,8 +7,11 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"go-stock/backend/data"
+	signalapi "go-stock/backend/data/signal"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
+
+	"go-stock/backend/data/futures"
 )
 
 // 后台买卖点信号监控的 Go 侧职责只有一件：把前端算出的信号落到各提醒通道。
@@ -108,13 +111,13 @@ func (a *App) NotifySignal(title, content, plain string, channels []string) stri
 // 落库成功后，本次真正新增的信号会进入 OKX 信号自动交易调度（模拟盘，开关在设置页）；
 // 定制版本（-tags custom）不含 OKX 功能，跳过该调度。
 func (a *App) SaveSignalRecords(items []models.SignalRecord) string {
-	news, err := data.NewSignalRecordService().SaveSignalRecords(items)
+	news, err := signalapi.NewSignalRecordService().SaveSignalRecords(items)
 	if err != nil {
 		logger.SugaredLogger.Errorf("SaveSignalRecords error:%s", err.Error())
 		return err.Error()
 	}
 	if len(news) > 0 && !CustomBuild {
-		data.DispatchOKXSignalTrades(news)
+		futures.DispatchOKXSignalTrades(news)
 	}
 	return ""
 }
@@ -122,7 +125,7 @@ func (a *App) SaveSignalRecords(items []models.SignalRecord) string {
 // GetSignalRecordPage 分页查询信号流水（支持代码/名称关键词与命中时刻区间）。
 // 查询条件由前端组装，Go 侧只做条件拼装与分页。
 func (a *App) GetSignalRecordPage(query models.SignalRecordQuery) models.SignalRecordPageData {
-	page, err := data.NewSignalRecordService().GetSignalRecordPage(query)
+	page, err := signalapi.NewSignalRecordService().GetSignalRecordPage(query)
 	if err != nil {
 		logger.SugaredLogger.Errorf("GetSignalRecordPage error:%s", err.Error())
 		return models.SignalRecordPageData{List: []models.SignalRecord{}}
@@ -133,7 +136,7 @@ func (a *App) GetSignalRecordPage(query models.SignalRecordQuery) models.SignalR
 // ClearSignalRecords 清空信号流水。source=crypto/stock 时只清对应来源（股票监控与
 // OKX 加密监控两套引擎各自的清空互不影响），空串清全部。
 func (a *App) ClearSignalRecords(source string) string {
-	if err := data.NewSignalRecordService().ClearSignalRecords(source); err != nil {
+	if err := signalapi.NewSignalRecordService().ClearSignalRecords(source); err != nil {
 		logger.SugaredLogger.Errorf("ClearSignalRecords error:%s", err.Error())
 		return err.Error()
 	}
@@ -143,7 +146,7 @@ func (a *App) ClearSignalRecords(source string) string {
 // GetSignalStats 统计区间内按买卖点信号操作下来的收益与胜率（整体 + 按股票）。
 // 区间由前端按「今日」算好（K 线时间的 Unix 秒），Go 侧只做配对与汇总。
 func (a *App) GetSignalStats(query models.SignalStatQuery) models.SignalStatResult {
-	res, err := data.NewSignalRecordService().GetSignalStats(query)
+	res, err := signalapi.NewSignalRecordService().GetSignalStats(query)
 	if err != nil {
 		logger.SugaredLogger.Errorf("GetSignalStats error:%s", err.Error())
 		return models.SignalStatResult{Stocks: []models.SignalStatItem{}}
@@ -157,7 +160,7 @@ func (a *App) GetSignalTradePage(query models.SignalTradeQuery) models.SignalTra
 	if CustomBuild {
 		return models.SignalTradePageData{List: []models.SignalTradeRecord{}}
 	}
-	page, err := data.NewOKXSignalTradeService().GetSignalTradePage(query)
+	page, err := futures.NewOKXSignalTradeService().GetSignalTradePage(query)
 	if err != nil {
 		logger.SugaredLogger.Errorf("GetSignalTradePage error:%s", err.Error())
 		return models.SignalTradePageData{List: []models.SignalTradeRecord{}}
@@ -171,7 +174,7 @@ func (a *App) ClearSignalTradeRecords(env string) string {
 	if CustomBuild {
 		return ""
 	}
-	if err := data.NewOKXSignalTradeService().ClearSignalTradeRecords(env); err != nil {
+	if err := futures.NewOKXSignalTradeService().ClearSignalTradeRecords(env); err != nil {
 		logger.SugaredLogger.Errorf("ClearSignalTradeRecords error:%s", err.Error())
 		return err.Error()
 	}

@@ -2,7 +2,7 @@ package tools
 
 import (
 	"encoding/json"
-	"go-stock/backend/data"
+	toolsapi "go-stock/backend/data/tools"
 	"go-stock/backend/db"
 	"os"
 	"strings"
@@ -34,7 +34,7 @@ func TestIwencaiSearchToolsRegisteredWithoutApiKey(t *testing.T) {
 	db.Init("../../../data/stock.db")
 	searchTools := []string{"SearchNews", "SearchReport", "SearchInvestor", "SearchAnnouncement"}
 	for _, name := range searchTools {
-		if !data.IsToolKeyConfigured(name) {
+		if !toolsapi.IsToolKeyConfigured(name) {
 			t.Fatalf("%s should be available without IwencaiApiKey", name)
 		}
 		findDataTool(t, name)
