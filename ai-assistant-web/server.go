@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"go-stock/backend/apppath"
 	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	httpclient "go-stock/backend/data/httpclient"
 	llmapi "go-stock/backend/data/llm"
+	"go-stock/backend/data/sponsor"
 	toolkit "go-stock/backend/data/toolkit"
 	toolsapi "go-stock/backend/data/tools"
 	"go-stock/backend/db"
@@ -98,7 +100,7 @@ func (a *app) vipStatus(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	level, active := data.EffectiveSponsorVipLevel()
+	level, active := sponsor.EffectiveSponsorVipLevel()
 	ok := active && level >= 2
 	payload := map[string]any{
 		"ok":       ok,
@@ -119,7 +121,7 @@ func vipDeniedMessage(level int, active bool) string {
 }
 
 func requireVip2(w http.ResponseWriter) bool {
-	level, active := data.EffectiveSponsorVipLevel()
+	level, active := sponsor.EffectiveSponsorVipLevel()
 	if active && level >= 2 {
 		return true
 	}
@@ -155,7 +157,7 @@ func (a *app) getPrompts(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	promptType := strings.TrimSpace(r.URL.Query().Get("type"))
-	res := data.NewPromptTemplateApi().GetPromptTemplates(name, promptType)
+	res := assistant.NewPromptTemplateApi().GetPromptTemplates(name, promptType)
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -166,7 +168,7 @@ func (a *app) session(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		sessionId := r.URL.Query().Get("sessionId")
-		res, err := data.GetAiAssistantSession(sessionId)
+		res, err := assistant.GetAiAssistantSession(sessionId)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -178,7 +180,7 @@ func (a *app) session(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 			return
 		}
-		if err := data.SaveAiAssistantSession(req.SessionId, req.Messages); err != nil {
+		if err := assistant.SaveAiAssistantSession(req.SessionId, req.Messages); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}

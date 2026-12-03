@@ -1,10 +1,12 @@
-package data
+// 本包为消息通知域——飞书 / 钉钉机器人与系统弹窗通知；依赖 stockdata 读取设置；被 app 层、agent、tools 子包引用。
+package notify
 
 import (
 	"encoding/json"
 	"fmt"
 	"strings"
 
+	stockdata "go-stock/backend/data"
 	httpclient "go-stock/backend/data/httpclient"
 	"go-stock/backend/logger"
 
@@ -39,7 +41,7 @@ func NewDingDingAPI() *DingDingAPI {
 // 1. 完整的钉钉消息 JSON 字符串（msgtype/markdown/at）
 // 2. 纯 markdown 文本，自动包装成 markdown 消息
 func (DingDingAPI) SendDingDingMessage(message string) string {
-	if GetSettingConfig().DingPushEnable == false {
+	if stockdata.GetSettingConfig().DingPushEnable == false {
 		//logger.SugaredLogger.Info("钉钉推送未开启")
 		return "钉钉推送未开启"
 	}
@@ -89,7 +91,7 @@ func (DingDingAPI) SendToDingDing(title, message string) string {
 }
 
 func getApiURL() string {
-	return GetSettingConfig().DingRobot
+	return stockdata.GetSettingConfig().DingRobot
 }
 
 // parseDingMessage 解析钉钉消息：合法 JSON 直接使用，否则按纯 markdown 文本包装

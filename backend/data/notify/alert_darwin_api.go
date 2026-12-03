@@ -1,10 +1,13 @@
+// 本包为消息通知域——飞书 / 钉钉机器人与系统弹窗通知；依赖 stockdata 读取设置；被 app 层、agent、tools 子包引用。
+
 //go:build darwin
 // +build darwin
 
-package data
+package notify
 
 import (
 	"fmt"
+	stockdata "go-stock/backend/data"
 	"go-stock/backend/logger"
 
 	"os/exec"
@@ -34,7 +37,7 @@ func NewAlertWindowsApi(AppID string, Title string, Content string, Icon string)
 }
 
 func (a AlertWindowsApi) SendNotification() bool {
-	if GetSettingConfig().LocalPushEnable == false {
+	if stockdata.GetSettingConfig().LocalPushEnable == false {
 		logger.SugaredLogger.Error("本地推送未开启")
 		return false
 	}

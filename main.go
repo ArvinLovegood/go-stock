@@ -8,6 +8,7 @@ import (
 	assistantweb "go-stock/ai-assistant-web"
 	"go-stock/backend/apppath"
 	"go-stock/backend/data"
+	"go-stock/backend/data/sponsor"
 	"go-stock/backend/db"
 	log "go-stock/backend/logger"
 	"go-stock/backend/machineid"
@@ -114,7 +115,7 @@ func main() {
 	// 数据目录不再依赖进程工作目录：macOS 双击 .app 启动时 cwd 为只读的 "/"
 	checkDir(apppath.DataDir())
 	machineid.Init(BuildKey)
-	data.SponsorDecryptKeyHex = BuildKey
+	sponsor.SponsorDecryptKeyHex = BuildKey
 	markdownapi.SetAppIcon(icon)
 	db.Init("")
 	go func() {
@@ -135,11 +136,6 @@ func main() {
 	log.SugaredLogger.Infof("starting... pid=%d ppid=%d startTime=%s", os.Getpid(), os.Getppid(), time.Now().Format("2006-01-02 15:04:05"))
 	log.SugaredLogger.Infof("version: %s  commit: %s", Version, VersionCommit)
 	//log.SugaredLogger.Infof("build key: %s", BuildKey)
-
-	// 程序启动时预缓存东财 Cookie
-	//go func() {
-	//	cacheCookies("https://push2his.eastmoney.com/api/qt/stock/kline/get")
-	//}()
 
 	// Create an instance of the app structure
 	app := NewApp()
@@ -293,16 +289,6 @@ func parentPIDFromArgs() (int, bool) {
 		}
 	}
 	return 0, false
-}
-
-func cacheCookies(url string) {
-	log.SugaredLogger.Info("预缓存东财 Cookie...")
-	_, err := data.FetchEastMoneyCookiesViaChromedp("", 3*time.Minute, url)
-	if err != nil {
-		log.SugaredLogger.Warnf("预缓存东财 Cookie 失败：%v", err)
-	} else {
-		log.SugaredLogger.Info("东财 Cookie 预缓存完成")
-	}
 }
 
 func updateMultipleModel() {
@@ -541,7 +527,7 @@ func checkDir(dir string) {
 		// 正式密钥只经 ldflags（-X main.BuildKey=...）注入，不落仓库；缺失时只能用占位密钥，
 		// 此时赞助码必然校验失败（历史上表现为"Windows 能验证、mac 不能"，因为 mac 走 CI）。
 		// 这里显式告警，避免发布出一个赞助码不可用的包。
-		BuildKey = data.DefaultSponsorAESKeyHex
+		BuildKey = sponsor.DefaultSponsorAESKeyHex
 		log.SugaredLogger.Warnf("BuildKey 未注入，已回退到占位密钥，赞助码校验将失败；" +
 			"正式发布请使用 -ldflags \"-X main.BuildKey=...\" 构建")
 	}

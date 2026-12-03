@@ -1,4 +1,7 @@
-package data
+// Package sponsor 赞助码解析与 VIP 权益判定域；
+// 依赖 stockdata.GetSettingConfig 读取赞助码配置；
+// 被 app 层、ai-assistant-web、stock 子包引用。
+package sponsor
 
 import (
 	"crypto/ed25519"
@@ -14,6 +17,7 @@ import (
 
 	"github.com/duke-git/lancet/v2/convertor"
 	"github.com/duke-git/lancet/v2/cryptor"
+	stockdata "go-stock/backend/data"
 	"go-stock/backend/logger"
 )
 
@@ -255,7 +259,7 @@ func evaluateSponsorVip(info map[string]any, now time.Time) SponsorVipStatus {
 
 // EffectiveSponsorVipStatus 解密本地配置中的赞助码并返回完整判定结果（含未生效原因）。
 func EffectiveSponsorVipStatus() SponsorVipStatus {
-	sponsorCode := strings.TrimSpace(GetSettingConfig().SponsorCode)
+	sponsorCode := strings.TrimSpace(stockdata.GetSettingConfig().SponsorCode)
 	if sponsorCode == "" {
 		return SponsorVipStatus{Reason: "未配置赞助码"}
 	}

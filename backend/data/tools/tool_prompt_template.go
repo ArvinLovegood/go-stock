@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	stockdata "go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	toolkit "go-stock/backend/data/toolkit"
 	"go-stock/backend/models"
 	"strconv"
@@ -25,7 +26,7 @@ func handleListPromptTemplates(o *stockdata.OpenAi, funcArguments string, ctx *t
 	stockdata.SendToolCallLog(ctx, "ListPromptTemplates", funcArguments)
 	name := gjson.Get(funcArguments, "name").String()
 	promptType := gjson.Get(funcArguments, "type").String()
-	templates := stockdata.NewPromptTemplateApi().GetPromptTemplates(name, promptType)
+	templates := assistant.NewPromptTemplateApi().GetPromptTemplates(name, promptType)
 
 	// 构建精简摘要列表（不含 content 全文，避免占用过多 token）
 	type summary struct {
@@ -69,7 +70,7 @@ func handleGetPromptTemplate(o *stockdata.OpenAi, funcArguments string, ctx *too
 			ctx.CurrentCallID, ctx.FuncName, funcArguments, "参数 id 不能为空且必须为正整数")
 		return nil
 	}
-	content := stockdata.NewPromptTemplateApi().GetPromptTemplateByID(int(id))
+	content := assistant.NewPromptTemplateApi().GetPromptTemplateByID(int(id))
 	if content == "" {
 		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
 			ctx.CurrentCallID, ctx.FuncName, funcArguments, fmt.Sprintf("未找到 id=%d 的提示词模板", id))
@@ -114,7 +115,7 @@ func handleSavePromptTemplate(o *stockdata.OpenAi, funcArguments string, ctx *to
 		template.ID = int(id)
 	}
 
-	result := stockdata.NewPromptTemplateApi().AddPrompt(template)
+	result := assistant.NewPromptTemplateApi().AddPrompt(template)
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
 		ctx.CurrentCallID, ctx.FuncName, funcArguments, result)
 	return nil
@@ -133,7 +134,7 @@ func handleDeletePromptTemplate(o *stockdata.OpenAi, funcArguments string, ctx *
 			ctx.CurrentCallID, ctx.FuncName, funcArguments, "参数 id 不能为空且必须为正整数")
 		return nil
 	}
-	result := stockdata.NewPromptTemplateApi().DelPrompt(uint(id))
+	result := assistant.NewPromptTemplateApi().DelPrompt(uint(id))
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
 		ctx.CurrentCallID, ctx.FuncName, funcArguments, result)
 	return nil

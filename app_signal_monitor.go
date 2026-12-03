@@ -7,6 +7,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"go-stock/backend/data"
+	"go-stock/backend/data/notify"
 	signalapi "go-stock/backend/data/signal"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -89,7 +90,7 @@ func (a *App) NotifySignal(title, content, plain string, channels []string) stri
 	toastText := orDefault(plain, title)
 
 	if send(NotifyChannelApp) {
-		go data.NewAlertWindowsApi("go-stock买卖点信号", title, toastText, "").SendNotification()
+		go notify.NewAlertWindowsApi("go-stock买卖点信号", title, toastText, "").SendNotification()
 		go runtime.EventsEmit(a.ctx, "newsPush", map[string]any{
 			"time":    title,
 			"isRed":   true,
@@ -98,10 +99,10 @@ func (a *App) NotifySignal(title, content, plain string, channels []string) stri
 		})
 	}
 	if send(NotifyChannelFeishu) {
-		go data.NewFeishuAPI().SendToFeishu(title, content)
+		go notify.NewFeishuAPI().SendToFeishu(title, content)
 	}
 	if send(NotifyChannelDingDing) {
-		go data.NewDingDingAPI().SendToDingDing(title, content)
+		go notify.NewDingDingAPI().SendToDingDing(title, content)
 	}
 	return "ok"
 }

@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
+	"go-stock/backend/data/notify"
 	stockcode "go-stock/backend/data/code"
 	emapi "go-stock/backend/data/eastmoney"
 	httpclient "go-stock/backend/data/httpclient"
@@ -1201,7 +1203,7 @@ func GetAllDataTools() []tool.BaseTool {
 				pageSize = 10
 			}
 
-			pageData, svcErr := data.NewAIResponseResultService().GetAIResponseResultList(models.AIResponseResultQuery{
+			pageData, svcErr := assistant.NewAIResponseResultService().GetAIResponseResultList(models.AIResponseResultQuery{
 				StockCode: stockCode,
 				StockName: stockName,
 				Question:  question,
@@ -1336,7 +1338,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if message == "" {
 				return "消息内容不能为空", nil
 			}
-			result := data.NewDingDingAPI().SendToDingDing("通知", message)
+			result := notify.NewDingDingAPI().SendToDingDing("通知", message)
 			return result, nil
 		},
 	))
@@ -1362,7 +1364,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if title == "" || message == "" {
 				return "标题和消息内容不能为空", nil
 			}
-			result := data.NewDingDingAPI().SendToDingDing(title, message)
+			result := notify.NewDingDingAPI().SendToDingDing(title, message)
 			return result, nil
 		},
 	))
@@ -1382,7 +1384,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if message == "" {
 				return "消息内容不能为空", nil
 			}
-			result := data.NewFeishuAPI().SendToFeishu("通知", message)
+			result := notify.NewFeishuAPI().SendToFeishu("通知", message)
 			return result, nil
 		},
 	))
@@ -1408,7 +1410,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if title == "" || message == "" {
 				return "标题和消息内容不能为空", nil
 			}
-			result := data.NewFeishuAPI().SendToFeishu(title, message)
+			result := notify.NewFeishuAPI().SendToFeishu(title, message)
 			return result, nil
 		},
 	))
@@ -6698,7 +6700,7 @@ func GetAllDataTools() []tool.BaseTool {
 		func(args string) (string, error) {
 			name := gjson.Get(args, "name").String()
 			promptType := gjson.Get(args, "type").String()
-			templates := data.NewPromptTemplateApi().GetPromptTemplates(name, promptType)
+			templates := assistant.NewPromptTemplateApi().GetPromptTemplates(name, promptType)
 			type summary struct {
 				ID        int    `json:"id"`
 				Name      string `json:"name"`
@@ -6741,7 +6743,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if id <= 0 {
 				return "参数 id 不能为空且必须为正整数", nil
 			}
-			content := data.NewPromptTemplateApi().GetPromptTemplateByID(int(id))
+			content := assistant.NewPromptTemplateApi().GetPromptTemplateByID(int(id))
 			if content == "" {
 				return fmt.Sprintf("未找到 id=%d 的提示词模板", id), nil
 			}
@@ -6793,7 +6795,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if id := gjson.Get(args, "id").Int(); id > 0 {
 				template.ID = int(id)
 			}
-			result := data.NewPromptTemplateApi().AddPrompt(template)
+			result := assistant.NewPromptTemplateApi().AddPrompt(template)
 			return result, nil
 		},
 	))
@@ -6813,7 +6815,7 @@ func GetAllDataTools() []tool.BaseTool {
 			if id <= 0 {
 				return "参数 id 不能为空且必须为正整数", nil
 			}
-			result := data.NewPromptTemplateApi().DelPrompt(uint(id))
+			result := assistant.NewPromptTemplateApi().DelPrompt(uint(id))
 			return result, nil
 		},
 	))

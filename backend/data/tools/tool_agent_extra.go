@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	stockdata "go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	stockcode "go-stock/backend/data/code"
 	emapi "go-stock/backend/data/eastmoney"
 	fundapi "go-stock/backend/data/fund"
@@ -251,7 +252,7 @@ func handleGetAIAnalysisHistory(o *stockdata.OpenAi, funcArguments string, ctx *
 	if pageSize <= 0 {
 		pageSize = 10
 	}
-	res, _ := stockdata.NewAIResponseResultService().GetAIResponseResultList(models.AIResponseResultQuery{
+	res, _ := assistant.NewAIResponseResultService().GetAIResponseResultList(models.AIResponseResultQuery{
 		StockCode: stockCode,
 		StockName: stockName,
 		Question:  question,

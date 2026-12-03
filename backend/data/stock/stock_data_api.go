@@ -14,6 +14,7 @@ import (
 	fundapi "go-stock/backend/data/fund"
 	httpclient "go-stock/backend/data/httpclient"
 	klineapi "go-stock/backend/data/kline"
+	"go-stock/backend/data/sponsor"
 	textutil "go-stock/backend/data/textutil"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
@@ -322,7 +323,7 @@ func (receiver StockDataApi) Follow(stockCode string) string {
 	db.Dao.Model(&stockdata.FollowedStock{}).Where("is_del = ?", 0).Count(&count)
 	//logger.SugaredLogger.Errorf("Follow-count %v", count)
 	// VIP 用户（有效期内）不限制关注数量，非 VIP 用户最多关注 63 只
-	if _, active := stockdata.EffectiveSponsorVipLevel(); !active && count >= 63 {
+	if _, active := sponsor.EffectiveSponsorVipLevel(); !active && count >= 63 {
 		return "最多只能关注63只股票，升级VIP后不限数量"
 	}
 

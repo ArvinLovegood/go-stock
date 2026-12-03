@@ -9,6 +9,7 @@ import (
 	"time"
 
 	stockdata "go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	stockcode "go-stock/backend/data/code"
 	emapi "go-stock/backend/data/eastmoney"
 	futures "go-stock/backend/data/futures"
@@ -101,7 +102,7 @@ func NewSummaryStockNewsStreamWithTools(o *stockdata.OpenAi, userQuestion string
 		if sysPromptId == nil || *sysPromptId == 0 {
 			sysPrompt = o.Prompt
 		} else {
-			sysPrompt = stockdata.NewPromptTemplateApi().GetPromptTemplateByID(*sysPromptId)
+			sysPrompt = assistant.NewPromptTemplateApi().GetPromptTemplateByID(*sysPromptId)
 		}
 		if sysPrompt == "" {
 			sysPrompt = o.Prompt
@@ -249,7 +250,7 @@ func NewSummaryStockNewsStream(o *stockdata.OpenAi, userQuestion string, sysProm
 		if sysPromptId == nil || *sysPromptId == 0 {
 			sysPrompt = o.Prompt
 		} else {
-			sysPrompt = stockdata.NewPromptTemplateApi().GetPromptTemplateByID(*sysPromptId)
+			sysPrompt = assistant.NewPromptTemplateApi().GetPromptTemplateByID(*sysPromptId)
 		}
 		if sysPrompt == "" {
 			sysPrompt = o.Prompt
@@ -400,7 +401,7 @@ func NewChatStream(o *stockdata.OpenAi, stock, stockCode, userQuestion string, s
 		if sysPromptId == nil || *sysPromptId == 0 {
 			sysPrompt = o.Prompt
 		} else {
-			sysPrompt = stockdata.NewPromptTemplateApi().GetPromptTemplateByID(*sysPromptId)
+			sysPrompt = assistant.NewPromptTemplateApi().GetPromptTemplateByID(*sysPromptId)
 		}
 		if sysPrompt == "" {
 			sysPrompt = o.Prompt

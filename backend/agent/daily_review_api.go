@@ -11,6 +11,7 @@ import (
 
 	"go-stock/backend/data"
 	emapi "go-stock/backend/data/eastmoney"
+	"go-stock/backend/data/notify"
 	stockapi "go-stock/backend/data/stock"
 	llmapi "go-stock/backend/data/llm"
 	"go-stock/backend/db"
@@ -453,13 +454,13 @@ func pushReportExternal(title, content string, pushFeishu, pushDingDing bool) {
 		if utf8.RuneCountInString(msg) > 3000 {
 			msg = string([]rune(msg)[:3000]) + "\n\n...(内容过长已截断，完整报告请查看软件)"
 		}
-		go data.NewFeishuAPI().SendToFeishu(title, msg)
+		go notify.NewFeishuAPI().SendToFeishu(title, msg)
 	}
 	if pushDingDing {
 		msg := content
 		if utf8.RuneCountInString(msg) > 3000 {
 			msg = string([]rune(msg)[:3000])
 		}
-		go data.NewDingDingAPI().SendToDingDing(title, msg)
+		go notify.NewDingDingAPI().SendToDingDing(title, msg)
 	}
 }

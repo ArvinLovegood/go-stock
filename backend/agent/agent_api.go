@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"go-stock/backend/agent/tools"
 	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	httpclient "go-stock/backend/data/httpclient"
 	"go-stock/backend/logger"
 	"io"
@@ -463,7 +464,7 @@ func (receiver StockAiAgent) ChatWithContext(ctx context.Context, req ChatReques
 			UserPrompt:       question,
 			SysPromptId:      metaSysPromptId,
 			SysPromptVersion: metaSysPromptVersion,
-			SysPromptHash:    data.ShortPromptHash(strategyPrompt),
+			SysPromptHash:    assistant.ShortPromptHash(strategyPrompt),
 			SkillId:          skillDirName,
 			IsPromptBacktest: isBacktest,
 		})

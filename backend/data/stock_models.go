@@ -6,36 +6,21 @@ package data
 //  1. Wails 绑定类型（frontend/wailsjs/go/models.ts 的 namespace data）必须定义在 package data：
 //     StockInfo、StockBasic、FollowedStock、TradingRecord*、KLineData、Group、GroupStock、Concept、ConceptStock、
 //     StockChangeItem、StockChangesResponse、FuturesPosition* 等；
-//  2. 被 data 包留存代码或其他子包引用的共享类型：StockDataApi（export_table_api.go 与 eastmoney_bridge.go
-//     中 F10 相关方法仍以它为接收者）、Tushare 请求/响应类型（tushare_data_api.go 使用）、IndexBasic（openai_crawler.go）、
-//     MinuteData（binance_bridge.go）、AllStockInfoQuery / AllStockInfoPageData、StockBoardInfo、盘口变动统计类型、
-//     HolidayDayInfo（stock 子包 HolidayInfoOn 的返回类型，见 stock_bridge.go）。
+//  2. 被 data 包留存代码或其他子包引用的共享类型：Tushare 请求/响应类型（tushare_data_api.go 使用）、
+//     IndexBasic（openai_crawler.go）、MinuteData（binance_bridge.go）、AllStockInfoQuery / AllStockInfoPageData、
+//     StockBoardInfo、盘口变动统计类型、HolidayDayInfo（stock 子包 HolidayInfoOn 的返回类型，见 stock_bridge.go）。
 //
-// StockDataApi 在 data 侧只保留表格导出与东财 F10 方法：股票行情实现位于 backend/data/stock
-// （stock.StockDataApi），需要这些方法的调用方请直接使用 stockapi.NewStockDataApi()。
+// 表格导出能力由 export_table_api.go 的包级函数 BuildTableXLSX 提供；股票行情实现位于
+// backend/data/stock（stock.StockDataApi），需要这些能力的调用方请直接使用 stockapi.NewStockDataApi()。
 
 import (
 	"time"
 
-	httpclient "go-stock/backend/data/httpclient"
 	"go-stock/backend/models"
 
-	"github.com/go-resty/resty/v2"
 	"gorm.io/gorm"
 	"gorm.io/plugin/soft_delete"
 )
-
-type StockDataApi struct {
-	client *resty.Client
-	config *SettingConfig
-}
-
-func NewStockDataApi() *StockDataApi {
-	return &StockDataApi{
-		client: httpclient.SharedHTTPClient,
-		config: GetSettingConfig(),
-	}
-}
 
 type StockInfo struct {
 	gorm.Model

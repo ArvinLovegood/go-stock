@@ -1,13 +1,15 @@
-package data
+package toolkit
 
 import (
 	"math"
 	"sort"
 )
 
+// MASS 指标纯计算，无外部依赖；signal 与 futures 子包共用，故置于零依赖的 toolkit。
+//
 // Mass Index(9,9,25) 指标算法（纯计算，无行情/网络依赖）。
 // 原位于 okx_mass_gate.go；因 A 股爆量回测（mass_backtest.go）与爆量区扫描
-//（mass_zone_scanner.go）复用同一算法，故抽到 data 包并导出。
+//（mass_zone_scanner.go）复用同一算法，故抽包导出。
 // OKX 信号自动交易的闸门状态机（行情拉取+缓存+状态判定）在 backend/data/futures
 // 包的 mass_gate.go 中，二者口径一致。
 //

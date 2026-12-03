@@ -2,6 +2,7 @@ package tools
 
 import (
 	stockdata "go-stock/backend/data"
+	notify "go-stock/backend/data/notify"
 	toolkit "go-stock/backend/data/toolkit"
 	"strings"
 	"time"
@@ -42,7 +43,7 @@ func handleSendToDingDing(o *stockdata.OpenAi, funcArguments string, ctx *toolki
 		)
 		return nil
 	}
-	result := stockdata.NewDingDingAPI().SendToDingDing(title, message)
+	result := notify.NewDingDingAPI().SendToDingDing(title, message)
 	toolkit.AppendToolMessages(
 		ctx.Messages,
 		ctx.CurrentAIContent.String(),

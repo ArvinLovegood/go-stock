@@ -1,9 +1,10 @@
 package data
 
-// 东方财富域经由 Wails 绑定暴露给前端、或被 data 留存代码签名引用的数据类型。
+// 东方财富域经由 Wails 绑定暴露给前端的数据类型。
 // Wails 按类型所在包生成前端 TS 命名空间（见 frontend/wailsjs/go/models.ts 的 namespace data），
 // 这些类型必须留在 data 包；东财数据抓取逻辑已拆至 backend/data/eastmoney，通过 data.HotMoneySeatFile 等引用。
-// 以下定义原样迁自 lhb_seat_api.go / f10_data_api.go。
+// 本文件现仅剩 HotMoney 游资席位类型；东财 F10 接口响应结构（F10GenericResp、HKF10MainIndicatorResp 等）
+// 已下沉至 backend/data/eastmoney/f10_types.go，仅供该子包使用。
 
 // ---------- 游资席位名录（lhb_seat_api.go） ----------
 
@@ -65,38 +66,4 @@ type HotMoneySeatFile struct {
 	RemoteURL    string               `json:"remoteUrl"`
 	HotMoneyList []HotMoneySeat       `json:"hot_money_list"`
 	SpecialSeats HotMoneySpecialSeats `json:"special_seats"`
-}
-
-// ---------- 东财 F10 响应结构（f10_data_api.go） ----------
-// StockDataApi 上的 F10 方法必须留在 data（Go 不允许在子包为 data 类型定义方法），
-// 其签名引用以下类型，故类型随方法留在 data；方法体见 backend/data/eastmoney.F10Api。
-
-type F10GenericResp struct {
-	Version string     `json:"version"`
-	Result  *F10Result `json:"result"`
-	Success bool       `json:"success"`
-	Message string     `json:"message"`
-	Code    int        `json:"code"`
-}
-
-type F10Result struct {
-	Count int              `json:"count"`
-	Data  []map[string]any `json:"data"`
-}
-
-// HKF10MainIndicatorResp 东方财富港股F10主要指标接口响应。
-// 数据结构为二维数组（rows × cols），每行第一项为日期/分组名，其余为指标值。
-// 接口示例：http://emweb.securities.eastmoney.com/PC_HKF10/NewFinancialAnalysis/GetZYZB?code=00700
-// 返回 data 含两个键：zyzb_an（年度，仅年报）和 zyzb_abgq（报告期，全部季度）。
-// 每个二维数组首行为列头（含 "每股指标"/"成长能力指标"/"盈利能力指标"/"盈利质量指标"/"财务风险指标" 等分组列），
-// 数据行的对应列重复出现同一日期，渲染时需折叠为单一日期列。
-type HKF10MainIndicatorResp struct {
-	Status int               `json:"status"`
-	Msg    string            `json:"msg"`
-	Data   *HKF10MainIndData `json:"data"`
-}
-
-type HKF10MainIndData struct {
-	Abgq [][]string `json:"zyzb_abgq"` // 报告期（全部季度，最新在前）
-	An   [][]string `json:"zyzb_an"`   // 年度（仅年报，最新在前）
 }

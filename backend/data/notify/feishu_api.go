@@ -1,4 +1,5 @@
-package data
+// 本包为消息通知域——飞书 / 钉钉机器人与系统弹窗通知；依赖 stockdata 读取设置；被 app 层、agent、tools 子包引用。
+package notify
 
 import (
 	"crypto/hmac"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	stockdata "go-stock/backend/data"
 	httpclient "go-stock/backend/data/httpclient"
 	"go-stock/backend/logger"
 
@@ -35,7 +37,7 @@ func NewFeishuAPI() *FeishuAPI {
 
 // SendFeishuMessage 直接 POST 原始 message 体到飞书 webhook（对齐 SendDingDingMessage，供前端测试/原始发送）
 func (FeishuAPI) SendFeishuMessage(message string) string {
-	cfg := GetSettingConfig()
+	cfg := stockdata.GetSettingConfig()
 	if cfg == nil || !cfg.FeishuPushEnable {
 		return "飞书推送未开启"
 	}
@@ -117,7 +119,7 @@ func feishuCode(body string) int {
 
 // SendToFeishu 构造 interactive 卡片消息（header 标题 + markdown 内容 + @所有人）发送到飞书机器人
 func (f FeishuAPI) SendToFeishu(title, message string) string {
-	cfg := GetSettingConfig()
+	cfg := stockdata.GetSettingConfig()
 	if cfg == nil || !cfg.FeishuPushEnable {
 		return "飞书推送未开启"
 	}

@@ -11,8 +11,10 @@ import (
 	"unicode/utf8"
 
 	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	llmapi "go-stock/backend/data/llm"
 	markdownapi "go-stock/backend/data/markdown"
+	"go-stock/backend/data/notify"
 	toolkit "go-stock/backend/data/toolkit"
 	toolsapi "go-stock/backend/data/tools"
 	"go-stock/backend/logger"
@@ -478,7 +480,7 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig
 	// 加载系统提示词（配置了 sysPromptId 则用配置的，否则用默认）
 	sysPrompt := ""
 	if ai.sysPromptId > 0 {
-		sysPrompt = data.NewPromptTemplateApi().GetPromptTemplateByID(ai.sysPromptId)
+		sysPrompt = assistant.NewPromptTemplateApi().GetPromptTemplateByID(ai.sysPromptId)
 	}
 	if sysPrompt == "" {
 		sysPrompt = "你是一个专业的股票分析助手。请通过工具调用获取实时数据，给出专业的分析。如果无法获取实时数据，请根据你的知识给出参考性分析，并明确说明数据可能不是最新的。"
@@ -1379,16 +1381,16 @@ func buildReplyCard(content string) string {
 // buildReplyCardWithTitle 构造带自定义标题的 interactive 卡片 JSON 2.0
 // 用于内容拆分时在标题中显示「（1/2）」「（2/2）」等续篇指示
 func buildReplyCardWithTitle(content, title string) string {
-	card := data.FeishuCard{
+	card := notify.FeishuCard{
 		Schema: "2.0",
-		Header: &data.FeishuHeader{
-			Title: data.FeishuHeaderText{
+		Header: &notify.FeishuHeader{
+			Title: notify.FeishuHeaderText{
 				Tag:     "plain_text",
 				Content: title,
 			},
 		},
-		Body: data.FeishuCardBody{
-			Elements: []data.FeishuElement{
+		Body: notify.FeishuCardBody{
+			Elements: []notify.FeishuElement{
 				{
 					Tag:     "markdown",
 					Content: content,

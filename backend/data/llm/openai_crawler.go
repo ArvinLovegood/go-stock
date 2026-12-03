@@ -8,6 +8,7 @@ import (
 	"time"
 
 	stockdata "go-stock/backend/data"
+	crawler "go-stock/backend/data/crawler"
 	stockcode "go-stock/backend/data/code"
 	httpclient "go-stock/backend/data/httpclient"
 	textutil "go-stock/backend/data/textutil"
@@ -35,11 +36,11 @@ func SearchGuShiTongStockInfo(stock string, crawlTimeOut int64) *[]string {
 	if stockcode.IsBitgetFuturesCode(stock) {
 		return &[]string{}
 	}
-	crawlerAPI := stockdata.CrawlerApi{}
+	crawlerAPI := crawler.CrawlerApi{}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(crawlTimeOut)*time.Second)
 	defer cancel()
 
-	crawlerAPI = crawlerAPI.NewCrawler(ctx, stockdata.CrawlerBaseInfo{
+	crawlerAPI = crawlerAPI.NewCrawler(ctx, crawler.CrawlerBaseInfo{
 		Name:    "百度股市通",
 		BaseUrl: "https://gushitong.baidu.com",
 		Headers: map[string]string{"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36 Edg/133.0.0.0"},
@@ -103,8 +104,8 @@ func GetFinancialReportsByXUEQIU(stockCode string, crawlTimeOut int64) *[]string
 	}
 	url := fmt.Sprintf("https://xueqiu.com/snowman/S/%s/detail#/ZYCWZB", stockCode)
 	waitVisible := "div.tab-table-responsive table"
-	crawlerAPI := stockdata.CrawlerApi{}
-	crawlerBaseInfo := stockdata.CrawlerBaseInfo{
+	crawlerAPI := crawler.CrawlerApi{}
+	crawlerBaseInfo := crawler.CrawlerBaseInfo{
 		Name:        "TestCrawler",
 		Description: "Test Crawler Description",
 		BaseUrl:     "https://xueqiu.com",
@@ -155,8 +156,8 @@ func GetFinancialReports(stockCode string, crawlTimeOut int64) *[]string {
 
 	//logger.SugaredLogger.Infof("GetFinancialReports搜索股票-%s: %s", stockCode, url)
 
-	crawlerAPI := stockdata.CrawlerApi{}
-	crawlerBaseInfo := stockdata.CrawlerBaseInfo{
+	crawlerAPI := crawler.CrawlerApi{}
+	crawlerBaseInfo := crawler.CrawlerBaseInfo{
 		Name:        "TestCrawler",
 		Description: "Test Crawler Description",
 		BaseUrl:     "https://emweb.securities.eastmoney.com",

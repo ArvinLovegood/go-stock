@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	stockdata "go-stock/backend/data"
+	crawler "go-stock/backend/data/crawler"
 	httpclient "go-stock/backend/data/httpclient"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
@@ -1269,7 +1270,7 @@ func (m MarketNewsApi) XUEQIUHotStock(size int, marketType string) *[]models.Hot
 
 	const maxRetries = 2
 	for attempt := 0; attempt < maxRetries; attempt++ {
-		cookieHeader, cookieErr := stockdata.FetchXueqiuCookiesViaChromedp("", 30*time.Second, "https://xueqiu.com/hq#hot")
+		cookieHeader, cookieErr := crawler.FetchXueqiuCookiesViaChromedp("", 30*time.Second, "https://xueqiu.com/hq#hot")
 		if cookieErr != nil {
 			logger.SugaredLogger.Warnf("雪球 chromedp 获取 cookie 失败 (attempt %d): %v", attempt+1, cookieErr)
 		}
@@ -1287,7 +1288,7 @@ func (m MarketNewsApi) XUEQIUHotStock(size int, marketType string) *[]models.Hot
 		if err != nil {
 			logger.SugaredLogger.Errorf("XUEQIUHotStock err (attempt %d):%s", attempt+1, err.Error())
 			if attempt < maxRetries-1 {
-				stockdata.InvalidateXueqiuCookieCache()
+				crawler.InvalidateXueqiuCookieCache()
 				time.Sleep(time.Second)
 				continue
 			}
@@ -1296,7 +1297,7 @@ func (m MarketNewsApi) XUEQIUHotStock(size int, marketType string) *[]models.Hot
 		if res.ErrorCode != 0 {
 			logger.SugaredLogger.Errorf("XUEQIUHotStock API error (attempt %d): code=%d, desc=%s", attempt+1, res.ErrorCode, res.ErrorDescription)
 			if attempt < maxRetries-1 {
-				stockdata.InvalidateXueqiuCookieCache()
+				crawler.InvalidateXueqiuCookieCache()
 				time.Sleep(time.Second)
 				continue
 			}
@@ -1308,7 +1309,7 @@ func (m MarketNewsApi) XUEQIUHotStock(size int, marketType string) *[]models.Hot
 }
 
 func (m MarketNewsApi) HotEvent(size int) *[]models.HotEvent {
-	cookieHeader, cookieErr := stockdata.FetchXueqiuCookiesViaChromedp("", 30*time.Second, "https://xueqiu.com/hq#hot")
+	cookieHeader, cookieErr := crawler.FetchXueqiuCookiesViaChromedp("", 30*time.Second, "https://xueqiu.com/hq#hot")
 	if cookieErr != nil {
 		logger.SugaredLogger.Warnf("雪球 chromedp 获取 cookie 失败: %v", cookieErr)
 	}

@@ -46,7 +46,7 @@ func leafColumns(cols []ExportTableColumn) []ExportTableColumn {
 // BuildTableXLSX 将表格数据生成为 xlsx 字节。
 // 二级表头：第一行父表头（跨子列合并居中），第二行子表头；一级表头只占第一行，
 // 数据从二级表头场景的第三行、一级表头场景的第二行开始。
-func (receiver StockDataApi) BuildTableXLSX(table ExportTableData) ([]byte, error) {
+func BuildTableXLSX(table ExportTableData) ([]byte, error) {
 	if len(table.Columns) == 0 {
 		return nil, fmt.Errorf("导出失败：列定义为空")
 	}

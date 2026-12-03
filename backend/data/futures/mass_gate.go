@@ -4,11 +4,11 @@ import (
 	"sync"
 	"time"
 
-	"go-stock/backend/data"
+	toolkit "go-stock/backend/data/toolkit"
 )
 
 // 信号自动交易的 Mass Index 反转闸门（状态机 + 行情拉取 + 缓存）。
-// 纯算法（MI 计算/自适应阈值/尾部状态判定）在 data 包 mass_gate_algo.go，
+// 纯算法（MI 计算/自适应阈值/尾部状态判定）在零依赖的 toolkit 包 mass_index.go，
 // A 股爆量回测与爆量区扫描直接复用；本文件只负责 OKX 行情接入。
 //
 // 该指标只描述「区间扩张是否已衰竭」，本身不指明方向，因此不适合当作方向过滤，
@@ -45,7 +45,7 @@ var (
 // okxMassGateState 返回该合约自身 1H 的 Mass Index 闸门状态与该合约自适应阈值，结果按合约缓存 5 分钟。
 func okxMassGateState(instId string) (state int, enter, exit float64) {
 	if instId == "" {
-		return okxMassNormal, data.MassEnter, data.MassExit
+		return okxMassNormal, toolkit.MassEnter, toolkit.MassExit
 	}
 	okxMassGateMu.Lock()
 	if e, ok := okxMassGateCache[instId]; ok && time.Now().Before(e.expiry) {
@@ -55,7 +55,7 @@ func okxMassGateState(instId string) (state int, enter, exit float64) {
 	okxMassGateMu.Unlock()
 
 	state = okxMassNormal
-	enter, exit = data.MassEnter, data.MassExit
+	enter, exit = toolkit.MassEnter, toolkit.MassExit
 	highs := make([]float64, 0, 600)
 	lows := make([]float64, 0, 600)
 	for _, c := range okxMassCandles(instId) {
@@ -67,10 +67,10 @@ func okxMassGateState(instId string) (state int, enter, exit float64) {
 		lows = append(lows, c.Low)
 	}
 	if len(highs) > 0 {
-		mass := data.MassIndex(highs, lows)
+		mass := toolkit.MassIndex(highs, lows)
 		// 阈值只取决于分布、与当前是否在窗口内无关，故先算阈值再判状态
-		enter, exit = data.MassAdaptiveThresholds(mass)
-		state = data.MassTailState(mass, enter, exit, data.MassCoolBars)
+		enter, exit = toolkit.MassAdaptiveThresholds(mass)
+		state = toolkit.MassTailState(mass, enter, exit, toolkit.MassCoolBars)
 	}
 
 	okxMassGateMu.Lock()

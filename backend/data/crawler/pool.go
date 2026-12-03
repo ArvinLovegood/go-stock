@@ -1,12 +1,18 @@
-package data
+package crawler
+
+// 爬虫域（浏览器池）：BrowserPool 基于 chromedp 的浏览器实例池。
+// 依赖方向：crawler -> data（经 stockdata 别名取配置 GetSettingConfig），供本包 CrawlerApi 使用；
+// data 根目录不得反向 import 本包（会成环）。
 
 import (
 	"context"
-	"go-stock/backend/logger"
 	"sync"
 	"time"
 
 	"github.com/chromedp/chromedp"
+
+	stockdata "go-stock/backend/data"
+	"go-stock/backend/logger"
 )
 
 // BrowserPool 浏览器池结构
@@ -20,8 +26,8 @@ type BrowserPool struct {
 func NewBrowserPool(size int) *BrowserPool {
 	pool := make(chan *context.Context, size)
 	for i := 0; i < size; i++ {
-		path := GetSettingConfig().BrowserPath
-		crawlTimeOut := GetSettingConfig().CrawlTimeOut
+		path := stockdata.GetSettingConfig().BrowserPath
+		crawlTimeOut := stockdata.GetSettingConfig().CrawlTimeOut
 		if crawlTimeOut < 15 {
 			crawlTimeOut = 30
 		}

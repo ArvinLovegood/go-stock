@@ -657,11 +657,11 @@ func f10SortedCols(data []map[string]any, ordered []string) []string {
 	return result
 }
 
-func f10GenericToMarkdown(title string, resp *stockdata.F10GenericResp) string {
+func f10GenericToMarkdown(title string, resp *F10GenericResp) string {
 	return f10GenericToMarkdownOrdered(title, resp, nil)
 }
 
-func f10GenericToMarkdownOrdered(title string, resp *stockdata.F10GenericResp, colOrder []string) string {
+func f10GenericToMarkdownOrdered(title string, resp *F10GenericResp, colOrder []string) string {
 	if resp == nil || resp.Result == nil || len(resp.Result.Data) == 0 {
 		return fmt.Sprintf("## %s\n\n暂无数据", title)
 	}
@@ -720,10 +720,10 @@ func f10GenericToMarkdownOrdered(title string, resp *stockdata.F10GenericResp, c
 	return sb.String()
 }
 
-func (receiver F10Api) GetStockLatestFinance(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockLatestFinance(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_PCF10_FINANCEMAINFINADATA&columns=SECUCODE%2CSECURITY_CODE%2CSECURITY_NAME_ABBR%2CREPORT_DATE%2CREPORT_TYPE%2CEPSJB%2CEPSKCJB%2CEPSXS%2CBPS%2CMGZBGJ%2CMGWFPLR%2CMGJYXJJE%2CTOTAL_OPERATEINCOME%2CTOTAL_OPERATEINCOME_LAST%2CPARENT_NETPROFIT%2CPARENT_NETPROFIT_LAST%2CKCFJCXSYJLR%2CKCFJCXSYJLR_LAST%2CROEJQ%2CROEJQ_LAST%2CXSMLL%2CXSMLL_LAST%2CZCFZL%2CZCFZL_LAST%2CYYZSRGDHBZC_LAST%2CYYZSRGDHBZC%2CNETPROFITRPHBZC%2CNETPROFITRPHBZC_LAST%2CKFJLRGDHBZC%2CKFJLRGDHBZC_LAST%2CTOTALOPERATEREVETZ%2CTOTALOPERATEREVETZ_LAST%2CPARENTNETPROFITTZ%2CPARENTNETPROFITTZ_LAST%2CKCFJCXSYJLRTZ%2CKCFJCXSYJLRTZ_LAST%2CTOTAL_SHARE%2CFREE_SHARE%2CEPSJB_PL%2CBPS_PL%2CFORMERNAME&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)&sortTypes=-1&sortColumns=REPORT_DATE&pageNumber=1&pageSize=1&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -731,10 +731,10 @@ func (receiver F10Api) GetStockLatestFinance(stockCode string) (*stockdata.F10Ge
 	return &data, nil
 }
 
-func (receiver F10Api) GetStockQtrMainFinance(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockQtrMainFinance(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_F10_QTR_MAINFINADATA&columns=SECUCODE%2CSECURITY_CODE%2CSECURITY_NAME_ABBR%2CORG_CODE%2CREPORT_DATE%2CEPSJB%2CBPS%2CPER_CAPITAL_RESERVE%2CPER_UNASSIGN_PROFIT%2CPER_NETCASH%2CTOTALOPERATEREVE%2CGROSS_PROFIT%2CPARENTNETPROFIT%2CDEDU_PARENT_PROFIT%2CTOTALOPERATEREVETZ%2CPARENTNETPROFITTZ%2CDPNP_YOY_RATIO%2CYYZSRGDHBZC%2CNETPROFITRPHBZC%2CKFJLRGDHBZC%2CROE_DILUTED%2CJROA%2CNET_PROFIT_RATIO%2CGROSS_PROFIT_RATIO&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)&pageNumber=1&pageSize=9&sortTypes=-1&sortColumns=REPORT_DATE&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -742,10 +742,10 @@ func (receiver F10Api) GetStockQtrMainFinance(stockCode string) (*stockdata.F10G
 	return &data, nil
 }
 
-func (receiver F10Api) GetStockOrgPredict(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockOrgPredict(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_HSF10_RES_ORGPREDICT&columns=SECUCODE%2CSECURITY_CODE%2CSECURITY_NAME_ABBR%2CPUBLISH_DATE%2CORG_CODE%2CORG_NAME_ABBR%2CYEAR1%2CYEAR_MARK1%2CEPS1%2CPE1%2CYEAR2%2CYEAR_MARK2%2CEPS2%2CPE2%2CYEAR3%2CYEAR_MARK3%2CEPS3%2CPE3%2CYEAR4%2CYEAR_MARK4%2CEPS4%2CPE4&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)&pageNumber=1&pageSize=200&sortTypes=&sortColumns=&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -753,10 +753,10 @@ func (receiver F10Api) GetStockOrgPredict(stockCode string) (*stockdata.F10Gener
 	return &data, nil
 }
 
-func (receiver F10Api) GetStockPredictSummary(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockPredictSummary(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_HSF10_RESPREDICT_STATISTICS&columns=SECUCODE%2CSECURITY_CODE%2CSECURITY_NAME_ABBR%2CYEAR%2CYEAR_MARK%2CEPS%2CEPS_RATIO%2CPE&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)&pageNumber=1&pageSize=200&sortTypes=1&sortColumns=RANK&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -764,10 +764,10 @@ func (receiver F10Api) GetStockPredictSummary(stockCode string) (*stockdata.F10G
 	return &data, nil
 }
 
-func (receiver F10Api) GetStockValuationPercentile(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockValuationPercentile(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_STOCKVALUATIONTANTILE&columns=SECUCODE%2CSTATISTICS_CYCLE%2CINDEX_TYPE%2CPERCENTILE_THIRTY%2CPERCENTILE_FIFTY%2CPERCENTILE_SEVENTY&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)(INDEX_TYPE%3D%221%22)(STATISTICS_CYCLE%3D%223%22)&pageNumber=1&pageSize=&sortTypes=&sortColumns=&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -775,10 +775,10 @@ func (receiver F10Api) GetStockValuationPercentile(stockCode string) (*stockdata
 	return &data, nil
 }
 
-func (receiver F10Api) GetStockMarginTrading(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockMarginTrading(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_MARGIN_STATISTICS_STOCKS&columns=SECUCODE%2CSECURITY_CODE%2CSECURITY_NAME_ABBR%2CTRADE_DATE%2CFIN_BUY_AMT%2CFIN_REPAY_AMT%2CFIN_BALANCE%2CLOAN_SELL_VOL%2CLOAN_REPAY_VOL%2CLOAN_BALANCE&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)&pageNumber=1&pageSize=10&sortTypes=-1&sortColumns=TRADE_DATE&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -786,10 +786,10 @@ func (receiver F10Api) GetStockMarginTrading(stockCode string) (*stockdata.F10Ge
 	return &data, nil
 }
 
-func (receiver F10Api) GetStockBlockTrade(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockBlockTrade(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_DATA_BLOCKTRADE&columns=SECUCODE%2CSECURITY_INNER_CODE%2CSECURITY_CODE%2CSECURITY_NAME_ABBR%2CSECURITY_TYPE%2CSECURITY_TYPE_WEB%2CTRADE_DATE%2CDEAL_PRICE%2CPREMIUM_RATIO%2CDEAL_VOLUME%2CDEAL_AMT%2CBUYER_NAME%2CSELLER_NAME%2CDAILY_RANK%2CCLOSE_PRICE%2CTRADE_UNIT%2CTURNOVER_RATE%2CCHANGE_RATE%2CCHANGE_RATE_1DAYS%2CCHANGE_RATE_5DAYS%2CBUYER_CODE%2CSELLER_CODE%2CPREMIUM_TURNOVER%2CDISCOUNT_TURNOVER%2CUNLIMITED_A_SHARES%2CTRADE_MARKET_OLD&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)&pageNumber=1&pageSize=10&sortTypes=-1&sortColumns=TRADE_DATE&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -797,10 +797,10 @@ func (receiver F10Api) GetStockBlockTrade(stockCode string) (*stockdata.F10Gener
 	return &data, nil
 }
 
-func (receiver F10Api) GetStockHolderTrend(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockHolderTrend(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_CUSTOM_DMSK_TREND&columns=ALL&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)(INDICATORTYPE%3D1)(DATETYPE%3D3)&pageNumber=1&pageSize=&sortTypes=1&sortColumns=TRADE_DATE&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -808,10 +808,10 @@ func (receiver F10Api) GetStockHolderTrend(stockCode string) (*stockdata.F10Gene
 	return &data, nil
 }
 
-func (receiver F10Api) GetStockBillboard(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockBillboard(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_BILLBOARD_DAILYDETAILS&columns=SECURITY_CODE%2CSECUCODE%2CTRADE_DATE%2CEXPLANATION%2CTOTAL_BUY%2CTOTAL_SELL%2CTOTAL_BUYRIOTOP%2CTOTAL_SELLRIOTOP&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)&pageNumber=1&pageSize=5&sortTypes=-1%2C-1&sortColumns=TRADE_DATE%2CEXPLANATION&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -819,10 +819,10 @@ func (receiver F10Api) GetStockBillboard(stockCode string) (*stockdata.F10Generi
 	return &data, nil
 }
 
-func (receiver F10Api) GetStockOperationDeptTrade(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockOperationDeptTrade(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_OPERATEDEPT_TRADE&columns=TRADE_DATE%2CEXPLANATION%2COPERATEDEPT_NAME%2CBUY_AMT_REAL%2CBUY_RATIO%2CSELL_AMT_REAL%2CSELL_RATIO&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)(TRADE_DIRECTION%3D%220%22)&pageNumber=1&pageSize=15&sortTypes=-1%2C-1%2C1&sortColumns=TRADE_DATE%2CEXPLANATION%2CRANK&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -834,10 +834,10 @@ func (receiver F10Api) GetStockOperationDeptTrade(stockCode string) (*stockdata.
 // 包含公司全称/英文名、上市交易所、所属行业、高管、控股股东及实控人持股比例、
 // 注册资本、主营业务、经营范围、联系方式、概念板块等。字段含义对照
 // emweb.securities.eastmoney.com/pc_hsf10 公司概况页（chromedp 抓取 .jbzl_table）。
-func (receiver F10Api) GetStockOrgBasicInfo(stockCode string) (*stockdata.F10GenericResp, error) {
+func (receiver F10Api) GetStockOrgBasicInfo(stockCode string) (*F10GenericResp, error) {
 	stockCode = normalizeF10Code(stockCode)
 	url := emF10BaseURL + "?reportName=RPT_F10_ORG_BASICINFO&columns=ALL&quoteColumns=&filter=(SECUCODE%3D%22" + stockCode + "%22)&pageNumber=1&pageSize=1&sortTypes=&sortColumns=&source=HSF10&client=PC&v=" + convertor.ToString(time.Now().Unix())
-	var data stockdata.F10GenericResp
+	var data F10GenericResp
 	err := receiver.f10Request(url, &data)
 	if err != nil {
 		return nil, err
@@ -879,7 +879,7 @@ func (receiver F10Api) GetStockLatestFinanceToMarkdown(stockCode string) string 
 // GetHKStockLatestFinance 获取港股最新财务主要指标（东方财富 HKF10 接口）。
 // 返回报告期数据（zyzb_abgq），最新季度排在最前；若需要年度数据请使用 GetHKStockAnnualFinance。
 // 仅适用于港股（.HK 后缀，如 00700.HK 腾讯控股）。A股请使用 GetStockLatestFinance。
-func (receiver F10Api) GetHKStockLatestFinance(stockCode string) (*stockdata.HKF10MainIndicatorResp, error) {
+func (receiver F10Api) GetHKStockLatestFinance(stockCode string) (*HKF10MainIndicatorResp, error) {
 	code := normalizeHKF10Code(stockCode)
 	url := "http://emweb.securities.eastmoney.com/PC_HKF10/NewFinancialAnalysis/GetZYZB?code=" + code
 	resp, err := receiver.client.SetTimeout(time.Duration(receiver.config.CrawlTimeOut)*time.Second).R().
@@ -892,7 +892,7 @@ func (receiver F10Api) GetHKStockLatestFinance(stockCode string) (*stockdata.HKF
 	if resp.StatusCode() != 200 {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode())
 	}
-	var data stockdata.HKF10MainIndicatorResp
+	var data HKF10MainIndicatorResp
 	if err := json.Unmarshal(resp.Body(), &data); err != nil {
 		return nil, fmt.Errorf("parse failed: %v", err)
 	}
@@ -945,7 +945,7 @@ type hkF10IndicatorRow struct {
 //	位置 27 "财务风险指标"   -> 后续 3 列：资产负债率、流动负债/总负债、流动比率
 //
 // 数据行中这 5 个位置均为同一日期（如 "25-12-31"），渲染时折叠为单一日期列。
-func hkF10MainIndicatorToMarkdown(title string, resp *stockdata.HKF10MainIndicatorResp, useLatest bool) string {
+func hkF10MainIndicatorToMarkdown(title string, resp *HKF10MainIndicatorResp, useLatest bool) string {
 	if resp == nil || resp.Data == nil {
 		return fmt.Sprintf("## %s\n\n暂无数据", title)
 	}

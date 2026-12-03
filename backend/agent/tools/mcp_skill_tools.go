@@ -3,7 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
-	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	llmapi "go-stock/backend/data/llm"
 	"go-stock/backend/models"
 	"strings"
@@ -511,7 +511,7 @@ func GetSkillTools() []tool.BaseTool {
 				query.Enable = &enable
 			}
 
-			result := data.NewSkillApi().List(query)
+			result := assistant.NewSkillApi().List(query)
 			if result == nil || len(result.Data) == 0 {
 				return "未找到符合条件的技能", nil
 			}
@@ -557,7 +557,7 @@ func GetSkillTools() []tool.BaseTool {
 			if id == 0 {
 				return "请提供有效的技能ID", nil
 			}
-			skill, err := data.NewSkillApi().GetByID(id)
+			skill, err := assistant.NewSkillApi().GetByID(id)
 			if err != nil {
 				return fmt.Sprintf("未找到ID为 %d 的技能", id), nil
 			}
@@ -653,7 +653,7 @@ func GetSkillTools() []tool.BaseTool {
 				Enable:          enable,
 				SortOrder:       int(gjson.Get(args, "sortOrder").Int()),
 			}
-			if err := data.NewSkillApi().Create(skill); err != nil {
+			if err := assistant.NewSkillApi().Create(skill); err != nil {
 				return "创建技能失败: " + err.Error(), nil
 			}
 			return fmt.Sprintf("技能 %s 创建成功，ID: %d", skill.Name, skill.ID), nil
@@ -720,7 +720,7 @@ func GetSkillTools() []tool.BaseTool {
 			if id == 0 {
 				return "请提供有效的技能ID", nil
 			}
-			existing, err := data.NewSkillApi().GetByID(id)
+			existing, err := assistant.NewSkillApi().GetByID(id)
 			if err != nil {
 				return fmt.Sprintf("未找到ID为 %d 的技能", id), nil
 			}
@@ -751,7 +751,7 @@ func GetSkillTools() []tool.BaseTool {
 			if soVal := gjson.Get(args, "sortOrder"); soVal.Exists() {
 				existing.SortOrder = int(soVal.Int())
 			}
-			if err := data.NewSkillApi().Update(existing); err != nil {
+			if err := assistant.NewSkillApi().Update(existing); err != nil {
 				return "更新技能失败: " + err.Error(), nil
 			}
 			return fmt.Sprintf("技能 %s 更新成功", existing.Name), nil
@@ -773,7 +773,7 @@ func GetSkillTools() []tool.BaseTool {
 			if id == 0 {
 				return "请提供有效的技能ID", nil
 			}
-			if err := data.NewSkillApi().Delete(id); err != nil {
+			if err := assistant.NewSkillApi().Delete(id); err != nil {
 				return "删除技能失败: " + err.Error(), nil
 			}
 			return fmt.Sprintf("技能(ID:%d)已删除", id), nil
@@ -801,7 +801,7 @@ func GetSkillTools() []tool.BaseTool {
 			if id == 0 {
 				return "请提供有效的技能ID", nil
 			}
-			if err := data.NewSkillApi().EnableSkill(id, enable); err != nil {
+			if err := assistant.NewSkillApi().EnableSkill(id, enable); err != nil {
 				return "操作失败: " + err.Error(), nil
 			}
 			status := "禁用"

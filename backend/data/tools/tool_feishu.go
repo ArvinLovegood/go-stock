@@ -2,6 +2,7 @@ package tools
 
 import (
 	stockdata "go-stock/backend/data"
+	notify "go-stock/backend/data/notify"
 	toolkit "go-stock/backend/data/toolkit"
 	"strings"
 	"time"
@@ -42,7 +43,7 @@ func handleSendToFeishu(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.
 		)
 		return nil
 	}
-	result := stockdata.NewFeishuAPI().SendToFeishu(title, message)
+	result := notify.NewFeishuAPI().SendToFeishu(title, message)
 	toolkit.AppendToolMessages(
 		ctx.Messages,
 		ctx.CurrentAIContent.String(),

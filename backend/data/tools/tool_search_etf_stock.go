@@ -3,6 +3,7 @@ package tools
 import (
 	"encoding/json"
 	stockdata "go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	emapi "go-stock/backend/data/eastmoney"
 	"time"
 
@@ -160,7 +161,7 @@ func handleCreateAiRecommendStocks(o *stockdata.OpenAi, funcArguments string, ct
 	recommend.ConfigName = o.ConfigName
 	recommend.SystemPrompt = ctx.SystemPrompt
 	recommend.UserPrompt = ctx.Question
-	recommend.PromptHash = stockdata.ShortPromptHash(ctx.SystemPrompt)
+	recommend.PromptHash = assistant.ShortPromptHash(ctx.SystemPrompt)
 
 	svcErr := stockapi.NewAiRecommendStocksService().CreateAiRecommendStocks(&recommend)
 
@@ -215,7 +216,7 @@ func handleBatchCreateAiRecommendStocks(o *stockdata.OpenAi, funcArguments strin
 		r.ConfigName = o.ConfigName
 		r.SystemPrompt = ctx.SystemPrompt
 		r.UserPrompt = ctx.Question
-		r.PromptHash = stockdata.ShortPromptHash(ctx.SystemPrompt)
+		r.PromptHash = assistant.ShortPromptHash(ctx.SystemPrompt)
 	}
 
 	svcErr := stockapi.NewAiRecommendStocksService().BatchCreateAiRecommendStocks(recommends)

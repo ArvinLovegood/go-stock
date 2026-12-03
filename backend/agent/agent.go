@@ -7,6 +7,7 @@ import (
 	"go-stock/backend/agent/tools"
 	"go-stock/backend/apppath"
 	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -837,7 +838,7 @@ func errorRecoveryMiddleware() compose.ToolMiddleware {
 }
 
 func buildSkillPrompt(question string) string {
-	skills := data.NewSkillApi().GetEnabledSkills()
+	skills := assistant.NewSkillApi().GetEnabledSkills()
 	if len(skills) == 0 {
 		return ""
 	}
@@ -1441,7 +1442,7 @@ func getMCPTools() []tool.BaseTool {
 // 注意这与 buildSkillPrompt 的「无触发词则恒匹配」语义不同。buildSkillPrompt 目前没有
 // 调用方（历史死代码），此处不沿用其宽松语义，也不去改它以免影响其它潜在调用方。
 func activeSkillMCPServerIDs(question string) []uint {
-	skills := data.NewSkillApi().GetEnabledSkills()
+	skills := assistant.NewSkillApi().GetEnabledSkills()
 	if len(skills) == 0 {
 		return nil
 	}
@@ -1451,7 +1452,7 @@ func activeSkillMCPServerIDs(question string) []uint {
 		if skill.MCPServerIDs == "" || !skillTriggersQuestion(skill.TriggerKeywords, question) {
 			continue
 		}
-		for _, id := range data.NewSkillApi().GetMCPServerIDs(&skill) {
+		for _, id := range assistant.NewSkillApi().GetMCPServerIDs(&skill) {
 			if !seen[id] {
 				seen[id] = true
 				ids = append(ids, id)
@@ -1474,14 +1475,14 @@ func skillTriggersQuestion(triggerKeywords, question string) bool {
 // getSkillMCPServerIDs 返回所有启用技能声明的 MCP 服务器 ID（不看触发词），
 // 用于决定「加载」哪些服务器：技能引用的服务器即使 Enable=false 也要能加载。
 func getSkillMCPServerIDs() []uint {
-	skills := data.NewSkillApi().GetEnabledSkills()
+	skills := assistant.NewSkillApi().GetEnabledSkills()
 	var ids []uint
 	seen := make(map[uint]bool)
 	for _, skill := range skills {
 		if skill.MCPServerIDs == "" {
 			continue
 		}
-		for _, id := range data.NewSkillApi().GetMCPServerIDs(&skill) {
+		for _, id := range assistant.NewSkillApi().GetMCPServerIDs(&skill) {
 			if !seen[id] {
 				seen[id] = true
 				ids = append(ids, id)

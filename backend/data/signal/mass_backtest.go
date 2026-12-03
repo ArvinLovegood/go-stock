@@ -36,6 +36,7 @@ import (
 
 	stockdata "go-stock/backend/data"
 	stockcode "go-stock/backend/data/code"
+	toolkit "go-stock/backend/data/toolkit"
 	"go-stock/backend/logger"
 )
 
@@ -420,7 +421,7 @@ func (s *massBtScanner) btScanOne(ctx context.Context, st stockdata.TdxStockBasi
 		highs[i], lows[i], closes[i] = hi, lo, cl
 	}
 
-	mass := stockdata.MassIndex(highs, lows)
+	mass := toolkit.MassIndex(highs, lows)
 	ma10 := smaValues(closes, 10)
 	ma20 := smaValues(closes, 20)
 
@@ -439,7 +440,7 @@ func (s *massBtScanner) btScanOne(ctx context.Context, st stockdata.TdxStockBasi
 			continue
 		}
 		if !inZone {
-			if v < stockdata.MassMinEnter {
+			if v < toolkit.MassMinEnter {
 				continue
 			}
 			enter, _, adaptive := massBtThresholdsUntil(mass, i)
@@ -450,7 +451,7 @@ func (s *massBtScanner) btScanOne(ctx context.Context, st stockdata.TdxStockBasi
 			continue
 		}
 		// 在凸起中：判离场（仅维护状态机，卖出由各策略独立模拟）
-		if v < stockdata.MassMinEnter-stockdata.MassHysteresis {
+		if v < toolkit.MassMinEnter-toolkit.MassHysteresis {
 			inZone = false
 			continue
 		}
@@ -523,18 +524,18 @@ func massBtThresholdsUntil(mass []float64, until int) (enter, exit float64, adap
 			vals = append(vals, mass[k])
 		}
 	}
-	if len(vals) < stockdata.MassMinSamples {
-		return stockdata.MassEnter, stockdata.MassExit, false
+	if len(vals) < toolkit.MassMinSamples {
+		return toolkit.MassEnter, toolkit.MassExit, false
 	}
 	sort.Float64s(vals)
-	enter = stockdata.MassQuantileValue(vals, stockdata.MassQuantile)
-	if enter < stockdata.MassMinEnter {
-		enter = stockdata.MassMinEnter
+	enter = toolkit.MassQuantileValue(vals, toolkit.MassQuantile)
+	if enter < toolkit.MassMinEnter {
+		enter = toolkit.MassMinEnter
 	}
-	if enter > stockdata.MassMaxEnter {
-		enter = stockdata.MassMaxEnter
+	if enter > toolkit.MassMaxEnter {
+		enter = toolkit.MassMaxEnter
 	}
-	return enter, enter - stockdata.MassHysteresis, true
+	return enter, enter - toolkit.MassHysteresis, true
 }
 
 // massBtSimulate 对一次入场并行模拟全部卖出策略（买入=信号日收盘价，
@@ -576,7 +577,7 @@ func massBtSimulate(sig int, buy float64, mass, ma10, ma20, closes []float64) []
 				// MI 回落跌破离开线（经典反转确认）；低于 23.5 必低于离开线（离开线>=23.5）
 				mv := mass[j]
 				if mv > 0 {
-					if mv < stockdata.MassMinEnter-stockdata.MassHysteresis {
+					if mv < toolkit.MassMinEnter-toolkit.MassHysteresis {
 						sellIdx, reason = j, "MI回落确认"
 					} else if _, ex, _ := massBtThresholdsUntil(mass, j); mv < ex {
 						sellIdx, reason = j, "MI回落确认"

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	klineapi "go-stock/backend/data/kline"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
@@ -310,7 +311,7 @@ func (a *RecommendBacktestApi) backtestOne(c backtestCandidate, periodDays int, 
 	// 保证存量记录也能在提示词维度被归因（Resolution 见 3/11.8% 可追溯问题）。
 	bt.PromptHash = r.PromptHash
 	if bt.PromptHash == "" {
-		bt.PromptHash = data.ShortPromptHash(r.SystemPrompt)
+		bt.PromptHash = assistant.ShortPromptHash(r.SystemPrompt)
 	}
 	bt.SysPromptVersion = r.SysPromptVersion
 	// 快照模板 ID：推荐记录缺失时（存量/旧路径）按系统提示词前缀反查兜底

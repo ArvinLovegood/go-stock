@@ -1,4 +1,5 @@
-package data
+// 本包提供提示词模板 / 技能 / AI 助手会话 / AI 响应结果 CRUD，仅依赖 db/models，不依赖 data 包，供 tools、llm、agent、app 层直接引用。
+package assistant
 
 import (
 	"crypto/sha256"

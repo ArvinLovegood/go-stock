@@ -12,6 +12,7 @@ import (
 	"go-stock/backend/agent"
 	"go-stock/backend/agent/tools"
 	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	stockcode "go-stock/backend/data/code"
 	emapi "go-stock/backend/data/eastmoney"
 	fundapi "go-stock/backend/data/fund"
@@ -21,7 +22,9 @@ import (
 	llmapi "go-stock/backend/data/llm"
 	markdownapi "go-stock/backend/data/markdown"
 	newsapi "go-stock/backend/data/news"
+	"go-stock/backend/data/notify"
 	signalapi "go-stock/backend/data/signal"
+	"go-stock/backend/data/sponsor"
 	stockapi "go-stock/backend/data/stock"
 	tdxapi "go-stock/backend/data/tdx"
 	toolkit "go-stock/backend/data/toolkit"
@@ -161,11 +164,11 @@ func (a *App) GetSponsorInfo() map[string]any {
 }
 
 // GetEffectiveSponsorVip 从本地配置解密赞助信息并判断当前是否在 VIP 有效期内
-// （与 ai-assistant-web / data.EffectiveSponsorVipStatus 一致）。
+// （与 ai-assistant-web / sponsor.EffectiveSponsorVipStatus 一致）。
 // 返回值同时带上未生效原因与赞助码中的时间，使「关于页显示 VIP2，功能却提示权限不足」这类
 // 展示与门控不一致的问题可以直接在界面上看到原因。
 func (a *App) GetEffectiveSponsorVip() map[string]any {
-	status := data.EffectiveSponsorVipStatus()
+	status := sponsor.EffectiveSponsorVipStatus()
 	return map[string]any{
 		"vipLevel":  status.Level,
 		"active":    status.Active,
@@ -308,16 +311,16 @@ func (a *App) QuitApp() {
 func (a *App) CheckSponsorCode(sponsorCode string) map[string]any {
 	// 归一化后再持久化：粘贴常带入换行/零宽字符，存库时必须先洗掉，
 	// 否则每次读取都要重新清洗，展示端与校验端还可能看到不同的值。
-	sponsorCode = data.NormalizeSponsorCode(sponsorCode)
+	sponsorCode = sponsor.NormalizeSponsorCode(sponsorCode)
 	if sponsorCode == "" {
 		return map[string]any{"code": 0, "msg": "赞助码不能为空,请输入正确的赞助码!"}
 	}
-	raw, err := data.DecodeSponsorCode(sponsorCode, BuildKey)
+	raw, err := sponsor.DecodeSponsorCode(sponsorCode, BuildKey)
 	if err != nil || len(raw) == 0 {
 		logger.SugaredLogger.Errorf("赞助码校验失败: %v", err)
 		// 区分"复制带入不可见字符"与"码本身无效"：前者用户重新完整复制即可解决，
 		// 后者需要联系发码方；不给区分的话用户只能反复重试同一个码。
-		if errors.Is(err, data.ErrSponsorCodeFormat) {
+		if errors.Is(err, sponsor.ErrSponsorCodeFormat) {
 			return map[string]any{
 				"code": 0,
 				"msg":  "赞助码格式不正确（可能复制时带入了换行或不可见字符），请重新完整复制后重试!",
@@ -375,7 +378,7 @@ func (a *App) CheckUpdate(flag int) {
 
 	sponsorCode := strutil.Trim(a.GetConfig().SponsorCode)
 	if sponsorCode != "" {
-		raw, err := data.DecodeSponsorCode(sponsorCode, BuildKey)
+		raw, err := sponsor.DecodeSponsorCode(sponsorCode, BuildKey)
 		if err != nil {
 			logger.SugaredLogger.Errorf("赞助码校验失败: %s", err.Error())
 			emitFailed("sponsor", "赞助码校验失败，无法检查更新。")
@@ -783,9 +786,9 @@ func buildRestartArgs() []string {
 	return args
 }
 
-// downloadUpdate 包装 data.DownloadWithProgress，通过 Wails 事件发射下载进度。
+// downloadUpdate 包装 toolkit.DownloadWithProgress，通过 Wails 事件发射下载进度。
 func (a *App) downloadUpdate(url string, tmpPath string, totalSize int64, downloadID string, proxy string) error {
-	return data.DownloadWithProgress(a.ctx, url, tmpPath, totalSize,
+	return toolkit.DownloadWithProgress(a.ctx, url, tmpPath, totalSize,
 		func(downloaded, total int64, percentage, currentSpeed, avgSpeed float64) {
 			go runtime.EventsEmit(a.ctx, "downloadProgress", map[string]any{
 				"downloadId": downloadID,
@@ -805,7 +808,7 @@ func (a *App) isVip(sponsorCode string, downloadUrl string, releaseVersion *mode
 	vipLevel := "0"
 	sponsorCode = strutil.Trim(a.GetConfig().SponsorCode)
 	if sponsorCode != "" {
-		raw, err := data.DecodeSponsorCode(sponsorCode, BuildKey)
+		raw, err := sponsor.DecodeSponsorCode(sponsorCode, BuildKey)
 		if err != nil {
 			logger.SugaredLogger.Errorf("赞助码校验失败: %s", err.Error())
 			return "", "0", false
@@ -822,7 +825,7 @@ func (a *App) isVip(sponsorCode string, downloadUrl string, releaseVersion *mode
 		// 有效期判定与展示端（EffectiveSponsorVipStatus）共用同一份规则：
 		// 这里曾用同一个 err 承接三次 time.ParseInLocation，任一字段解析失败都会被后一次的 nil 覆盖，
 		// 导致「关于页按原始字段展示为 VIP2，功能门控却判为无效」的两套结论。
-		status := data.EvaluateSponsorVipInfo(sponsorInfo)
+		status := sponsor.EvaluateSponsorVipInfo(sponsorInfo)
 		isVip = status.Active
 		if !isVip {
 			logger.SugaredLogger.Warnf("赞助码权益未生效: level=%s reason=%s", vipLevel, status.Reason)
@@ -1505,7 +1508,7 @@ func (a *App) NewsPush(news *[]models.Telegraph) {
 		} else {
 			go runtime.EventsEmit(a.ctx, "newsPush", telegraph)
 		}
-		//go data.NewAlertWindowsApi("go-stock", telegraph.Source+" "+telegraph.Time, telegraph.Content, string(icon)).SendNotification()
+		//go notify.NewAlertWindowsApi("go-stock", telegraph.Source+" "+telegraph.Time, telegraph.Content, string(icon)).SendNotification()
 		//}
 	}
 }
@@ -1919,9 +1922,9 @@ func MonitorAiRecommendStockPrices(a *App) {
 				plainContent := fmt.Sprintf("%s(%s)\n当前价格: %.2f\n建议买入价: %.2f-%.2f",
 					aiStock.StockName, aiStock.StockCode, currentPrice, aiStock.RecommendBuyPriceMin, aiStock.RecommendBuyPriceMax)
 				if a.canSendAlert(buyAlertKey, 5*time.Minute) {
-					go data.NewAlertWindowsApi("go-stock价格预警", title, content, "").SendNotification()
-					go data.NewDingDingAPI().SendToDingDing(title, content)
-					go data.NewFeishuAPI().SendToFeishu(title, content)
+					go notify.NewAlertWindowsApi("go-stock价格预警", title, content, "").SendNotification()
+					go notify.NewDingDingAPI().SendToDingDing(title, content)
+					go notify.NewFeishuAPI().SendToFeishu(title, content)
 					go runtime.EventsEmit(a.ctx, "newsPush", map[string]any{
 						"time":    title,
 						"isRed":   true,
@@ -1952,9 +1955,9 @@ func MonitorAiRecommendStockPrices(a *App) {
 				plainContent := fmt.Sprintf("%s(%s)\n当前价格: %.2f\n建议止盈价: %.2f-%.2f",
 					aiStock.StockName, aiStock.StockCode, currentPrice, aiStock.RecommendStopProfitPriceMin, aiStock.RecommendStopProfitPriceMax)
 				if a.canSendAlert(profitAlertKey, 5*time.Minute) {
-					go data.NewAlertWindowsApi("go-stock价格预警", title, content, "").SendNotification()
-					go data.NewDingDingAPI().SendToDingDing(title, content)
-					go data.NewFeishuAPI().SendToFeishu(title, content)
+					go notify.NewAlertWindowsApi("go-stock价格预警", title, content, "").SendNotification()
+					go notify.NewDingDingAPI().SendToDingDing(title, content)
+					go notify.NewFeishuAPI().SendToFeishu(title, content)
 					go runtime.EventsEmit(a.ctx, "newsPush", map[string]any{
 						"time":    title,
 						"isRed":   true,
@@ -1986,9 +1989,9 @@ func MonitorAiRecommendStockPrices(a *App) {
 				plainContent := fmt.Sprintf("%s(%s)\n当前价格: %.2f\n建议止损价: %s",
 					aiStock.StockName, aiStock.StockCode, currentPrice, aiStock.RecommendStopLossPrice)
 				if a.canSendAlert(stopLossAlertKey, 5*time.Minute) {
-					go data.NewAlertWindowsApi("go-stock价格预警", title, content, "").SendNotification()
-					go data.NewDingDingAPI().SendToDingDing(title, content)
-					go data.NewFeishuAPI().SendToFeishu(title, content)
+					go notify.NewAlertWindowsApi("go-stock价格预警", title, content, "").SendNotification()
+					go notify.NewDingDingAPI().SendToDingDing(title, content)
+					go notify.NewFeishuAPI().SendToFeishu(title, content)
 					go runtime.EventsEmit(a.ctx, "newsPush", map[string]any{
 						"time":    title,
 						"isRed":   true,
@@ -2071,9 +2074,9 @@ func MonitorFollowedStockCostPrices(a *App) {
 				plainContent := fmt.Sprintf("%s(%s)\n当前价格: %.2f\n成本价: %.2f\n亏损: %.2f%%",
 					followedStock.Name, followedStock.StockCode, currentPrice, costPrice, dropPercent)
 				if a.canSendAlert(alertKey, 5*time.Minute) {
-					go data.NewAlertWindowsApi("go-stock价格预警", title, content, "").SendNotification()
-					go data.NewDingDingAPI().SendToDingDing(title, content)
-					go data.NewFeishuAPI().SendToFeishu(title, content)
+					go notify.NewAlertWindowsApi("go-stock价格预警", title, content, "").SendNotification()
+					go notify.NewDingDingAPI().SendToDingDing(title, content)
+					go notify.NewFeishuAPI().SendToFeishu(title, content)
 					go runtime.EventsEmit(a.ctx, "newsPush", map[string]any{
 						"time":    title,
 						"isRed":   true,
@@ -2529,7 +2532,7 @@ func (a *App) SendDingDingMessage(message string, stockCode string) string {
 		logger.SugaredLogger.Errorf("set cache error:%s", err.Error())
 		return ""
 	}
-	return data.NewDingDingAPI().SendDingDingMessage(message)
+	return notify.NewDingDingAPI().SendDingDingMessage(message)
 }
 
 // SendDingDingMessageByType msgType 报警类型: 1 涨跌报警;2 股价报警 3 成本价报警
@@ -2556,7 +2559,7 @@ func (a *App) SendDingDingMessageByType(message string, stockCode string, msgTyp
 	}
 	stockInfo := &data.StockInfo{}
 	db.Dao.Model(stockInfo).Where("code = ?", stockCode).First(stockInfo)
-	go data.NewAlertWindowsApi("go-stock消息通知", getMsgTypeName(msgType), GenNotificationMsg(stockInfo), "").SendNotification()
+	go notify.NewAlertWindowsApi("go-stock消息通知", getMsgTypeName(msgType), GenNotificationMsg(stockInfo), "").SendNotification()
 
 	go runtime.EventsEmit(a.ctx, "newsPush", map[string]any{
 		"time":    "📈 " + getMsgTypeName(msgType),
@@ -2565,17 +2568,17 @@ func (a *App) SendDingDingMessageByType(message string, stockCode string, msgTyp
 		"content": GenNotificationMsg(stockInfo),
 	})
 
-	return data.NewDingDingAPI().SendDingDingMessage(message)
+	return notify.NewDingDingAPI().SendDingDingMessage(message)
 }
 
 // TestDingDingNotice 使用设置页当前填写的钉钉机器人地址发送测试通知（不读取数据库配置）
 func (a *App) TestDingDingNotice(message string, dingRobot string) string {
-	return data.NewDingDingAPI().SendDingDingMessageByRobot(message, dingRobot)
+	return notify.NewDingDingAPI().SendDingDingMessageByRobot(message, dingRobot)
 }
 
 // TestFeishuNotice 使用设置页当前填写的飞书机器人地址与签名密钥发送测试通知（不读取数据库配置）
 func (a *App) TestFeishuNotice(message string, feishuRobot string, feishuSecret string) string {
-	return data.NewFeishuAPI().SendFeishuMessageByRobot(message, feishuRobot, feishuSecret)
+	return notify.NewFeishuAPI().SendFeishuMessageByRobot(message, feishuRobot, feishuSecret)
 }
 
 // SendFeishuMessage 发送飞书自定义机器人消息（带 5 分钟去重缓存）
@@ -2589,7 +2592,7 @@ func (a *App) SendFeishuMessage(message string, stockCode string) string {
 		logger.SugaredLogger.Errorf("set cache error:%s", err.Error())
 		return ""
 	}
-	return data.NewFeishuAPI().SendFeishuMessage(message)
+	return notify.NewFeishuAPI().SendFeishuMessage(message)
 }
 
 // SendFeishuMessageByType msgType 报警类型: 1 涨跌报警;2 股价报警 3 成本价报警
@@ -2615,7 +2618,7 @@ func (a *App) SendFeishuMessageByType(message string, stockCode string, msgType 
 	}
 	stockInfo := &data.StockInfo{}
 	db.Dao.Model(stockInfo).Where("code = ?", stockCode).First(stockInfo)
-	go data.NewAlertWindowsApi("go-stock消息通知", getMsgTypeName(msgType), GenNotificationMsg(stockInfo), "").SendNotification()
+	go notify.NewAlertWindowsApi("go-stock消息通知", getMsgTypeName(msgType), GenNotificationMsg(stockInfo), "").SendNotification()
 
 	go runtime.EventsEmit(a.ctx, "newsPush", map[string]any{
 		"time":    "📈 " + getMsgTypeName(msgType),
@@ -2624,7 +2627,7 @@ func (a *App) SendFeishuMessageByType(message string, stockCode string, msgType 
 		"content": GenNotificationMsg(stockInfo),
 	})
 
-	return data.NewFeishuAPI().SendFeishuMessage(message)
+	return notify.NewFeishuAPI().SendFeishuMessage(message)
 }
 
 // StartFeishuBot 启动飞书应用机器人（前端按钮触发）
@@ -3081,7 +3084,7 @@ func (a *App) SaveAsMarkdown(stockCode, stockName string) string {
 }
 
 func (a *App) GetPromptTemplates(name, promptType string) *[]models.PromptTemplate {
-	return data.NewPromptTemplateApi().GetPromptTemplates(name, promptType)
+	return assistant.NewPromptTemplateApi().GetPromptTemplates(name, promptType)
 }
 func (a *App) AddPrompt(prompt models.Prompt) string {
 	promptTemplate := models.PromptTemplate{
@@ -3090,10 +3093,10 @@ func (a *App) AddPrompt(prompt models.Prompt) string {
 		Name:    prompt.Name,
 		Type:    prompt.Type,
 	}
-	return data.NewPromptTemplateApi().AddPrompt(promptTemplate)
+	return assistant.NewPromptTemplateApi().AddPrompt(promptTemplate)
 }
 func (a *App) DelPrompt(id uint) string {
-	return data.NewPromptTemplateApi().DelPrompt(id)
+	return assistant.NewPromptTemplateApi().DelPrompt(id)
 }
 func (a *App) SetStockAICron(cronText, stockCode string) {
 	stockapi.NewStockDataApi().SetStockAICron(cronText, stockCode)
@@ -4027,7 +4030,7 @@ func (a *App) UpdateAiConfigs(aiConfigs []*data.AIConfig) string {
 
 // GetAiAssistantSession 获取 AI 助手会话消息列表，sessionId 为空时获取最新的
 func (a *App) GetAiAssistantSession(sessionId string) (*models.AiAssistantSessionResp, error) {
-	return data.GetAiAssistantSession(sessionId)
+	return assistant.GetAiAssistantSession(sessionId)
 }
 
 // UploadImageToImageBed 将 base64 图片上传到免费图床（img.scdn.io），返回外链 URL。
@@ -4038,13 +4041,13 @@ func (a *App) UploadImageToImageBed(base64Data string, filename string) (string,
 
 // SaveAiAssistantSession 保存 AI 助手会话消息到数据库
 func (a *App) SaveAiAssistantSession(sessionId string, messages []models.AiAssistantMessage) error {
-	return data.SaveAiAssistantSession(sessionId, messages)
+	return assistant.SaveAiAssistantSession(sessionId, messages)
 }
 
 // ListAiAssistantSessions 获取 AI 助手会话的元信息（sessionId/标题/更新时间/置顶），置顶优先、其余按更新时间倒序。
 // keyword 非空时为搜索模式（匹配会话标题与内容），否则仅返回最近 limit 条。
 func (a *App) ListAiAssistantSessions(keyword string, limit int) []models.AiAssistantSessionMeta {
-	list, err := data.ListAiAssistantSessions(keyword, limit)
+	list, err := assistant.ListAiAssistantSessions(keyword, limit)
 	if err != nil {
 		logger.SugaredLogger.Errorf("ListAiAssistantSessions failed: %v", err)
 		return []models.AiAssistantSessionMeta{}
@@ -4054,19 +4057,19 @@ func (a *App) ListAiAssistantSessions(keyword string, limit int) []models.AiAssi
 
 // RenameAiAssistantSession 设置会话自定义标题；标题为空时清除自定义，回退为正文派生标题
 func (a *App) RenameAiAssistantSession(sessionId string, title string) error {
-	return data.RenameAiAssistantSession(sessionId, title)
+	return assistant.RenameAiAssistantSession(sessionId, title)
 }
 
 // SetAiAssistantSessionPinned 设置会话置顶标记，置顶会话在列表中排在最前
 func (a *App) SetAiAssistantSessionPinned(sessionId string, pinned bool) error {
-	return data.SetAiAssistantSessionPinned(sessionId, pinned)
+	return assistant.SetAiAssistantSessionPinned(sessionId, pinned)
 }
 
 // DeleteAiAssistantSession 删除指定 AI 助手会话（含其对话记忆）：
 // 先中断该会话正在进行的 Agent 运行，避免删除后后台仍在写入。
 func (a *App) DeleteAiAssistantSession(sessionId string) error {
 	a.AbortChatWithAgentBySession(sessionId)
-	return data.DeleteAiAssistantSession(sessionId)
+	return assistant.DeleteAiAssistantSession(sessionId)
 }
 
 // FetchAiModels
@@ -4804,7 +4807,7 @@ func (a *App) ExportTableToXLSX(defaultFileName string, table data.ExportTableDa
 		// 用户取消保存
 		return "", nil
 	}
-	xlsxData, err := data.NewStockDataApi().BuildTableXLSX(table)
+	xlsxData, err := data.BuildTableXLSX(table)
 	if err != nil {
 		return "", err
 	}
@@ -5298,7 +5301,7 @@ func (a *App) StartMCPOAuth(id uint) string {
 }
 
 func (a *App) CreateSkill(skill *models.Skill) string {
-	err := data.NewSkillApi().Create(skill)
+	err := assistant.NewSkillApi().Create(skill)
 	if err != nil {
 		logger.SugaredLogger.Errorf("创建技能失败: %v", err)
 		return "创建失败: " + err.Error()
@@ -5307,7 +5310,7 @@ func (a *App) CreateSkill(skill *models.Skill) string {
 }
 
 func (a *App) UpdateSkill(skill *models.Skill) string {
-	err := data.NewSkillApi().Update(skill)
+	err := assistant.NewSkillApi().Update(skill)
 	if err != nil {
 		logger.SugaredLogger.Errorf("更新技能失败: %v", err)
 		return "更新失败: " + err.Error()
@@ -5316,7 +5319,7 @@ func (a *App) UpdateSkill(skill *models.Skill) string {
 }
 
 func (a *App) DeleteSkill(id uint) string {
-	err := data.NewSkillApi().Delete(id)
+	err := assistant.NewSkillApi().Delete(id)
 	if err != nil {
 		logger.SugaredLogger.Errorf("删除技能失败: %v", err)
 		return "删除失败: " + err.Error()
@@ -5325,7 +5328,7 @@ func (a *App) DeleteSkill(id uint) string {
 }
 
 func (a *App) GetSkillByID(id uint) *models.Skill {
-	skill, err := data.NewSkillApi().GetByID(id)
+	skill, err := assistant.NewSkillApi().GetByID(id)
 	if err != nil {
 		logger.SugaredLogger.Errorf("获取技能失败: %v", err)
 		return nil
@@ -5334,11 +5337,11 @@ func (a *App) GetSkillByID(id uint) *models.Skill {
 }
 
 func (a *App) GetSkillList(query *models.SkillQuery) *models.SkillPageResp {
-	return data.NewSkillApi().List(query)
+	return assistant.NewSkillApi().List(query)
 }
 
 func (a *App) EnableSkill(id uint, enable bool) string {
-	err := data.NewSkillApi().EnableSkill(id, enable)
+	err := assistant.NewSkillApi().EnableSkill(id, enable)
 	if err != nil {
 		logger.SugaredLogger.Errorf("启用/禁用技能失败: %v", err)
 		return "操作失败: " + err.Error()
@@ -5350,7 +5353,7 @@ func (a *App) EnableSkill(id uint, enable bool) string {
 }
 
 func (a *App) GetAllSkills() []models.Skill {
-	return data.NewSkillApi().GetAll()
+	return assistant.NewSkillApi().GetAll()
 }
 
 // FilesystemSkillInfo 文件系统技能信息（从 SKILL.md 解析）

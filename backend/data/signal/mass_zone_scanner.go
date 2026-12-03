@@ -32,6 +32,7 @@ import (
 
 	stockdata "go-stock/backend/data"
 	stockcode "go-stock/backend/data/code"
+	toolkit "go-stock/backend/data/toolkit"
 	"go-stock/backend/logger"
 )
 
@@ -265,10 +266,10 @@ func (s *massZoneScanner) scanOne(ctx context.Context, st stockdata.TdxStockBasi
 	}
 
 	// ---- MASS 反转预警：尾部处于凸起（越过进入线、尚未跌破离开线）----
-	mass := stockdata.MassIndex(highs, lows)
-	enter, exit := stockdata.MassAdaptiveThresholds(mass)
+	mass := toolkit.MassIndex(highs, lows)
+	enter, exit := toolkit.MassAdaptiveThresholds(mass)
 	// 自适应阈值要求有效 MI 样本 >= MassMinSamples，否则回退经典 27/26.5
-	adaptive := massValidCount(mass) >= stockdata.MassMinSamples
+	adaptive := massValidCount(mass) >= toolkit.MassMinSamples
 	zoneStartIdx := massBulgeStart(mass, enter, exit)
 	if zoneStartIdx < 0 {
 		return // 不在预警窗口内（未凸起或已回落确认）

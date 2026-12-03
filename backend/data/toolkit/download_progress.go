@@ -1,4 +1,4 @@
-package data
+package toolkit
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 	"os"
 	"time"
 )
+
+// 通用带进度回调的 HTTP 下载工具，app 层使用。
 
 // ProgressCallback 周期性回调（每 500ms 或下载完成时调用）。
 // downloaded: 已下载字节数; total: 总字节数;

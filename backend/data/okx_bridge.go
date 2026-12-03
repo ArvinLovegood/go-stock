@@ -26,3 +26,19 @@ type OKXHookSet struct {
 
 // OKXHooks 全局钩子表；futures 包 init() 写入，data 侧只读。
 var OKXHooks = &OKXHookSet{}
+
+// okxFetchAnnouncements OKX 公告钩子包装：未注册（OKX 组件未加载）时返回空列表，不影响其它交易所源。
+func okxFetchAnnouncements(ctx context.Context, annType string, page int) []ExchangeAnnouncement {
+	if OKXHooks.FetchAnnouncements == nil {
+		return []ExchangeAnnouncement{}
+	}
+	return OKXHooks.FetchAnnouncements(ctx, annType, page)
+}
+
+// okxFetchOrbitNews OKX「欧易星球」快讯钩子包装：未注册时返回空列表。
+func okxFetchOrbitNews(ctx context.Context) []ExchangeAnnouncement {
+	if OKXHooks.FetchOrbitNews == nil {
+		return []ExchangeAnnouncement{}
+	}
+	return OKXHooks.FetchOrbitNews(ctx)
+}

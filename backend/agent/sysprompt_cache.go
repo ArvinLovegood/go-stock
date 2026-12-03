@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	newsapi "go-stock/backend/data/news"
 	"go-stock/backend/logger"
 )
@@ -387,7 +387,7 @@ func getCachedPromptTemplateWithVersion(id int) (string, int) {
 	}
 
 	if noSysPromptCache {
-		return data.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
+		return assistant.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
 	}
 
 	promptTemplateCacheMu.RLock()
@@ -397,7 +397,7 @@ func getCachedPromptTemplateWithVersion(id int) (string, int) {
 	}
 	promptTemplateCacheMu.RUnlock()
 
-	content, version := data.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
+	content, version := assistant.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
 
 	promptTemplateCacheMu.Lock()
 	promptTemplateCache[id] = promptTemplateEntry{
@@ -418,7 +418,7 @@ func getCachedPromptTemplateWithTokens(id int) (string, int) {
 	}
 
 	if noSysPromptCache {
-		s := data.NewPromptTemplateApi().GetPromptTemplateByID(id)
+		s := assistant.NewPromptTemplateApi().GetPromptTemplateByID(id)
 		return s, estimateTokens(s)
 	}
 
@@ -429,7 +429,7 @@ func getCachedPromptTemplateWithTokens(id int) (string, int) {
 	}
 	promptTemplateCacheMu.RUnlock()
 
-	content, version := data.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
+	content, version := assistant.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
 	tokens := estimateTokens(content)
 
 	promptTemplateCacheMu.Lock()

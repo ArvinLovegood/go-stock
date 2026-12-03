@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	stockdata "go-stock/backend/data"
+	crawler "go-stock/backend/data/crawler"
 	textutil "go-stock/backend/data/textutil"
 	"go-stock/backend/logger"
 
@@ -16,7 +16,7 @@ import (
 
 // 股票行情搜索（CrawlerApi 实现）。原定义在 data 包的 stock_bridge.go，仅被本包的 openai_stream.go 调用
 // （GetRealTimeStockPriceInfo / GetZSInfo / SearchStockInfoByCode 已无任何调用方，随本次整理删除），故随用途迁入本包。
-// 依赖方向：llm -> data；CrawlerApi 经 stockdata. 前缀调用。
+// 依赖方向：llm -> data / crawler；CrawlerApi 经 crawler. 前缀调用。
 
 func SearchStockPriceInfo(stockName, stockCode string, crawlTimeOut int64) *[]string {
 
@@ -41,8 +41,8 @@ func SearchStockPriceInfo(stockName, stockCode string, crawlTimeOut int64) *[]st
 
 func getUSStockPriceInfo(stockCode string, crawlTimeOut int64) *[]string {
 	var messages []string
-	crawlerAPI := stockdata.CrawlerApi{}
-	crawlerBaseInfo := stockdata.CrawlerBaseInfo{
+	crawlerAPI := crawler.CrawlerApi{}
+	crawlerBaseInfo := crawler.CrawlerBaseInfo{
 		Name:        "SinaCrawler",
 		Description: "SinaCrawler Crawler Description",
 		BaseUrl:     "https://stock.finance.sina.com.cn",
@@ -94,8 +94,8 @@ func getUSStockPriceInfo(stockCode string, crawlTimeOut int64) *[]string {
 
 func getHKStockPriceInfo(stockCode string, crawlTimeOut int64) *[]string {
 	var messages []string
-	crawlerAPI := stockdata.CrawlerApi{}
-	crawlerBaseInfo := stockdata.CrawlerBaseInfo{
+	crawlerAPI := crawler.CrawlerApi{}
+	crawlerBaseInfo := crawler.CrawlerBaseInfo{
 		Name:        "SinaCrawler",
 		Description: "SinaCrawler Crawler Description",
 		BaseUrl:     "https://stock.finance.sina.com.cn",
@@ -149,8 +149,8 @@ func getHKStockPriceInfo(stockCode string, crawlTimeOut int64) *[]string {
 
 func getSHSZStockPriceInfo(stockName, stockCode string, crawlTimeOut int64) *[]string {
 	url := "https://finance.sina.com.cn/realstock/company/" + stockCode + "/nc.shtml"
-	crawlerAPI := stockdata.CrawlerApi{}
-	crawlerBaseInfo := stockdata.CrawlerBaseInfo{
+	crawlerAPI := crawler.CrawlerApi{}
+	crawlerBaseInfo := crawler.CrawlerBaseInfo{
 		Name:        "TestCrawler",
 		Description: "Test Crawler Description",
 		BaseUrl:     "https://finance.sina.com.cn",
@@ -180,14 +180,14 @@ func getSHSZStockPriceInfo(stockName, stockCode string, crawlTimeOut int64) *[]s
 
 func SearchStockInfo(stock, msgType string, crawlTimeOut int64) *[]string {
 	// 原 data 版本通过未导出字段 crawlerBaseInfo 组装爬虫；子包不可访问该字段，改为与同族函数一致的局部变量写法。
-	crawlerBaseInfo := stockdata.CrawlerBaseInfo{
+	crawlerBaseInfo := crawler.CrawlerBaseInfo{
 
 		Name:        "财联社",
 		BaseUrl:     "https://www.cls.cn",
 		Description: "财联社",
 		Headers:     map[string]string{"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36 Edg/133.0.0.0"},
 	}
-	crawlerAPI := stockdata.CrawlerApi{}
+	crawlerAPI := crawler.CrawlerApi{}
 	timeoutCtx, timeoutCtxCancel := context.WithTimeout(context.Background(), time.Duration(crawlTimeOut)*time.Second)
 	defer timeoutCtxCancel()
 	crawlerAPI = crawlerAPI.NewCrawler(timeoutCtx, crawlerBaseInfo)

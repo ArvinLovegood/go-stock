@@ -1,15 +1,22 @@
-package data
+package crawler
 
 import (
 	"context"
-	"github.com/chromedp/chromedp"
-	"go-stock/backend/logger"
 	"time"
+
+	"github.com/chromedp/chromedp"
+
+	stockdata "go-stock/backend/data"
+	"go-stock/backend/logger"
 )
 
 // @Author spark
 // @Date 2025/2/13 9:25
 // @Desc
+// -----------------------------------------------------------------------------------
+// 爬虫域（chromedp 爬虫入口）：CrawlerApi / CrawlerBaseInfo。
+// 依赖方向：crawler -> data（经 stockdata 别名取配置 GetSettingConfig）及 browser 子包，
+// 被 news、llm 子包引用；data 根目录不得反向 import 本包（会成环）。
 // -----------------------------------------------------------------------------------
 
 type CrawlerApi struct {
@@ -27,7 +34,7 @@ func (c *CrawlerApi) NewCrawler(ctx context.Context, crawlerBaseInfo CrawlerBase
 	return CrawlerApi{
 		crawlerCtx:      ctx,
 		crawlerBaseInfo: crawlerBaseInfo,
-		pool:            NewBrowserPool(GetSettingConfig().BrowserPoolSize),
+		pool:            NewBrowserPool(stockdata.GetSettingConfig().BrowserPoolSize),
 	}
 }
 func (c *CrawlerApi) GetHtml(url, waitVisible string, headless bool) (string, bool) {
@@ -39,7 +46,7 @@ func (c *CrawlerApi) GetHtml(url, waitVisible string, headless bool) (string, bo
 }
 func (c *CrawlerApi) GetHtml_old(url, waitVisible string, headless bool) (string, bool) {
 	htmlContent := ""
-	path := GetSettingConfig().BrowserPath
+	path := stockdata.GetSettingConfig().BrowserPath
 	//logger.SugaredLogger.Infof("Browser path:%s", path)
 	if path != "" {
 		pctx, pcancel := chromedp.NewExecAllocator(
@@ -102,7 +109,7 @@ func (c *CrawlerApi) GetHtml_old(url, waitVisible string, headless bool) (string
 
 func (c *CrawlerApi) GetHtmlWithNoCancel(url, waitVisible string, headless bool) (html string, ok bool, parent context.CancelFunc, child context.CancelFunc) {
 	htmlContent := ""
-	path := GetSettingConfig().BrowserPath
+	path := stockdata.GetSettingConfig().BrowserPath
 	//logger.SugaredLogger.Infof("BrowserPath :%s", path)
 	var parentCancel context.CancelFunc
 	var childCancel context.CancelFunc
@@ -170,7 +177,7 @@ func (c *CrawlerApi) GetHtmlWithActions(actions *[]chromedp.Action, headless boo
 	htmlContent := ""
 	*actions = append(*actions, chromedp.InnerHTML("body", &htmlContent))
 
-	path := GetSettingConfig().BrowserPath
+	path := stockdata.GetSettingConfig().BrowserPath
 	//logger.SugaredLogger.Infof("GetHtmlWithActions path:%s", path)
 	if path != "" {
 		pctx, pcancel := chromedp.NewExecAllocator(

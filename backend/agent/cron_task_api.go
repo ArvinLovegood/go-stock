@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	stockcode "go-stock/backend/data/code"
 	toolkit "go-stock/backend/data/toolkit"
 	toolsapi "go-stock/backend/data/tools"
@@ -272,7 +272,7 @@ func (a *CronTaskApi) executeStockAnalysis(ctx context.Context, task *models.Cro
 	}
 
 	prompt := fmt.Sprintf("分析总结市场资讯，针对%s[%s]，找出潜在投资机会", params.StockName, params.StockCode)
-	prompt = data.NewPromptTemplateApi().GetPromptTemplateByID(params.PromptId)
+	prompt = assistant.NewPromptTemplateApi().GetPromptTemplateByID(params.PromptId)
 	var tools []toolkit.Tool
 	tools = toolsapi.Tools(tools)
 	msgs := llmapi.NewDeepSeekOpenAi(ctx, params.AiConfigId).NewChatStream(params.StockName, stockcode.ConvertTushareCodeToStockCode(params.StockCode), prompt, &params.SysPromptId, tools, params.Thinking)
@@ -374,7 +374,7 @@ func (a *CronTaskApi) executeMarketAnalysis(ctx context.Context, task *models.Cr
 	}
 
 	prompt := "分析总结市场资讯，找出潜在投资机会"
-	prompt = data.NewPromptTemplateApi().GetPromptTemplateByID(params.PromptId)
+	prompt = assistant.NewPromptTemplateApi().GetPromptTemplateByID(params.PromptId)
 	content := &strings.Builder{}
 
 	ch := NewStockAiAgentApi().ChatWithContext(ctx, ChatRequest{

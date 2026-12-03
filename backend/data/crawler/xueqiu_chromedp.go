@@ -1,12 +1,19 @@
-package data
+package crawler
+
+// 爬虫域（雪球 Cookie 抓取）：经 chromedp 无头浏览器获取雪球 Cookie，带共享缓存与失效控制。
+// 依赖方向：crawler -> data（经 stockdata 别名调用 RandomUA）及 browser 子包，被 news 子包引用；
+// data 根目录不得反向 import 本包（会成环）。
+// 共享 Cookie 缓存结构（cookieCache / cookieCacheItem / getURLCacheKey）见本包 cookie_cache.go。
 
 import (
 	"context"
 	"fmt"
-	browser "go-stock/backend/data/browser"
-	"go-stock/backend/logger"
 	"strings"
 	"time"
+
+	stockdata "go-stock/backend/data"
+	browser "go-stock/backend/data/browser"
+	"go-stock/backend/logger"
 
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
@@ -109,7 +116,7 @@ func xueqiuCookiesViaChromedpOnce(browserPath string, timeout time.Duration, pag
 		chromedp.Flag("disable-dev-shm-usage", true),
 		chromedp.Flag("disable-popup-blocking", true),
 		chromedp.Flag("blink-settings", "imagesEnabled=false"),
-		chromedp.UserAgent(getRandomUA()),
+		chromedp.UserAgent(stockdata.RandomUA()),
 		chromedp.Flag("disable-blink-features", "AutomationControlled"),
 		chromedp.Flag("enable-features", "NetworkService,NetworkServiceInProcess"),
 		chromedp.Flag("disable-gpu", true),

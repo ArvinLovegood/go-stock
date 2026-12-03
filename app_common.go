@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"go-stock/backend/agent"
 	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
 	emapi "go-stock/backend/data/eastmoney"
 	futures "go-stock/backend/data/futures"
 	newsapi "go-stock/backend/data/news"
+	"go-stock/backend/data/notify"
 	signalapi "go-stock/backend/data/signal"
 	stockapi "go-stock/backend/data/stock"
 	"go-stock/backend/db"
@@ -66,7 +68,7 @@ func (a *App) VacuumDatabase() string {
 // SendDesktopNotification 发送系统桌面通知（Windows Toast / macOS 通知中心 / Linux beeep），
 // 受设置页「本地推送」开关控制。供 AI Agent 后台任务完成提醒等场景使用。
 func (a *App) SendDesktopNotification(title, content string) bool {
-	return data.NewAlertWindowsApi("go-stock", title, content, "").SendNotification()
+	return notify.NewAlertWindowsApi("go-stock", title, content, "").SendNotification()
 }
 
 // ExportSessionMarkdown 将 AI 助手会话导出为 Markdown 文件：弹出系统保存对话框由用户选择位置后写入。
@@ -597,21 +599,21 @@ func (a *App) AnalyzeSentimentWithFreqWeight(text string) map[string]any {
 }
 
 func (a *App) GetAIResponseResultList(query models.AIResponseResultQuery) *models.AIResponseResultPageData {
-	page, err := data.NewAIResponseResultService().GetAIResponseResultList(query)
+	page, err := assistant.NewAIResponseResultService().GetAIResponseResultList(query)
 	if err != nil {
 		return &models.AIResponseResultPageData{}
 	}
 	return page
 }
 func (a *App) DeleteAIResponseResult(id uint) string {
-	err := data.NewAIResponseResultService().DeleteAIResponseResult(id)
+	err := assistant.NewAIResponseResultService().DeleteAIResponseResult(id)
 	if err != nil {
 		return "删除失败"
 	}
 	return "删除成功"
 }
 func (a *App) BatchDeleteAIResponseResult(ids []uint) string {
-	err := data.NewAIResponseResultService().BatchDeleteAIResponseResult(ids)
+	err := assistant.NewAIResponseResultService().BatchDeleteAIResponseResult(ids)
 	if err != nil {
 		return "删除失败"
 	}
@@ -730,7 +732,7 @@ func (a *App) UpdateAiRecommendStocksAlert(id uint, enableAlert bool) string {
 }
 
 func (a *App) GetPromptTemplateList(query models.PromptTemplateQuery) *models.PromptTemplatePageData {
-	page, err := data.NewPromptTemplateApi().GetPromptTemplateList(&query)
+	page, err := assistant.NewPromptTemplateApi().GetPromptTemplateList(&query)
 	if err != nil {
 		return &models.PromptTemplatePageData{}
 	}
@@ -738,15 +740,15 @@ func (a *App) GetPromptTemplateList(query models.PromptTemplateQuery) *models.Pr
 }
 
 func (a *App) AddPromptTemplate(template models.PromptTemplate) string {
-	return data.NewPromptTemplateApi().AddPrompt(template)
+	return assistant.NewPromptTemplateApi().AddPrompt(template)
 }
 
 func (a *App) UpdatePromptTemplate(template models.PromptTemplate) string {
-	return data.NewPromptTemplateApi().AddPrompt(template)
+	return assistant.NewPromptTemplateApi().AddPrompt(template)
 }
 
 func (a *App) DeletePromptTemplate(id uint) string {
-	return data.NewPromptTemplateApi().DelPrompt(id)
+	return assistant.NewPromptTemplateApi().DelPrompt(id)
 }
 
 func (a *App) GetAllStockInfoList(query data.AllStockInfoQuery) *data.AllStockInfoPageData {
