@@ -100,6 +100,7 @@
 | [OpenAI](https://platform.openai.com/) | ✅ | 可接入任何 OpenAI 接口格式模型                                                                                                                                                                                                                                               |
 | [Ollama](https://ollama.com/) | ✅ | 本地大模型运行平台                                                                                                                                                                                                                                                         |
 | [LMStudio](https://lmstudio.ai/) | ✅ | 本地大模型运行平台                                                                                                                                                                                                                                                         |
+| [Rapid-MLX](https://github.com/raullenchai/Rapid-MLX) | ✅ | Apple Silicon 本地大模型推理服务（OpenAI 兼容接口，默认 http://localhost:8000/v1） |
 | [AnythingLLM](https://anythingllm.com/) | ✅ | 本地知识库                                                                                                                                                                                                                                                             |
 | [DeepSeek](https://www.deepseek.com/) | ✅ | deepseek-flash / deepseek-v4-pro（deepseek-chat、deepseek-reasoner 已于 2026.07 退役） |
 | [智谱AI](https://open.bigmodel.cn/) | ✅ | GLM 系列模型（GLM-5.4 等），含 GLM Coding Plan |
