@@ -433,7 +433,7 @@ func (f *FundApi) searchFundOnline(key string) {
 
 func (f *FundApi) GetFollowedFund() []stockdata.FollowedFund {
 	var funds []stockdata.FollowedFund
-	db.Dao.Preload("stockdata.FundBasic").Find(&funds)
+	db.Dao.Preload("FundBasic").Find(&funds)
 	for i, fund := range funds {
 		if fund.FundBasic.Code != "" && (fund.FundBasic.Company == "" || fund.FundBasic.NetGrowthYTD == nil) {
 			if crawled, err := f.CrawlFundBasic(fund.Code); err == nil && crawled != nil {
@@ -815,12 +815,12 @@ func (f *FundApi) GetFollowedFundPaged(pageIndex, pageSize int, keyword string) 
 	offset := (pageIndex - 1) * pageSize
 	if keyword != "" {
 		kw := "%" + keyword + "%"
-		db.Dao.Preload("stockdata.FundBasic").
+		db.Dao.Preload("FundBasic").
 			Joins("LEFT JOIN fund_basic ON fund_basic.code = followed_fund.code").
 			Where("followed_fund.code LIKE ? OR followed_fund.name LIKE ? OR fund_basic.full_name LIKE ?", kw, kw, kw).
 			Offset(offset).Limit(pageSize).Find(&funds)
 	} else {
-		db.Dao.Preload("stockdata.FundBasic").Offset(offset).Limit(pageSize).Find(&funds)
+		db.Dao.Preload("FundBasic").Offset(offset).Limit(pageSize).Find(&funds)
 	}
 
 	if len(funds) > 0 {
@@ -831,7 +831,7 @@ func (f *FundApi) GetFollowedFundPaged(pageIndex, pageSize int, keyword string) 
 			codes = append(codes, fund.Code)
 		}
 		var updatedFunds []stockdata.FollowedFund
-		db.Dao.Preload("stockdata.FundBasic").Where("code IN ?", codes).Find(&updatedFunds)
+		db.Dao.Preload("FundBasic").Where("code IN ?", codes).Find(&updatedFunds)
 
 		for i := range updatedFunds {
 			mergeFundBasicDefaults(&updatedFunds[i])
