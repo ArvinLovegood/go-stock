@@ -262,6 +262,8 @@ export function GetBinanceFuturesTicker(arg1:string):Promise<Array<data.BinanceT
 
 export function GetBinanceHistoryOrdersEnv(arg1:boolean):Promise<Array<futures.BinanceOrder>>;
 
+export function GetBinanceLeverageMapEnv(arg1:boolean):Promise<Record<string, number>>;
+
 export function GetBinanceLongShortRatio(arg1:string,arg2:string,arg3:string,arg4:number):Promise<Array<data.BinanceLongShortRatio>>;
 
 export function GetBinanceOpenInterestHist(arg1:string,arg2:string,arg3:number):Promise<Array<data.BinanceOpenInterestHist>>;

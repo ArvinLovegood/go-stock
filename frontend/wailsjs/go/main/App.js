@@ -510,6 +510,10 @@ export function GetBinanceHistoryOrdersEnv(arg1) {
   return window['go']['main']['App']['GetBinanceHistoryOrdersEnv'](arg1);
 }
 
+export function GetBinanceLeverageMapEnv(arg1) {
+  return window['go']['main']['App']['GetBinanceLeverageMapEnv'](arg1);
+}
+
 export function GetBinanceLongShortRatio(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['GetBinanceLongShortRatio'](arg1, arg2, arg3, arg4);
 }

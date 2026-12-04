@@ -3377,6 +3377,7 @@ export namespace data {
 	    longTermMemoryMaxCount: number;
 	    longTermMemoryRetentionDays: number;
 	    aiConfigs: AIConfig[];
+	    promptPlazaApiOptions: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new SettingConfig(source);
@@ -3493,6 +3494,7 @@ export namespace data {
 	        this.longTermMemoryMaxCount = source["longTermMemoryMaxCount"];
 	        this.longTermMemoryRetentionDays = source["longTermMemoryRetentionDays"];
 	        this.aiConfigs = this.convertValues(source["aiConfigs"], AIConfig);
+	        this.promptPlazaApiOptions = source["promptPlazaApiOptions"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

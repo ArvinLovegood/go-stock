@@ -590,23 +590,42 @@ const ordPnlMap = computed(() => {
   return m
 })
 
-/** 整体统计：只统计有盈亏明细的已成交订单（名义价值 > 0），与历史委托列表对齐 */
+/** 各合约当前杠杆倍数（来自持仓表 lever 字段）：fills-history 不带成交时点杠杆，
+ * 以账户当前设置近似；已平仓且当前无持仓的合约查不到，按 1 倍（名义口径）处理 */
+const leverMap = computed(() => {
+  const m: Record<string, number> = {}
+  for (const p of positions.value) {
+    const lever = Number(p.lever)
+    if (p.instId && Number.isFinite(lever) && lever > 0) {
+      m[p.instId] = Math.max(m[p.instId] || 0, lever)
+    }
+  }
+  return m
+})
+
+function orderLever(instId: string): number {
+  return leverMap.value[instId] || 1
+}
+
+/** 整体统计：只统计有盈亏明细的已成交订单（名义价值 > 0），与历史委托列表对齐；
+ * 盈亏含手续费，收益率按保证金口径折算杠杆（净盈亏 / (名义/杠杆)） */
 const tradeStats = computed(() => {
-  let pnl = 0, notional = 0, wins = 0, losses = 0, rateSum = 0, n = 0
+  let pnl = 0, margin = 0, wins = 0, losses = 0, rateSum = 0, n = 0
   for (const o of historyOrders.value) {
     const e = ordPnlMap.value.get(String(o.ordId))
     if (!e || e.notional <= 0) continue
+    const m = e.notional / orderLever(o.instId) // 名义价值折算保证金（杠杆放大收益率）
     n++
     pnl += e.pnl
-    notional += e.notional
+    margin += m
     if (e.pnl > 0) wins++
     else if (e.pnl < 0) losses++
-    rateSum += e.pnl / e.notional
+    rateSum += e.pnl / m
   }
   return {
     n, pnl, wins, losses,
     winRate: wins + losses > 0 ? wins / (wins + losses) : 0,
-    totalRate: notional > 0 ? pnl / notional : 0,
+    totalRate: margin > 0 ? pnl / margin : 0,
     avgRate: n > 0 ? rateSum / n : 0,
   }
 })
@@ -864,7 +883,8 @@ const orderColumns = (history: boolean) => [
           render: (r: any) => {
             const e = ordPnlMap.value.get(String(r.ordId))
             if (!e || e.notional <= 0) return '--'
-            const rate = (e.pnl / e.notional) * 100
+            // 保证金口径：净盈亏 / (名义价值/杠杆)，杠杆放大收益率
+            const rate = (e.pnl * orderLever(r.instId) / e.notional) * 100
             return h('span', { style: { color: pnlColor(rate) } },
               `${rate >= 0 ? '+' : ''}${rate.toFixed(2)}%`)
           },
@@ -1764,7 +1784,7 @@ onBeforeUnmount(() => {
               <i class="wl">{{ tradeStats.wins }}胜 / {{ tradeStats.losses }}负</i>
             </span>
             <span>成交 <b>{{ tradeStats.n }}</b> 笔</span>
-            <i class="hint">按最近成交明细聚合，收益率 ≈ 净盈亏 / 成仓名义</i>
+            <i class="hint">收益率按保证金口径折算杠杆：净盈亏 / (名义价值/杠杆)，杠杆取持仓当前设置</i>
           </div>
 
           <div class="kline-block" :style="narrow ? {} : { flexBasis: splitPct + '%' }">

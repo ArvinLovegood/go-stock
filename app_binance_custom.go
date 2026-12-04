@@ -27,6 +27,11 @@ func (a *App) GetBinanceCandleListEnv(simulated bool, symbol, bar string, limit 
 	return []futures.BinanceCandle{}
 }
 
+// GetBinanceLeverageMapEnv 各合约当前杠杆倍数表（定制版桩：返回空表）。
+func (a *App) GetBinanceLeverageMapEnv(simulated bool) map[string]int {
+	return map[string]int{}
+}
+
 // GetBinanceWalletEnv 账户余额（定制版桩：返回空）。
 func (a *App) GetBinanceWalletEnv(simulated bool) *futures.BinanceBalance {
 	return &futures.BinanceBalance{Details: []futures.BinanceBalanceAsset{}}

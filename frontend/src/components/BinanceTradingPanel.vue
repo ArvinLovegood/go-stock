@@ -14,6 +14,7 @@ import { NButton, NTag, useMessage } from 'naive-ui'
 import {
   GetBinanceTradingOverviewEnv,
   GetBinanceCandleListEnv,
+  GetBinanceLeverageMapEnv,
   GetBinanceWalletEnv,
   GetBinanceAccountConfigVMEnv,
   GetBinancePositionListEnv,
@@ -358,6 +359,24 @@ async function loadOrders() {
   }
 }
 
+// ===== 各合约当前杠杆倍数（symbol→倍数）：历史委托/成交明细不带成交时点杠杆，
+// 以账户当前设置近似折算保证金口径收益率（收益率 = 净盈亏 / (名义价值/杠杆)） =====
+const leverMap = ref<Record<string, number>>({})
+
+async function loadLeverages() {
+  try {
+    leverMap.value = await GetBinanceLeverageMapEnv(props.simulated)
+  } catch (e) {
+    console.error('loadLeverages error:', e)
+  }
+}
+
+/** 订单/持仓所在合约的杠杆倍数（查不到按 1 倍=名义口径处理） */
+function orderLever(symbol: string): number {
+  const v = Number(leverMap.value[symbol])
+  return Number.isFinite(v) && v > 0 ? v : 1
+}
+
 // ===== 已实现盈亏统计（fills 的 realizedPnl 按订单聚合；手续费按 commissionAsset 单独合计） =====
 const fills = ref<any[]>([])
 
@@ -385,24 +404,26 @@ const ordFillMap = computed(() => {
   return m
 })
 
-/** 整体统计：只统计有盈亏明细的已成交订单（名义价值 > 0），与历史委托列表对齐；盈亏按扣减 USDT 手续费后的净额 */
+/** 整体统计：只统计有盈亏明细的已成交订单（名义价值 > 0），与历史委托列表对齐；
+ * 盈亏按扣减 USDT 手续费后的净额，收益率按保证金口径折算杠杆（净盈亏 / (名义/杠杆)） */
 const tradeStats = computed(() => {
-  let pnl = 0, notional = 0, wins = 0, losses = 0, rateSum = 0, n = 0
+  let pnl = 0, margin = 0, wins = 0, losses = 0, rateSum = 0, n = 0
   for (const o of historyOrders.value) {
     const e = ordFillMap.value.get(String(o.orderId))
     if (!e || e.notional <= 0) continue
     const net = e.pnl - e.fee
+    const m = e.notional / orderLever(o.symbol) // 名义价值折算保证金（杠杆放大收益率）
     n++
     pnl += net
-    notional += e.notional
+    margin += m
     if (net > 0) wins++
     else if (net < 0) losses++
-    rateSum += net / e.notional
+    rateSum += net / m
   }
   return {
     n, pnl, wins, losses,
     winRate: wins + losses > 0 ? wins / (wins + losses) : 0,
-    totalRate: notional > 0 ? pnl / notional : 0,
+    totalRate: margin > 0 ? pnl / margin : 0,
     avgRate: n > 0 ? rateSum / n : 0,
   }
 })
@@ -431,6 +452,7 @@ function refreshAll() {
   loadPositions()
   loadOrders()
   loadFills()
+  loadLeverages()
 }
 
 // ===== 交易动作 =====
@@ -549,6 +571,46 @@ function syncColorMode() {
 }
 
 // ===== K 线图（lightweight-charts，与 OKX 交易面板同款组件）：蜡烛 + 成交量 + EMA 叠加 =====
+const narrow = ref(false)
+function updateNarrowLayout() {
+  narrow.value = window.innerWidth < 900
+}
+
+// K 线区与订单区高度分割：手柄拖动调节（25%~80%），按面板环境持久化
+const rightAreaRef = ref<HTMLElement | null>(null)
+const SPLIT_KEY_PREFIX = 'binancePanelSplitPct:'
+const splitEnv = computed(() => (props.simulated ? 'sim' : 'live'))
+const splitPct = ref(clampSplitPct(Number(localStorage.getItem(SPLIT_KEY_PREFIX + splitEnv.value)) || 70))
+let splitDragging = false
+
+function clampSplitPct(v: number): number {
+  if (!Number.isFinite(v)) return 70
+  return Math.min(80, Math.max(25, v))
+}
+
+function onSplitDown(e: MouseEvent) {
+  const area = rightAreaRef.value
+  if (!area) return
+  splitDragging = true
+  document.body.style.userSelect = 'none'
+  const rect = area.getBoundingClientRect() // 拖动期间右区总高不变，捕获一次即可
+  const move = (ev: MouseEvent) => {
+    if (!splitDragging) return
+    const pct = ((ev.clientY - rect.top) / rect.height) * 100
+    splitPct.value = clampSplitPct(Math.round(pct * 10) / 10)
+  }
+  const up = () => {
+    splitDragging = false
+    document.body.style.userSelect = ''
+    try { localStorage.setItem(SPLIT_KEY_PREFIX + splitEnv.value, String(splitPct.value)) } catch {}
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
+  e.preventDefault()
+}
+
 const BAR_LEVELS = ['1m', '3m', '5m', '15m', '30m', '1H', '2H', '4H', '6H', '12H', '1D', '1W', '1M']
 const klineBar = ref('15m')
 const klineLoading = ref(false)
@@ -865,11 +927,16 @@ onMounted(() => {
   window.addEventListener(COLORChangeEvent, syncColorMode)
   if (props.active) startTimers()
   // K 线图在 DOM 就绪后初始化（图表容器需要真实尺寸）
-  nextTick(() => initChart())
+  nextTick(() => {
+    initChart()
+    updateNarrowLayout()
+    window.addEventListener('resize', updateNarrowLayout)
+  })
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener(COLORChangeEvent, syncColorMode)
+  window.removeEventListener('resize', updateNarrowLayout)
   stopTimers()
   if (chart) {
     emaSeries = []
@@ -918,21 +985,6 @@ function rowProps(r: any) {
   }
 }
 
-const walletColumns = [
-  { title: '币种', key: 'asset', width: 80, render: (r: any) => h('b', null, { default: () => r.asset }) },
-  { title: '余额', key: 'balance', width: 110, render: (r: any) => fmtNum(r.balance, 4) },
-  { title: '保证金余额', key: 'marginBalance', width: 110, render: (r: any) => fmtNum(r.marginBalance, 4) },
-  { title: '可用', key: 'availableBalance', width: 110, render: (r: any) => fmtNum(r.availableBalance, 4) },
-  {
-    title: '未实现盈亏', key: 'crossUnPnl', width: 110,
-    render: (r: any) => {
-      const v = Number(r.crossUnPnl) || 0
-      return h('span', { style: { color: pnlColor(v) } }, `${v >= 0 ? '+' : ''}${fmtNum(v, 4)}`)
-    },
-  },
-]
-const walletDetails = computed(() => wallet.value?.details || [])
-
 const posColumns = [
   { title: '合约', key: 'symbol', width: 130, render: (r: any) => r.symbol },
   {
@@ -951,9 +1003,10 @@ const posColumns = [
     title: '未实现盈亏', key: 'unRealizedProfit', width: 120,
     render: (r: any) => {
       const v = Number(r.unRealizedProfit)
-      // 收益率 = 未实现盈亏 / 名义成本（|持仓量|×开仓均价）
+      // 保证金口径收益率 = 未实现盈亏 / (名义成本/杠杆)；成本 = |持仓量|×开仓均价
       const cost = Math.abs(Number(r.positionAmt)) * Number(r.entryPrice)
-      const ratio = cost > 0 ? (v / cost) * 100 : 0
+      const lever = Number(r.leverage) || 1
+      const ratio = cost > 0 ? (v * Math.max(lever, 1) / cost) * 100 : 0
       const color = v > 0 ? upColor.value : v < 0 ? downColor.value : undefined
       return h('span', { style: { color, fontSize: '12px' } }, `${v >= 0 ? '+' : ''}${fmtNum(v, 2)} (${ratio.toFixed(2)}%)`)
     },
@@ -1016,7 +1069,8 @@ const orderColumns = (history: boolean) => [
             const e = ordFillMap.value.get(String(r.orderId))
             if (!e || e.notional <= 0) return '--'
             const net = e.pnl - e.fee
-            const rate = (net / e.notional) * 100
+            // 保证金口径：净盈亏 / (名义价值/杠杆)，杠杆放大收益率
+            const rate = (net * orderLever(r.symbol) / e.notional) * 100
             return h('span', { style: { color: pnlColor(rate) } },
               `${rate >= 0 ? '+' : ''}${rate.toFixed(2)}%`)
           },
@@ -1188,14 +1242,14 @@ const historyOrderColumns = orderColumns(true)
             <div v-if="!props.simulated" class="live-warn">实盘环境：下单/平仓将使用真实资金，请谨慎操作</div>
           </div>
 
-          <!-- 右侧余额明细、统计与持仓/委托 -->
-          <div class="right-area">
+          <!-- 右侧行情与持仓/委托（K线区+订单区高度可拖拽调节） -->
+          <div class="right-area" ref="rightAreaRef">
             <div class="account-bar">
               <span>账户总权益 <b>${{ fmtNum(totalEq, 2) }}</b></span>
               <span>可用 USDT <b>{{ fmtNum(availUSDT, 2) }}</b></span>
               <n-tag v-if="!props.simulated" size="small" type="error" :bordered="false">实盘 · 真实资金</n-tag>
               <n-tag v-else size="small" type="info" :bordered="false">模拟盘</n-tag>
-              <span class="refresh-ctrl" title="数据刷新基准间隔：行情=所选间隔，余额/持仓/委托/成交=3倍；仅对本面板生效并独立记忆">
+              <span class="refresh-ctrl" title="数据刷新基准间隔：行情=所选间隔，余额/持仓/委托/成交=3倍，K线=6倍；仅对本面板生效并独立记忆">
                 刷新
                 <n-select
                   v-model:value="refreshBase"
@@ -1212,25 +1266,6 @@ const historyOrderColumns = orderColumns(true)
                 @click="toggleColorMode"
               >{{ upColorMode ? '红涨绿跌' : '绿涨红跌' }}</n-button>
               <n-button size="tiny" quaternary @click="refreshAll">刷新</n-button>
-            </div>
-
-            <!-- 余额明细卡：总权益 + 币种明细（保证金余额/可用/未实现盈亏） -->
-            <div class="wallet-card">
-              <div class="wallet-head">
-                <span class="label">余额明细</span>
-                <span class="hint">总权益 ${{ fmtNum(totalEq, 2) }}（各币种保证金余额合计，USD 口径）</span>
-              </div>
-              <n-data-table
-                v-if="walletDetails.length"
-                :columns="walletColumns"
-                :data="walletDetails"
-                :row-key="(r: any) => r.asset"
-                size="small"
-                :single-line="false"
-                :scroll-x="520"
-                :max-height="180"
-              />
-              <div v-else class="wallet-empty">暂无余额数据（请确认对应环境的币安 API 密钥已配置）</div>
             </div>
 
             <!-- 已实现盈亏统计（合约成交，按订单聚合） -->
@@ -1257,11 +1292,11 @@ const historyOrderColumns = orderColumns(true)
               <span>成交 <b>{{ tradeStats.n }}</b> 笔</span>
               <span title="手续费按成交明细 commissionAsset=USDT 求和">手续费 <b>{{ feeStats.usdt.toFixed(4) }}</b> USDT</span>
               <i v-if="feeStats.other" class="hint">其它币种手续费：{{ feeStats.other }}</i>
-              <i class="hint">按最近成交明细聚合，收益率 ≈ 净盈亏（扣 USDT 手续费）/ 成仓名义</i>
+              <i class="hint">收益率按保证金口径折算杠杆：净盈亏 / (名义价值/杠杆)，杠杆取账户当前设置</i>
             </div>
 
-            <!-- K线图（lightweight-charts，与 OKX 交易面板同款）：品种行情 + 周期切换 + EMA 叠加 -->
-            <div class="kline-block">
+            <!-- K线图（lightweight-charts，与 OKX 交易面板同款）：品种行情 + 周期切换 + EMA 叠加；高度与订单区可拖拽分割 -->
+            <div class="kline-block" :style="narrow ? {} : { flexBasis: splitPct + '%' }">
               <div class="kline-toolbar">
                 <div class="kline-symbol">
                   <span class="sym-name">{{ selectedSymbol }}</span>
@@ -1284,6 +1319,8 @@ const historyOrderColumns = orderColumns(true)
               </div>
               <div ref="chartRef" class="kline-chart"></div>
             </div>
+
+            <div v-if="!narrow" class="split-handle" title="拖动调节K线与订单区高度" @mousedown="onSplitDown"><i class="grip"></i></div>
 
             <n-tabs type="line" size="small" animated default-value="positions" class="trade-tabs">
               <n-tab-pane name="positions" tab="当前持仓">
@@ -1648,39 +1685,6 @@ const historyOrderColumns = orderColumns(true)
   color: #888;
 }
 
-/* 余额明细卡 */
-.wallet-card {
-  flex-shrink: 0;
-  border: 1px solid rgba(128, 128, 128, 0.25);
-  border-radius: 6px;
-  padding: 6px 10px 8px;
-}
-
-.wallet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.wallet-head .label {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.wallet-head .hint {
-  font-size: 11px;
-  opacity: 0.55;
-}
-
-.wallet-empty {
-  font-size: 12px;
-  opacity: 0.6;
-  padding: 8px 0;
-  text-align: center;
-}
-
 /* 已实现盈亏统计条 */
 .trade-stats {
   display: flex;
@@ -1745,7 +1749,7 @@ const historyOrderColumns = orderColumns(true)
   display: flex;
   flex-direction: column;
   gap: 4px;
-  flex: 0 0 auto;
+  flex: 0 0 70%;
   min-height: 240px;
 }
 
@@ -1793,9 +1797,31 @@ const historyOrderColumns = orderColumns(true)
 
 .kline-chart {
   width: 100%;
-  height: 300px;
   flex: 1;
   min-height: 0;
+}
+
+/* K 线区与订单区之间的拖拽分割手柄 */
+.split-handle {
+  flex: 0 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: row-resize;
+  margin: -2px 0;
+}
+
+.split-handle .grip {
+  width: 42px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(128, 128, 128, 0.35);
+  transition: background 0.15s;
+}
+
+.split-handle:hover .grip,
+.split-handle:active .grip {
+  background: #18a058;
 }
 
 .trade-tabs {
@@ -1856,6 +1882,15 @@ const historyOrderColumns = orderColumns(true)
 
   .right-area {
     height: auto;
+  }
+
+  .kline-block {
+    flex: none;
+  }
+
+  .kline-chart {
+    flex: none;
+    height: 320px;
   }
 
   .trade-tabs {

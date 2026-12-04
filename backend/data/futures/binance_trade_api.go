@@ -565,6 +565,58 @@ func GetBinanceCandleListForEnv(simulated bool, symbol, bar string, limit int) [
 	return list
 }
 
+// binanceLeverageCaches 各合约当前杠杆倍数缓存：[0]=实盘, [1]=模拟盘。
+var binanceLeverageCaches = [2]struct {
+	mu        sync.Mutex
+	m         map[string]int
+	fetchedAt time.Time
+}{}
+
+// GetBinanceLeverageMapForEnv 全部合约当前杠杆倍数（/fapi/v2/positionRisk 返回全部品种行含零仓位，
+// leverage 为各合约当前设置的杠杆倍数；60s 缓存）。用于已实现盈亏收益率折算保证金口径
+// （收益率 = 净盈亏 / (名义价值/杠杆)）；历史委托/成交明细接口不带成交时点杠杆，以当前设置近似。
+func GetBinanceLeverageMapForEnv(simulated bool) map[string]int {
+	idx := specIdx(simulated)
+	c := &binanceLeverageCaches[idx]
+	c.mu.Lock()
+	if c.m != nil && time.Since(c.fetchedAt) < 60*time.Second {
+		m := c.m
+		c.mu.Unlock()
+		return m
+	}
+	c.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), binanceProxyTimeout)
+	defer cancel()
+	body, err := binanceSignedGet(ctx, simulated, "/fapi/v2/positionRisk", nil)
+	if err != nil {
+		logger.SugaredLogger.Warnf("获取币安合约杠杆表失败: sim=%v err=%v", simulated, err)
+		c.mu.Lock()
+		m := c.m
+		c.mu.Unlock()
+		if m != nil {
+			return m
+		}
+		return map[string]int{}
+	}
+	var rows []BinancePosition
+	if err := json.Unmarshal(body, &rows); err != nil {
+		logger.SugaredLogger.Warnf("解析币安合约杠杆表失败: %v", err)
+		return map[string]int{}
+	}
+	m := make(map[string]int, len(rows))
+	for _, p := range rows {
+		if p.Symbol == "" {
+			continue
+		}
+		m[p.Symbol] = int(p.Leverage.F())
+	}
+	c.mu.Lock()
+	c.m, c.fetchedAt = m, time.Now()
+	c.mu.Unlock()
+	return m
+}
+
 // ===== 持仓模式缓存 =====
 
 // binanceDualSideCaches 双向持仓开关缓存：[0]=实盘, [1]=模拟盘（值为 binanceDualSideEntry）。

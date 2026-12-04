@@ -59,6 +59,12 @@ func (a *App) GetBinanceCandleListEnv(simulated bool, symbol, bar string, limit 
 	return res
 }
 
+// GetBinanceLeverageMapEnv 各合约当前杠杆倍数表（symbol→杠杆倍数，60s 缓存）。
+// 前端用于把已实现盈亏收益率折算为保证金口径（收益率 = 净盈亏 / (名义价值/杠杆)）。
+func (a *App) GetBinanceLeverageMapEnv(simulated bool) map[string]int {
+	return futures.GetBinanceLeverageMapForEnv(simulated)
+}
+
 // GetBinanceWalletEnv 账户余额（总权益 + 币种明细）。
 func (a *App) GetBinanceWalletEnv(simulated bool) *futures.BinanceBalance {
 	res, err := futures.GetBinanceBalanceForEnv(simulated)

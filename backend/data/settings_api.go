@@ -15,21 +15,42 @@ import (
 
 // DefaultPromptPlazaApiBase 广场服务默认接口域名（定制版不允许修改）。
 // 提示词/技能广场、分析报告分享等所有客户端↔服务端交互统一走此地址。
-const DefaultPromptPlazaApiBase = "https://proxy.sparkmemory.top/api"
+const DefaultPromptPlazaApiBase = "https://sparkmemory.top/api"
 
-// PromptPlazaApiFallbacks 广场服务回退地址：默认地址网络层不可用（超时/连接失败）时按顺序回退。
+// PromptPlazaApiOptions 设置页可选的广场服务地址白名单（含默认地址与可选域名），随 GetSettingConfig 下发给前端渲染下拉。
+var PromptPlazaApiOptions = []string{
+	DefaultPromptPlazaApiBase,
+	"https://proxy.sparkmemory.top/api",
+	"https://go-stock.sparkmemory.top/api",
+	"https://stock.sparkmemory.top/api",
+}
+
+// PromptPlazaApiFallbacks 广场服务回退地址：选中地址网络层不可用（超时/连接失败）时按顺序回退。
 var PromptPlazaApiFallbacks = []string{
 	"https://go-stock.sparkmemory.top/api",
 	"https://stock.sparkmemory.top/api",
 }
 
-// PromptPlazaApiBases 返回广场请求的候选地址列表：默认地址优先，其余按顺序兜底。
-// primary 为配置值（定制版固定等于默认地址），为空时忽略；重复地址去重，避免重复请求。
+// normalizePromptPlazaApiBase 校验广场服务地址：仅接受 PromptPlazaApiOptions 白名单内的值（忽略大小写与末尾斜杠差异），
+// 空值/非法值一律回退默认地址，杜绝任意域名注入。
+func normalizePromptPlazaApiBase(value string) string {
+	trimmed := strings.TrimRight(strings.TrimSpace(value), "/")
+	for _, opt := range PromptPlazaApiOptions {
+		if strings.EqualFold(trimmed, strings.TrimRight(opt, "/")) {
+			return opt
+		}
+	}
+	return DefaultPromptPlazaApiBase
+}
+
+// PromptPlazaApiBases 返回广场请求的候选地址列表：选中地址优先，默认地址与其余按顺序兜底。
+// primary 为配置值（设置页从 PromptPlazaApiOptions 中选择），为空时忽略；重复地址去重，避免重复请求。
 func PromptPlazaApiBases(primary string) []string {
-	bases := []string{DefaultPromptPlazaApiBase}
+	bases := make([]string, 0, len(PromptPlazaApiFallbacks)+2)
 	if primary = strings.TrimSpace(primary); primary != "" {
 		bases = append(bases, primary)
 	}
+	bases = append(bases, DefaultPromptPlazaApiBase)
 	bases = append(bases, PromptPlazaApiFallbacks...)
 	return lo.Uniq(bases)
 }
@@ -383,7 +404,8 @@ func (AIConfig) TableName() string {
 
 type SettingConfig struct {
 	*Settings
-	AiConfigs []*AIConfig `json:"aiConfigs"`
+	AiConfigs             []*AIConfig `json:"aiConfigs"`
+	PromptPlazaApiOptions []string    `json:"promptPlazaApiOptions"`
 }
 
 func (c *SettingConfig) GetAIConfigThinking(aiConfigId int) bool {
@@ -417,6 +439,8 @@ func UpdateConfig(s *SettingConfig) string {
 	if s.Settings == nil {
 		return "保存失败: 配置数据为空"
 	}
+	// 广场服务地址仅接受白名单内的可选域名（见 PromptPlazaApiOptions），非法值回退默认地址
+	s.PromptPlazaApiBase = normalizePromptPlazaApiBase(s.PromptPlazaApiBase)
 	count := int64(0)
 	db.Dao.Model(&Settings{}).Count(&count)
 	if count > 0 {
@@ -518,7 +542,7 @@ func UpdateConfig(s *SettingConfig) string {
 			"deepseek_search_api_key":       s.DeepSeekSearchApiKey,
 			"window_width":                  s.WindowWidth,
 			"window_height":                 s.WindowHeight,
-			"prompt_plaza_api_base":         DefaultPromptPlazaApiBase, // 固定值，不信任提交内容
+			"prompt_plaza_api_base":         normalizePromptPlazaApiBase(s.PromptPlazaApiBase), // 仅接受白名单内地址，非法值回退默认
 			// 注意：long_term_memory_ai_config_id / profile_learn_ai_config_id 不在此更新。
 			// 主设置页（settings.vue）构造的表单不含这两个字段，提交时为零值，
 			// 若在此写库会把知识库页/画像页设置的绑定服务静默重置为 0（自动模式）。
@@ -685,11 +709,12 @@ func GetSettingConfig() *SettingConfig {
 		settings.BrowserPoolSize = 1
 	}
 	settings.EnableAgent = false
-	// 广场服务地址固定（定制版不可修改），无视 DB 历史值
-	settings.PromptPlazaApiBase = DefaultPromptPlazaApiBase
+	// 广场服务地址仅允许从可选域名中选择（见 PromptPlazaApiOptions），DB 历史值/非法值回退默认地址
+	settings.PromptPlazaApiBase = normalizePromptPlazaApiBase(settings.PromptPlazaApiBase)
 
 	settingConfig.Settings = settings
 	settingConfig.AiConfigs = aiConfigs
+	settingConfig.PromptPlazaApiOptions = PromptPlazaApiOptions
 
 	return settingConfig
 }
