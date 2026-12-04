@@ -353,15 +353,26 @@ func doOKXRequest(ctx context.Context, method, path string, params url.Values, b
 
 // doOKXRequestWithCred 带双通道降级的 OKX 请求；cred 为 nil 表示公共接口。
 // 允许调用方传入定制凭证（如信号模拟交易强制 simulated 标记）。
+// 通道策略：配置了「合约代理」时代理优先（OKX/币安均需翻墙，直连大概率被墙），失败兜底直连；
+// 未配置代理时直连优先，失败按冷却机制临时切换代理重试。
 func doOKXRequestWithCred(ctx context.Context, cred *okxCredentials, method, path string, params url.Values, bodyObj any) ([]byte, error) {
 	okxSemaphore <- struct{}{}
 	defer func() { <-okxSemaphore }()
 
-	attemptDirectFirst := !okxPreferProxy()
 	var lastErr error
 	var proxyErr, directErr error
+	proxyCli := okxProxyClient()
+	attemptDirectFirst := proxyCli == nil && !okxPreferProxy()
 
-	if attemptDirectFirst {
+	if proxyCli != nil {
+		body, err := okxDoOnce(ctx, proxyCli, cred, method, path, params, bodyObj)
+		if err == nil {
+			return body, nil
+		}
+		lastErr = err
+		proxyErr = err
+		logger.SugaredLogger.Warnf("OKX代理通道失败，兜底直连: path=%s err=%v", path, err)
+	} else if attemptDirectFirst {
 		body, err := okxDoOnce(ctx, okxDirectClient(), cred, method, path, params, bodyObj)
 		if err == nil {
 			return body, nil
@@ -375,21 +386,20 @@ func doOKXRequestWithCred(ctx context.Context, cred *okxCredentials, method, pat
 		logger.SugaredLogger.Warnf("OKX直连失败，尝试代理通道: path=%s err=%v", path, err)
 	}
 
-	if proxyCli := okxProxyClient(); proxyCli != nil {
-		body, err := okxDoOnce(ctx, proxyCli, cred, method, path, params, bodyObj)
-		if err == nil {
-			return body, nil
+	if proxyCli == nil {
+		if proxyCli = okxProxyClient(); proxyCli != nil {
+			body, err := okxDoOnce(ctx, proxyCli, cred, method, path, params, bodyObj)
+			if err == nil {
+				return body, nil
+			}
+			lastErr = err
+			proxyErr = err
+			logger.SugaredLogger.Warnf("OKX代理通道失败: path=%s err=%v", path, err)
 		}
-		lastErr = err
-		proxyErr = err
-		logger.SugaredLogger.Warnf("OKX代理通道失败: path=%s err=%v", path, err)
-	}
-
-	if !attemptDirectFirst {
-		// 代理优先期间仍失败，兜底回试直连
+	} else {
+		// 代理优先失败，兜底回试直连
 		body, err := okxDoOnce(ctx, okxDirectClient(), cred, method, path, params, bodyObj)
 		if err == nil {
-			okxMarkDirectOK()
 			return body, nil
 		}
 		lastErr = err

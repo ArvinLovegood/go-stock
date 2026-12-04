@@ -72,6 +72,8 @@ export function ClearSignalTradeRecords(arg1:string):Promise<string>;
 
 export function ClearUserProfile():Promise<void>;
 
+export function CloseBinancePositionEnv(arg1:boolean,arg2:string,arg3:string,arg4:string):Promise<futures.BinancePlaceOrderResult>;
+
 export function CloseOKXPosition(arg1:string,arg2:string,arg3:string):Promise<futures.OKXPlaceOrderResult>;
 
 export function CloseOKXPositionEnv(arg1:boolean,arg2:string,arg3:string,arg4:string):Promise<futures.OKXPlaceOrderResult>;
@@ -242,6 +244,12 @@ export function GetBKFundFlowTopList(arg1:number):Promise<Array<models.BKFundFlo
 
 export function GetBKFundFlowTopListByDate(arg1:string,arg2:number):Promise<Array<models.BKFundFlow>>;
 
+export function GetBinanceAccountConfigVMEnv(arg1:boolean):Promise<futures.BinanceAccountConfig>;
+
+export function GetBinanceCandleListEnv(arg1:boolean,arg2:string,arg3:string,arg4:number):Promise<Array<futures.BinanceCandle>>;
+
+export function GetBinanceFillsHistoryEnv(arg1:boolean,arg2:string,arg3:number):Promise<Array<futures.BinanceTradeFill>>;
+
 export function GetBinanceFundingRateHistory(arg1:string,arg2:number):Promise<Array<data.BinanceFundingRate>>;
 
 export function GetBinanceFuturesDerivatives(arg1:string,arg2:string,arg3:number):Promise<data.BinanceDerivativesBundle>;
@@ -252,9 +260,19 @@ export function GetBinanceFuturesSymbols():Promise<Array<data.BinanceSymbolInfo>
 
 export function GetBinanceFuturesTicker(arg1:string):Promise<Array<data.BinanceTicker24h>>;
 
+export function GetBinanceHistoryOrdersEnv(arg1:boolean):Promise<Array<futures.BinanceOrder>>;
+
 export function GetBinanceLongShortRatio(arg1:string,arg2:string,arg3:string,arg4:number):Promise<Array<data.BinanceLongShortRatio>>;
 
 export function GetBinanceOpenInterestHist(arg1:string,arg2:string,arg3:number):Promise<Array<data.BinanceOpenInterestHist>>;
+
+export function GetBinanceOpenOrdersEnv(arg1:boolean):Promise<Array<futures.BinanceOrder>>;
+
+export function GetBinancePositionListEnv(arg1:boolean,arg2:string):Promise<Array<futures.BinancePosition>>;
+
+export function GetBinanceTradingOverviewEnv(arg1:boolean):Promise<main.BinanceTradingOverview>;
+
+export function GetBinanceWalletEnv(arg1:boolean):Promise<futures.BinanceBalance>;
 
 export function GetBitgetFundingRateHistory(arg1:string,arg2:number):Promise<Array<data.BitgetFundingRate>>;
 
@@ -690,6 +708,8 @@ export function RestartApp():Promise<void>;
 
 export function RestartAsAdmin():Promise<void>;
 
+export function RevokeBinanceOrderEnv(arg1:boolean,arg2:string,arg3:string):Promise<futures.BinancePlaceOrderResult>;
+
 export function RevokeOKXOrder(arg1:string,arg2:string):Promise<futures.OKXPlaceOrderResult>;
 
 export function RevokeOKXOrderEnv(arg1:boolean,arg2:string,arg3:string):Promise<futures.OKXPlaceOrderResult>;
@@ -750,6 +770,8 @@ export function SetAiAssistantSessionPinned(arg1:string,arg2:boolean):Promise<vo
 
 export function SetAlarmChangePercent(arg1:number,arg2:number,arg3:string):Promise<string>;
 
+export function SetBinanceLeverageEnv(arg1:boolean,arg2:string,arg3:string):Promise<futures.BinanceLeverageResult>;
+
 export function SetCostPriceAndVolume(arg1:string,arg2:number,arg3:number):Promise<string>;
 
 export function SetLongTermMemoryAiConfigId(arg1:number):Promise<void>;
@@ -799,6 +821,8 @@ export function StopMassBacktest():Promise<void>;
 export function StopMassZoneScan():Promise<void>;
 
 export function SubmitAgentFeedback(arg1:models.AgentFeedback):Promise<void>;
+
+export function SubmitBinanceOrderEnv(arg1:boolean,arg2:futures.BinanceOrderRequest):Promise<futures.BinancePlaceOrderResult>;
 
 export function SubmitOKXOrder(arg1:futures.OKXOrderRequest):Promise<futures.OKXPlaceOrderResult>;
 

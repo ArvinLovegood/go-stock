@@ -3313,6 +3313,11 @@ export namespace data {
 	    binanceProxy: string;
 	    bitgetProxy: string;
 	    enableContracts: boolean;
+	    binanceApiKey: string;
+	    binanceSecretKey: string;
+	    binanceTestApiKey: string;
+	    binanceTestSecretKey: string;
+	    binanceEnableTrade: boolean;
 	    okxApiKey: string;
 	    okxSecretKey: string;
 	    okxPassphrase: string;
@@ -3424,6 +3429,11 @@ export namespace data {
 	        this.binanceProxy = source["binanceProxy"];
 	        this.bitgetProxy = source["bitgetProxy"];
 	        this.enableContracts = source["enableContracts"];
+	        this.binanceApiKey = source["binanceApiKey"];
+	        this.binanceSecretKey = source["binanceSecretKey"];
+	        this.binanceTestApiKey = source["binanceTestApiKey"];
+	        this.binanceTestSecretKey = source["binanceTestSecretKey"];
+	        this.binanceEnableTrade = source["binanceEnableTrade"];
 	        this.okxApiKey = source["okxApiKey"];
 	        this.okxSecretKey = source["okxSecretKey"];
 	        this.okxPassphrase = source["okxPassphrase"];
@@ -4367,6 +4377,351 @@ export namespace data {
 
 export namespace futures {
 	
+	export class BinanceAccountConfig {
+	    dualSidePosition: boolean;
+	    totalWalletBalance: string;
+	    totalMarginBalance: string;
+	    totalUnrealizedProfit: string;
+	    availableBalance: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceAccountConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dualSidePosition = source["dualSidePosition"];
+	        this.totalWalletBalance = source["totalWalletBalance"];
+	        this.totalMarginBalance = source["totalMarginBalance"];
+	        this.totalUnrealizedProfit = source["totalUnrealizedProfit"];
+	        this.availableBalance = source["availableBalance"];
+	    }
+	}
+	export class BinanceBalanceAsset {
+	    asset: string;
+	    balance: number;
+	    marginBalance: number;
+	    availableBalance: number;
+	    crossUnPnl: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceBalanceAsset(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.asset = source["asset"];
+	        this.balance = source["balance"];
+	        this.marginBalance = source["marginBalance"];
+	        this.availableBalance = source["availableBalance"];
+	        this.crossUnPnl = source["crossUnPnl"];
+	    }
+	}
+	export class BinanceBalance {
+	    totalEq: number;
+	    details: BinanceBalanceAsset[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceBalance(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.totalEq = source["totalEq"];
+	        this.details = this.convertValues(source["details"], BinanceBalanceAsset);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class BinanceCandle {
+	    ts: number;
+	    open: number;
+	    high: number;
+	    low: number;
+	    close: number;
+	    vol: number;
+	    volCcy: number;
+	    confirm: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceCandle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ts = source["ts"];
+	        this.open = source["open"];
+	        this.high = source["high"];
+	        this.low = source["low"];
+	        this.close = source["close"];
+	        this.vol = source["vol"];
+	        this.volCcy = source["volCcy"];
+	        this.confirm = source["confirm"];
+	    }
+	}
+	export class BinanceLeverageResult {
+	    symbol: string;
+	    leverage: number;
+	    maxNotionalValue: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceLeverageResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbol = source["symbol"];
+	        this.leverage = source["leverage"];
+	        this.maxNotionalValue = source["maxNotionalValue"];
+	    }
+	}
+	export class BinanceOrder {
+	    symbol: string;
+	    orderId: string;
+	    algoId: string;
+	    clientOrderId: string;
+	    side: string;
+	    positionSide: string;
+	    type: string;
+	    status: string;
+	    timeInForce: string;
+	    price: string;
+	    avgPrice: string;
+	    stopPrice: string;
+	    origQty: string;
+	    executedQty: string;
+	    cumQuote: string;
+	    reduceOnly: boolean;
+	    closePosition: boolean;
+	    workingType: string;
+	    origType: string;
+	    time: number;
+	    updateTime: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceOrder(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbol = source["symbol"];
+	        this.orderId = source["orderId"];
+	        this.algoId = source["algoId"];
+	        this.clientOrderId = source["clientOrderId"];
+	        this.side = source["side"];
+	        this.positionSide = source["positionSide"];
+	        this.type = source["type"];
+	        this.status = source["status"];
+	        this.timeInForce = source["timeInForce"];
+	        this.price = source["price"];
+	        this.avgPrice = source["avgPrice"];
+	        this.stopPrice = source["stopPrice"];
+	        this.origQty = source["origQty"];
+	        this.executedQty = source["executedQty"];
+	        this.cumQuote = source["cumQuote"];
+	        this.reduceOnly = source["reduceOnly"];
+	        this.closePosition = source["closePosition"];
+	        this.workingType = source["workingType"];
+	        this.origType = source["origType"];
+	        this.time = source["time"];
+	        this.updateTime = source["updateTime"];
+	    }
+	}
+	export class BinanceOrderRequest {
+	    symbol: string;
+	    side: string;
+	    type: string;
+	    positionSide?: string;
+	    quantity: string;
+	    price?: string;
+	    reduceOnly?: boolean;
+	    tpTriggerPx?: string;
+	    slTriggerPx?: string;
+	    workingType?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceOrderRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbol = source["symbol"];
+	        this.side = source["side"];
+	        this.type = source["type"];
+	        this.positionSide = source["positionSide"];
+	        this.quantity = source["quantity"];
+	        this.price = source["price"];
+	        this.reduceOnly = source["reduceOnly"];
+	        this.tpTriggerPx = source["tpTriggerPx"];
+	        this.slTriggerPx = source["slTriggerPx"];
+	        this.workingType = source["workingType"];
+	    }
+	}
+	export class BinancePlaceOrderResult {
+	    orderId: string;
+	    sCode: string;
+	    sMsg: string;
+	    tpOrderId?: string;
+	    slOrderId?: string;
+	    warning?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinancePlaceOrderResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.orderId = source["orderId"];
+	        this.sCode = source["sCode"];
+	        this.sMsg = source["sMsg"];
+	        this.tpOrderId = source["tpOrderId"];
+	        this.slOrderId = source["slOrderId"];
+	        this.warning = source["warning"];
+	    }
+	}
+	export class BinancePosition {
+	    symbol: string;
+	    positionSide: string;
+	    positionAmt: number;
+	    entryPrice: number;
+	    markPrice: number;
+	    unRealizedProfit: number;
+	    liquidationPrice: number;
+	    leverage: number;
+	    marginType: string;
+	    notional: number;
+	    updateTime: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinancePosition(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbol = source["symbol"];
+	        this.positionSide = source["positionSide"];
+	        this.positionAmt = source["positionAmt"];
+	        this.entryPrice = source["entryPrice"];
+	        this.markPrice = source["markPrice"];
+	        this.unRealizedProfit = source["unRealizedProfit"];
+	        this.liquidationPrice = source["liquidationPrice"];
+	        this.leverage = source["leverage"];
+	        this.marginType = source["marginType"];
+	        this.notional = source["notional"];
+	        this.updateTime = source["updateTime"];
+	    }
+	}
+	export class BinanceSymbolSpec {
+	    symbol: string;
+	    baseAsset: string;
+	    displayName: string;
+	    status: string;
+	    pricePrecision: number;
+	    quantityPrecision: number;
+	    stepSize: number;
+	    minQty: number;
+	    maxQty: number;
+	    tickSize: number;
+	    minNotional: number;
+	    maxLeverage: number;
+	    isTradFi: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceSymbolSpec(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbol = source["symbol"];
+	        this.baseAsset = source["baseAsset"];
+	        this.displayName = source["displayName"];
+	        this.status = source["status"];
+	        this.pricePrecision = source["pricePrecision"];
+	        this.quantityPrecision = source["quantityPrecision"];
+	        this.stepSize = source["stepSize"];
+	        this.minQty = source["minQty"];
+	        this.maxQty = source["maxQty"];
+	        this.tickSize = source["tickSize"];
+	        this.minNotional = source["minNotional"];
+	        this.maxLeverage = source["maxLeverage"];
+	        this.isTradFi = source["isTradFi"];
+	    }
+	}
+	export class BinanceTicker {
+	    symbol: string;
+	    lastPrice: string;
+	    openPrice: string;
+	    priceChangePercent: string;
+	    highPrice: string;
+	    lowPrice: string;
+	    volume: string;
+	    quoteVolume: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceTicker(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbol = source["symbol"];
+	        this.lastPrice = source["lastPrice"];
+	        this.openPrice = source["openPrice"];
+	        this.priceChangePercent = source["priceChangePercent"];
+	        this.highPrice = source["highPrice"];
+	        this.lowPrice = source["lowPrice"];
+	        this.volume = source["volume"];
+	        this.quoteVolume = source["quoteVolume"];
+	    }
+	}
+	export class BinanceTradeFill {
+	    symbol: string;
+	    orderId: string;
+	    side: string;
+	    positionSide: string;
+	    price: number;
+	    qty: number;
+	    quoteQty: number;
+	    commission: number;
+	    commissionAsset: string;
+	    realizedPnl: number;
+	    time: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceTradeFill(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbol = source["symbol"];
+	        this.orderId = source["orderId"];
+	        this.side = source["side"];
+	        this.positionSide = source["positionSide"];
+	        this.price = source["price"];
+	        this.qty = source["qty"];
+	        this.quoteQty = source["quoteQty"];
+	        this.commission = source["commission"];
+	        this.commissionAsset = source["commissionAsset"];
+	        this.realizedPnl = source["realizedPnl"];
+	        this.time = source["time"];
+	    }
+	}
 	export class OKXAccountConfig {
 	    uid: string;
 	    acctLv: string;
@@ -4853,6 +5208,38 @@ export namespace main {
 	        this.contextWindow = source["contextWindow"];
 	        this.source = source["source"];
 	    }
+	}
+	export class BinanceTradingOverview {
+	    symbols: futures.BinanceSymbolSpec[];
+	    tickers: futures.BinanceTicker[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BinanceTradingOverview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbols = this.convertValues(source["symbols"], futures.BinanceSymbolSpec);
+	        this.tickers = this.convertValues(source["tickers"], futures.BinanceTicker);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class FilesystemSkillInfo {
 	    name: string;

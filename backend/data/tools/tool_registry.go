@@ -86,6 +86,13 @@ var toolRequiredKey = map[string]string{
 	"GetOKXOrders":    "OKXApiKey",
 	"PlaceOKXOrder":   "OKXApiKey",
 	"CancelOKXOrder":  "OKXApiKey",
+
+	// BinanceTradeCredential 依赖的工具（币安合约交易；实盘或 testnet 任一凭证配置即视为可用）
+	"GetBinanceAccount":   "BinanceTradeCredential",
+	"GetBinancePositions": "BinanceTradeCredential",
+	"GetBinanceOrders":    "BinanceTradeCredential",
+	"PlaceBinanceOrder":   "BinanceTradeCredential",
+	"CancelBinanceOrder":  "BinanceTradeCredential",
 }
 
 // isApiKeyConfigured 检查指定类型的 API Key 是否已配置
@@ -107,6 +114,8 @@ func isApiKeyConfigured(keyType string) bool {
 		return config.FeishuPushEnable && strings.TrimSpace(config.FeishuRobot) != ""
 	case "OKXApiKey":
 		return strings.TrimSpace(config.OKXApiKey) != ""
+	case "BinanceTradeCredential":
+		return strings.TrimSpace(config.BinanceApiKey) != "" || strings.TrimSpace(config.BinanceTestApiKey) != ""
 	}
 	return true
 }

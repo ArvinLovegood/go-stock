@@ -130,6 +130,10 @@ export function ClearUserProfile() {
   return window['go']['main']['App']['ClearUserProfile']();
 }
 
+export function CloseBinancePositionEnv(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['CloseBinancePositionEnv'](arg1, arg2, arg3, arg4);
+}
+
 export function CloseOKXPosition(arg1, arg2, arg3) {
   return window['go']['main']['App']['CloseOKXPosition'](arg1, arg2, arg3);
 }
@@ -470,6 +474,18 @@ export function GetBKFundFlowTopListByDate(arg1, arg2) {
   return window['go']['main']['App']['GetBKFundFlowTopListByDate'](arg1, arg2);
 }
 
+export function GetBinanceAccountConfigVMEnv(arg1) {
+  return window['go']['main']['App']['GetBinanceAccountConfigVMEnv'](arg1);
+}
+
+export function GetBinanceCandleListEnv(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['GetBinanceCandleListEnv'](arg1, arg2, arg3, arg4);
+}
+
+export function GetBinanceFillsHistoryEnv(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetBinanceFillsHistoryEnv'](arg1, arg2, arg3);
+}
+
 export function GetBinanceFundingRateHistory(arg1, arg2) {
   return window['go']['main']['App']['GetBinanceFundingRateHistory'](arg1, arg2);
 }
@@ -490,12 +506,32 @@ export function GetBinanceFuturesTicker(arg1) {
   return window['go']['main']['App']['GetBinanceFuturesTicker'](arg1);
 }
 
+export function GetBinanceHistoryOrdersEnv(arg1) {
+  return window['go']['main']['App']['GetBinanceHistoryOrdersEnv'](arg1);
+}
+
 export function GetBinanceLongShortRatio(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['GetBinanceLongShortRatio'](arg1, arg2, arg3, arg4);
 }
 
 export function GetBinanceOpenInterestHist(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetBinanceOpenInterestHist'](arg1, arg2, arg3);
+}
+
+export function GetBinanceOpenOrdersEnv(arg1) {
+  return window['go']['main']['App']['GetBinanceOpenOrdersEnv'](arg1);
+}
+
+export function GetBinancePositionListEnv(arg1, arg2) {
+  return window['go']['main']['App']['GetBinancePositionListEnv'](arg1, arg2);
+}
+
+export function GetBinanceTradingOverviewEnv(arg1) {
+  return window['go']['main']['App']['GetBinanceTradingOverviewEnv'](arg1);
+}
+
+export function GetBinanceWalletEnv(arg1) {
+  return window['go']['main']['App']['GetBinanceWalletEnv'](arg1);
 }
 
 export function GetBitgetFundingRateHistory(arg1, arg2) {
@@ -1366,6 +1402,10 @@ export function RestartAsAdmin() {
   return window['go']['main']['App']['RestartAsAdmin']();
 }
 
+export function RevokeBinanceOrderEnv(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RevokeBinanceOrderEnv'](arg1, arg2, arg3);
+}
+
 export function RevokeOKXOrder(arg1, arg2) {
   return window['go']['main']['App']['RevokeOKXOrder'](arg1, arg2);
 }
@@ -1486,6 +1526,10 @@ export function SetAlarmChangePercent(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetAlarmChangePercent'](arg1, arg2, arg3);
 }
 
+export function SetBinanceLeverageEnv(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetBinanceLeverageEnv'](arg1, arg2, arg3);
+}
+
 export function SetCostPriceAndVolume(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetCostPriceAndVolume'](arg1, arg2, arg3);
 }
@@ -1584,6 +1628,10 @@ export function StopMassZoneScan() {
 
 export function SubmitAgentFeedback(arg1) {
   return window['go']['main']['App']['SubmitAgentFeedback'](arg1);
+}
+
+export function SubmitBinanceOrderEnv(arg1, arg2) {
+  return window['go']['main']['App']['SubmitBinanceOrderEnv'](arg1, arg2);
 }
 
 export function SubmitOKXOrder(arg1) {

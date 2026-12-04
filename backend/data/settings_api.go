@@ -88,6 +88,18 @@ type Settings struct {
 	// EnableContracts 控制「合约行情」独立页面与菜单项的显隐：展示币安 USDT-M 永续（加密）
 	// 与 Bitget 美股永续（RWA）全部合约。默认开启，可在设置页关闭。
 	EnableContracts bool `json:"enableContracts" gorm:"column:enable_contracts;default:true"`
+	// 币安 USDT-M 合约交易 API 凭证（实盘，主网 fapi.binance.com）。
+	// 签名认证需要 API Key + Secret Key（HMAC-SHA256），密钥需在币安后台开通「合约」交易权限；
+	// 建议 API Key 绑定本机出口 IP 白名单（未绑定时币安对部分敏感操作有额外限制）。
+	BinanceApiKey    string `json:"binanceApiKey" gorm:"column:binance_api_key"`
+	BinanceSecretKey string `json:"binanceSecretKey" gorm:"column:binance_secret_key"`
+	// 币安模拟盘（testnet.binancefuture.com）API 凭证。币安测试网与主网的 API 密钥完全独立
+	//（需在 testnet.binancefuture.com 单独注册申请），与上面实盘密钥互不通用，按环境显式选用。
+	BinanceTestApiKey    string `json:"binanceTestApiKey" gorm:"column:binance_test_api_key"`
+	BinanceTestSecretKey string `json:"binanceTestSecretKey" gorm:"column:binance_test_secret_key"`
+	// BinanceEnableTrade 交易开关：关闭（默认）时 AI 仅能查询余额/持仓/订单，
+	// 下单与撤单请求直接拒绝；开启后 AI 助手与交易面板才可执行交易操作。
+	BinanceEnableTrade bool `json:"binanceEnableTrade" gorm:"column:binance_enable_trade;default:false"`
 	// OKX 交易 API 凭证（欧易）。签名认证需要 APIKey + SecretKey + Passphrase（创建密钥时设置的「口令」，
 	// 非备注名）。密钥需在 OKX 后台绑定本机出口 IP 白名单，否则私有接口会返回 IP 不可用错误。
 	OKXApiKey     string `json:"okxApiKey" gorm:"column:okx_api_key"`
@@ -449,6 +461,11 @@ func UpdateConfig(s *SettingConfig) string {
 			"binance_proxy":                 s.BinanceProxy,
 			"bitget_proxy":                  s.BitgetProxy,
 			"enable_contracts":              s.EnableContracts,
+			"binance_api_key":               s.BinanceApiKey,
+			"binance_secret_key":            s.BinanceSecretKey,
+			"binance_test_api_key":          s.BinanceTestApiKey,
+			"binance_test_secret_key":       s.BinanceTestSecretKey,
+			"binance_enable_trade":          s.BinanceEnableTrade,
 			"okx_api_key":                   s.OKXApiKey,
 			"okx_secret_key":                s.OKXSecretKey,
 			"okx_passphrase":                s.OKXPassphrase,

@@ -30,7 +30,7 @@ import (
 const (
 	binanceFapiBase       = "https://fapi.binance.com"
 	binanceCodePrefix     = "bn:"
-	binanceDirectTimeout  = 5 * time.Second
+	binanceDirectTimeout  = 3 * time.Second  // 直连被墙环境会白等一次，超时不宜过长
 	binanceProxyTimeout   = 12 * time.Second
 	binanceProxyCooldown  = 5 * time.Minute
 	binanceMaxConcurrency = 4
@@ -39,9 +39,9 @@ const (
 // ===== 双通道 HTTP =====
 
 type binanceChannelState struct {
-	mu          sync.Mutex
-	preferProxy bool
-	lastFailAt  time.Time
+	mu               sync.Mutex
+	preferProxyUntil time.Time // 直连失败后的代理优先截止时间（冷却期内直连只做兜底）
+	failStreak       int       // 直连连续失败次数：冷却期 = 基础冷却 × 连败次数（上限 30 分钟）
 }
 
 var binanceChannel binanceChannelState
@@ -128,27 +128,31 @@ func binanceProxyClient() *resty.Client {
 	return binanceProxyCli
 }
 
+// binancePreferProxy 冷却期内代理优先（直连只做兜底）。
+// 冷却期 = 基础 5 分钟 × 直连连续失败次数，上限 30 分钟：
+// 被墙环境（直连注定超时）避免每个冷却周期都重复白等直连超时。
 func binancePreferProxy() bool {
 	binanceChannel.mu.Lock()
 	defer binanceChannel.mu.Unlock()
-	if !binanceChannel.preferProxy {
-		return false
-	}
-	// 冷却到期后重新尝试直连
-	return time.Since(binanceChannel.lastFailAt) <= binanceProxyCooldown
+	return time.Now().Before(binanceChannel.preferProxyUntil)
 }
 
 func binanceMarkDirectFailed() {
 	binanceChannel.mu.Lock()
-	binanceChannel.preferProxy = true
-	binanceChannel.lastFailAt = time.Now()
-	binanceChannel.mu.Unlock()
+	defer binanceChannel.mu.Unlock()
+	binanceChannel.failStreak++
+	cooldown := binanceProxyCooldown * time.Duration(binanceChannel.failStreak)
+	if cooldown > 30*time.Minute {
+		cooldown = 30 * time.Minute
+	}
+	binanceChannel.preferProxyUntil = time.Now().Add(cooldown)
 }
 
 func binanceMarkDirectOK() {
 	binanceChannel.mu.Lock()
-	binanceChannel.preferProxy = false
-	binanceChannel.mu.Unlock()
+	defer binanceChannel.mu.Unlock()
+	binanceChannel.failStreak = 0
+	binanceChannel.preferProxyUntil = time.Time{}
 }
 
 func binanceDoOnce(ctx context.Context, cli *resty.Client, path string, params url.Values) ([]byte, error) {
@@ -173,12 +177,36 @@ func binanceDoOnce(ctx context.Context, cli *resty.Client, path string, params u
 // 直连失败（网络错误或限流/封禁类状态码）时自动改用设置中的代理重试；
 // 代理通道优先期间若代理也失败，会兜底回试一次直连。双通道均失败时返回原始错误。
 func doBinanceRequest(ctx context.Context, path string, params url.Values) ([]byte, error) {
-	binanceSemaphore <- struct{}{}
-	defer func() { <-binanceSemaphore }()
+	// 信号量获取加超时：并发积压（如多面板轮询风暴）时快速失败并给出明确错误，
+	// 而不是让前端请求无限 pending（表现为页签永久转圈）
+	select {
+	case binanceSemaphore <- struct{}{}:
+		defer func() { <-binanceSemaphore }()
+	case <-ctx.Done():
+		return nil, fmt.Errorf("币安并发通道繁忙（等待超时）: path=%s", path)
+	}
 
-	attemptDirectFirst := !binancePreferProxy()
 	var lastErr error
+	proxyCli := binanceProxyClient()
 
+	if proxyCli != nil {
+		// 配置了「合约代理」：代理优先（币安/OKX 均需翻墙，直连大概率被墙），失败兜底直连
+		body, perr := binanceDoOnce(ctx, proxyCli, path, params)
+		if perr == nil {
+			return body, nil
+		}
+		lastErr = perr
+		logger.SugaredLogger.Warnf("币安代理通道失败，兜底直连: path=%s err=%v", path, perr)
+
+		body, derr := binanceDoOnce(ctx, binanceDirectClient(), path, params)
+		if derr == nil {
+			return body, nil
+		}
+		return nil, fmt.Errorf("代理通道: %v；直连通道: %w", perr, derr)
+	}
+
+	// 未配置代理：直连优先，失败按冷却机制临时切换代理重试
+	attemptDirectFirst := !binancePreferProxy()
 	if attemptDirectFirst {
 		body, err := binanceDoOnce(ctx, binanceDirectClient(), path, params)
 		if err == nil {
@@ -192,7 +220,7 @@ func doBinanceRequest(ctx context.Context, path string, params url.Values) ([]by
 		logger.SugaredLogger.Warnf("币安直连失败，尝试代理通道: path=%s err=%v", path, err)
 	}
 
-	if proxyCli := binanceProxyClient(); proxyCli != nil {
+	if proxyCli = binanceProxyClient(); proxyCli != nil {
 		body, err := binanceDoOnce(ctx, proxyCli, path, params)
 		if err == nil {
 			return body, nil

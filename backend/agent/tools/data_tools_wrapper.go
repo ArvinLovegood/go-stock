@@ -304,6 +304,9 @@ func GetAllDataTools() []tool.BaseTool {
 	tools = append(tools, getYahooFinanceTools()...)
 	tools = append(tools, getBloombergNewsTools()...)
 
+	// 币润（bi.run）快讯：免密钥公开资讯接口，标准版与定制版均可用（资讯类，不属于合约交易功能）
+	tools = append(tools, GetBiRunTools()...)
+
 	// 定制版本（-tags custom）不包含 OKX/合约相关功能：跳过币安/Bitget 合约与 OKX 交易工具注册
 	if !CustomBuild {
 		// 币安 USDT-M 永续合约（加密资产）：与 OpenAI 直连同名工具复用 data 层纯函数
@@ -311,6 +314,9 @@ func GetAllDataTools() []tool.BaseTool {
 
 		// OKX（欧易）交易：账户/持仓/订单 + 下单/撤单，需在设置页配置凭证
 		tools = append(tools, GetOKXTools()...)
+
+		// 币安（Binance USDT-M 合约）交易：账户/持仓/订单 + 下单/撤单，需在设置页配置凭证
+		tools = append(tools, GetBinanceTools()...)
 	}
 
 	tools = append(tools, NewDataToolWrapper(

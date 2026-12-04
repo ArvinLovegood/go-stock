@@ -21,4 +21,14 @@ func init() {
 	toolsapi.RegisterToolHandler("GetOKXOrders", handleGetOKXOrders)
 	toolsapi.RegisterToolHandler("PlaceOKXOrder", handlePlaceOKXOrder)
 	toolsapi.RegisterToolHandler("CancelOKXOrder", handleCancelOKXOrder)
+
+	// 币安 USDT-M 合约交易（与 OKX 同模式；定制版中不进 AI 工具注册表，见 data/tools.go）
+	toolsapi.RegisterToolHandler("GetBinanceAccount", handleGetBinanceAccount)
+	toolsapi.RegisterToolHandler("GetBinancePositions", handleGetBinancePositions)
+	toolsapi.RegisterToolHandler("GetBinanceOrders", handleGetBinanceOrders)
+	toolsapi.RegisterToolHandler("PlaceBinanceOrder", handlePlaceBinanceOrder)
+	toolsapi.RegisterToolHandler("CancelBinanceOrder", handleCancelBinanceOrder)
+
+	// 币润（bi.run）快讯：免密钥公开资讯接口，标准版与定制版均可用
+	toolsapi.RegisterToolHandler("GetBiRunNews", handleGetBiRunNews)
 }

@@ -292,6 +292,16 @@ var toolGroupMap = map[string]ToolGroup{
 	"GetOKXOrders":    GroupCrypto,
 	"PlaceOKXOrder":   GroupCrypto,
 	"CancelOKXOrder":  GroupCrypto,
+
+	// 币安（Binance USDT-M 合约）交易：同属加密组，关键词触发（币安/合约/下单等）。
+	"GetBinanceAccount":   GroupCrypto,
+	"GetBinancePositions": GroupCrypto,
+	"GetBinanceOrders":    GroupCrypto,
+	"PlaceBinanceOrder":   GroupCrypto,
+	"CancelBinanceOrder":  GroupCrypto,
+
+	// 币润快讯（bi.run）：加密/交易所公告/宏观等综合资讯
+	"GetBiRunNews": GroupCrypto,
 }
 
 type groupKeywords struct {
@@ -415,6 +425,7 @@ var groupKeywordsList = []groupKeywords{
 		"BTC", "ETH", "SOL", "BNB", "DOGE",
 		"美股永续", "美股合约", "资金费率", "未平仓", "多空比", "bn:",
 		"OKX", "欧易", "ok:", "挂单", "撤单", "杠杆", "开多", "开空", "平仓",
+		"币润", "交易所公告",
 	}},
 }
 

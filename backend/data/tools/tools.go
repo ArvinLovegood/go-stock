@@ -3568,6 +3568,208 @@ func Tools(tools []toolkit.Tool) []toolkit.Tool {
 		},
 	})
 
+	// 币安（Binance USDT-M 合约）交易：账户/持仓/订单查询 + 下单/撤单（需在设置页配置 API 凭证并开启交易开关）
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name: "GetBinanceAccount",
+			Description: "查询用户币安（Binance）USDT-M 合约账户余额：总权益（USDT）、各币种钱包/保证金/可用余额与持仓模式（单向/双向）。" +
+				"用 env 参数选择账户环境：sim=模拟盘 testnet（默认），live=实盘（真实资金）。testnet 与主网是两套独立密钥与独立账户。" +
+				"需先在设置页配置对应环境的币安 API 凭证。当用户问「我的币安余额/账户/资产/权益」时使用。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"env": map[string]any{
+						"type":        "string",
+						"enum":        []string{"sim", "live"},
+						"description": "账户环境：sim=模拟盘 testnet（默认），live=实盘（真实资金，只读查询不产生交易）。",
+					},
+				},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name: "GetBinancePositions",
+			Description: "查询用户币安（Binance）USDT-M 合约当前持仓：合约、方向（多/空）、数量（基础币数量）、开仓均价、标记价、" +
+				"未实现盈亏、收益率、杠杆、保证金模式与预估强平价。用 env 参数选择账户环境：sim=模拟盘 testnet（默认），live=实盘（真实资金）。" +
+				"两环境账户独立、持仓互不可见。当用户问「我的币安持仓/仓位/浮盈浮亏」时使用。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"symbol": map[string]any{
+						"type":        "string",
+						"description": "可选，合约标识（如 btc、BTCUSDT、bn:btcusdt），为空查全部持仓。",
+					},
+					"env": map[string]any{
+						"type":        "string",
+						"enum":        []string{"sim", "live"},
+						"description": "账户环境：sim=模拟盘 testnet（默认），live=实盘（真实资金，只读查询不产生交易）。",
+					},
+				},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name: "GetBinanceOrders",
+			Description: "查询用户币安（Binance）USDT-M 合约订单：待成交委托或历史订单（含成交均价、成交量、状态）。" +
+				"用 env 参数选择账户环境：sim=模拟盘 testnet（默认），live=实盘（真实资金），两环境订单互不可见。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"status": map[string]any{
+						"type":        "string",
+						"description": "pending=待成交（默认），history=历史订单（含已成交/已撤销）。",
+					},
+					"symbol": map[string]any{
+						"type":        "string",
+						"description": "可选，合约标识（如 btc、BTCUSDT），为空查全部。",
+					},
+					"limit": map[string]any{
+						"type":        "number",
+						"description": "返回条数，默认 20，最大 100。",
+					},
+					"env": map[string]any{
+						"type":        "string",
+						"enum":        []string{"sim", "live"},
+						"description": "账户环境：sim=模拟盘 testnet（默认），live=实盘（真实资金，只读查询不产生交易）。",
+					},
+				},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name: "PlaceBinanceOrder",
+			Description: "在用户币安（Binance）USDT-M 合约账户下单，交易环境由 env 参数显式指定：sim=模拟盘 testnet（默认，不动真实资金），" +
+				"live=实盘（真实资金！下单前必须与用户二次确认）。支持限价/市价、只减仓与附带止盈止损（触发后市价全平）。" +
+				"注意：数量单位是基础币数量（BTCUSDT 的 0.01 即 0.01 BTC）；" +
+				"下单前应与用户确认合约/方向/数量/价格/环境，并先查余额或行情辅助决策。需在设置页开启「币安交易」开关。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"symbol": map[string]any{
+						"type":        "string",
+						"description": "合约标识，如 btc、BTCUSDT、bn:btcusdt。",
+					},
+					"env": map[string]any{
+						"type":        "string",
+						"enum":        []string{"sim", "live"},
+						"description": "交易环境：sim=模拟盘 testnet（默认），live=实盘（真实资金，谨慎！下单前必须与用户确认）。",
+					},
+					"side": map[string]any{
+						"type":        "string",
+						"description": "buy=买入/开多，sell=卖出/开空。",
+					},
+					"type": map[string]any{
+						"type":        "string",
+						"description": "limit=限价（默认），market=市价。",
+					},
+					"quantity": map[string]any{
+						"type":        "string",
+						"description": "下单数量：基础币数量（如 BTCUSDT 的 0.01 即 0.01 BTC）。",
+					},
+					"price": map[string]any{
+						"type":        "string",
+						"description": "限价单必填的委托价格。",
+					},
+					"positionSide": map[string]any{
+						"type":        "string",
+						"description": "可选，LONG=开多，SHORT=开空；双向持仓账户必传其一，单向持仓账户无需传递。",
+					},
+					"reduceOnly": map[string]any{
+						"type":        "boolean",
+						"description": "可选，true=只减仓（单向持仓模式有效，平仓用）。",
+					},
+					"tpTriggerPx": map[string]any{
+						"type":        "string",
+						"description": "可选，止盈触发价（主单成交后追加 TAKE_PROFIT_MARKET，触发后市价全平）。",
+					},
+					"slTriggerPx": map[string]any{
+						"type":        "string",
+						"description": "可选，止损触发价（主单成交后追加 STOP_MARKET，触发后市价全平）。",
+					},
+					"workingType": map[string]any{
+						"type":        "string",
+						"description": "可选，触发价类型：CONTRACT_PRICE=最新成交价（默认），MARK_PRICE=标记价格。",
+					},
+				},
+				Required: []string{"symbol", "side", "quantity"},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name: "CancelBinanceOrder",
+			Description: "撤销用户币安（Binance）USDT-M 合约账户的待成交订单，用 env 参数选择环境：sim=模拟盘 testnet（默认），live=实盘（真实资金）。" +
+				"两环境订单互不可见，撤单必须用下单时相同的环境。需提供合约与订单号（可先调用 GetBinanceOrders status=pending 获取）。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"symbol": map[string]any{
+						"type":        "string",
+						"description": "合约标识，如 BTCUSDT。",
+					},
+					"orderId": map[string]any{
+						"type":        "string",
+						"description": "订单号（GetBinanceOrders 返回的订单号字段）。",
+					},
+					"env": map[string]any{
+						"type":        "string",
+						"enum":        []string{"sim", "live"},
+						"description": "交易环境：sim=模拟盘 testnet（默认），live=实盘（真实资金）。须与下单时的环境一致。",
+					},
+				},
+				Required: []string{"symbol", "orderId"},
+			},
+		},
+	})
+
+	// 币润（bi.run）快讯：免密钥公开资讯接口（交易所公告/要闻/行情监测/链上异动），标准版与定制版均可用
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name: "GetBiRunNews",
+			Description: "查询币润（bi.run）加密快讯与资讯：交易所公告（支持按 Binance/OKX/Bybit 等交易所筛选）、要闻、上新、" +
+				"价格异动、OI 异动、巨鲸链上、行情监测、宏观、美股、AI 行业等频道；也支持关键词搜索近 30 天快讯与文章。" +
+				"当用户问「加密最新消息/币圈快讯/交易所公告/币安或OKX公告/巨鲸动向/上新信息/宏观与美股快讯」或想按关键词搜资讯时使用。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"query": map[string]any{
+						"type":        "string",
+						"description": "可选，关键词搜索（近 30 天快讯 + 最新文章）；传了 query 则忽略 channel/exchange/coin。",
+					},
+					"channel": map[string]any{
+						"type":        "string",
+						"description": "可选，频道筛选：important=要闻, primary=一手信源, exchange=交易所公告, listing=上新, price=价格异动, oi=OI异动, monitor=行情监测, whale=巨鲸链上, macro=宏观, stocks=美股, ai=AI行业。为空查全部。",
+					},
+					"exchange": map[string]any{
+						"type":        "string",
+						"description": "可选，交易所筛选（仅 channel=exchange 时生效）：binance, okx, bybit, bitget, upbit, bithumb, kucoin, kraken, htx, gate, bitfinex, mexc。",
+					},
+					"coin": map[string]any{
+						"type":        "string",
+						"description": "可选，币种筛选（如 BTC、ETH）。",
+					},
+					"limit": map[string]any{
+						"type":        "number",
+						"description": "返回条数，默认 20，最大 50。",
+					},
+				},
+			},
+		},
+	})
+
 	tools = appendAgentParityTools(tools)
 
 	// 根据 API Key 配置过滤工具，未配置对应 Key 的工具不注册
@@ -3593,6 +3795,11 @@ var customBuildExcludedTools = map[string]bool{
 	"GetOKXOrders":                 true,
 	"PlaceOKXOrder":                true,
 	"CancelOKXOrder":               true,
+	"GetBinanceAccount":            true,
+	"GetBinancePositions":          true,
+	"GetBinanceOrders":             true,
+	"PlaceBinanceOrder":            true,
+	"CancelBinanceOrder":           true,
 }
 
 // filterToolsForCustomBuild 非定制版本原样返回；定制版本剔除 OKX/合约相关工具。

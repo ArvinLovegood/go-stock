@@ -165,6 +165,11 @@ const formValue = ref({
   httpProxyEnabled:false,
   binanceProxy:"",
   bitgetProxy:"",
+  binanceApiKey:"",
+  binanceSecretKey:"",
+  binanceTestApiKey:"",
+  binanceTestSecretKey:"",
+  binanceEnableTrade:false,
   okxApiKey:"",
   okxSecretKey:"",
   okxPassphrase:"",
@@ -328,6 +333,11 @@ onMounted(() => {
     formValue.value.httpProxyMode=res.httpProxyMode || "overseas";
     formValue.value.binanceProxy=res.binanceProxy || "";
     formValue.value.bitgetProxy=res.bitgetProxy || "";
+    formValue.value.binanceApiKey=res.binanceApiKey || "";
+    formValue.value.binanceSecretKey=res.binanceSecretKey || "";
+    formValue.value.binanceTestApiKey=res.binanceTestApiKey || "";
+    formValue.value.binanceTestSecretKey=res.binanceTestSecretKey || "";
+    formValue.value.binanceEnableTrade=res.binanceEnableTrade === true;
     formValue.value.okxApiKey=res.okxApiKey || "";
     formValue.value.okxSecretKey=res.okxSecretKey || "";
     formValue.value.okxPassphrase=res.okxPassphrase || "";
@@ -512,6 +522,11 @@ function saveConfig() {
     httpProxyMode:formValue.value.httpProxyMode || "overseas",
     binanceProxy:formValue.value.binanceProxy,
     bitgetProxy:formValue.value.bitgetProxy,
+    binanceApiKey:formValue.value.binanceApiKey,
+    binanceSecretKey:formValue.value.binanceSecretKey,
+    binanceTestApiKey:formValue.value.binanceTestApiKey,
+    binanceTestSecretKey:formValue.value.binanceTestSecretKey,
+    binanceEnableTrade:formValue.value.binanceEnableTrade,
     okxApiKey:formValue.value.okxApiKey,
     okxSecretKey:formValue.value.okxSecretKey,
     okxPassphrase:formValue.value.okxPassphrase,
@@ -803,6 +818,11 @@ function importConfig() {
       formValue.value.httpProxyMode=config.httpProxyMode || "overseas"
       formValue.value.binanceProxy=config.binanceProxy || ""
       formValue.value.bitgetProxy=config.bitgetProxy || ""
+      formValue.value.binanceApiKey=config.binanceApiKey || ""
+      formValue.value.binanceSecretKey=config.binanceSecretKey || ""
+      formValue.value.binanceTestApiKey=config.binanceTestApiKey || ""
+      formValue.value.binanceTestSecretKey=config.binanceTestSecretKey || ""
+      formValue.value.binanceEnableTrade=config.binanceEnableTrade === true
       formValue.value.okxApiKey=config.okxApiKey || ""
       formValue.value.okxSecretKey=config.okxSecretKey || ""
       formValue.value.okxPassphrase=config.okxPassphrase || ""
@@ -1309,9 +1329,9 @@ function deletePrompt(ID) {
                 <n-radio value="global">全局所有请求</n-radio>
               </n-radio-group>
             </n-form-item-gi>
-            <n-form-item-gi v-if="!isCustomBuild" :span="12" title="币圈数据源专用 HTTP 代理，与上方爬虫代理完全独立；覆盖币安合约、OKX、Bitget 及其公告/快讯接口；留空表示直连"
+            <n-form-item-gi v-if="!isCustomBuild" :span="12" title="币圈数据源专用 HTTP 代理，与上方爬虫代理完全独立；覆盖币安合约、OKX、Bitget 及其公告/快讯接口；币安/OKX 均需翻墙，配置后请求将优先走代理（直连兜底）；留空表示直连"
                             label="合约代理(可选)" path="binanceProxy">
-              <n-input type="text" placeholder="如 http://127.0.0.1:7890，留空表示直连" v-model:value="formValue.binanceProxy" clearable/>
+              <n-input type="text" placeholder="如 http://127.0.0.1:7890，配置后币安/OKX 请求优先走代理" v-model:value="formValue.binanceProxy" clearable/>
             </n-form-item-gi>
 
             <!-- 定制版本不含 OKX/合约相关功能，整块隐藏 -->
@@ -1351,10 +1371,10 @@ function deletePrompt(ID) {
               <n-input type="password" show-password-on="click" placeholder="实盘密钥的「口令」（非备注名）" v-model:value="formValue.okxLivePassphrase" clearable/>
             </n-form-item-gi>
             <n-form-item-gi :span="8" path="okxEnableTrade">
-              <template #label>OKX 交易<HelpTip :lines="['AI 助手交易权限总开关：开启后 AI 助手才可实际下单/撤单（如对话中说「用 OKX 市价买入 0.01 BTC」），关闭时仅可查询行情、持仓、账户等只读操作。', '与下方「模拟盘/实盘自动下单」无关：信号自动交易只受各自开关控制，不受此开关限制。']"/></template>
+              <template #label>OKX 交易<HelpTip :lines="['AI 助手交易权限总开关：开启后 AI 助手才可实际下单/撤单（如对话中说「用 OKX 市价买入 0.01 BTC」），关闭时仅可查询行情、持仓、账户等只读操作。', '「合约行情」页的 OKX「模拟盘 / 实盘」交易页签也受此开关控制：开启后才展示对应页签，关闭则隐藏。', '与下方「模拟盘/实盘自动下单」无关：信号自动交易只受各自开关控制，不受此开关限制。']"/></template>
               <n-switch v-model:value="formValue.okxEnableTrade"/>
               <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
-                开启后 AI 助手可实际下单/撤单；关闭时仅允许查询
+                开启后展示 OKX 交易页签，AI 助手可实际下单/撤单；关闭时隐藏页签、仅允许查询
               </n-text>
             </n-form-item-gi>
             <n-form-item-gi :span="8" path="okxSimulated">
@@ -1611,6 +1631,47 @@ function deletePrompt(ID) {
               </n-gradient-text>
             </n-form-item-gi>
             </template><!-- /定制版隐藏 OKX 交易设置 -->
+
+            <!-- 币安（Binance USDT-M 合约）交易 API：模拟盘走 testnet，密钥与实盘完全独立；定制版同样隐藏 -->
+            <template v-if="!isCustomBuild">
+            <n-gi :span="24" v-if="formValue.openAI.enable">
+              <n-divider title-placement="left">币安（Binance）合约交易</n-divider>
+            </n-gi>
+            <n-form-item-gi :span="8" label="模拟盘 API Key" path="binanceTestApiKey">
+              <n-input type="password" show-password-on="click" placeholder="币安测试网 testnet.binancefuture.com 申请的 API Key" v-model:value="formValue.binanceTestApiKey" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" label="模拟盘 Secret Key" path="binanceTestSecretKey">
+              <n-input type="password" show-password-on="click" placeholder="币安测试网申请的 Secret Key" v-model:value="formValue.binanceTestSecretKey" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceEnableTrade">
+              <template #label>币安交易<HelpTip :lines="['AI 助手交易权限总开关：开启后 AI 助手才可实际下单/撤单（如对话中说「用币安市价买入 0.01 BTC」），关闭时仅可查询行情、持仓、账户等只读操作。', '「合约行情」页的币安「模拟盘 / 实盘」交易页签也受此开关控制：开启后才展示对应页签，关闭则隐藏。', '手动交易面板（币安模拟盘/实盘）的下单/撤单/平仓同样受此开关控制。']"/></template>
+              <n-switch v-model:value="formValue.binanceEnableTrade"/>
+              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
+                开启后展示币安交易页签，AI 助手可实际下单/撤单；关闭时隐藏页签、仅允许查询
+              </n-text>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" label="实盘 API Key" path="binanceApiKey">
+              <n-input type="password" show-password-on="click" placeholder="币安主网（fapi.binance.com）创建的 API Key，需开通合约交易权限" v-model:value="formValue.binanceApiKey" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" label="实盘 Secret Key" path="binanceSecretKey">
+              <n-input type="password" show-password-on="click" placeholder="币安主网创建的 Secret Key" v-model:value="formValue.binanceSecretKey" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="24">
+              <n-gradient-text type="info">
+                <div style="font-size: 12px; line-height: 1.6;">
+                  配置说明：<br>
+                  1. 在币安「API 管理」创建 API Key，权限勾选「读取」与「合约交易」（启用期货），建议绑定本机出口 IP 白名单<br>
+                  2. 模拟盘走币安测试网 testnet.binancefuture.com：需在测试网单独注册并申请 API Key（与主网密钥完全不通用），
+                     测试网通过 GitHub 登录即可申请，自带模拟资金<br>
+                  3. 手动交易环境由「合约行情」页的「币安模拟盘 / 币安实盘」双页签显式决定（各自固定用对应密钥，互不影响）；
+                     AI 助手中说「查一下我的币安持仓」「用币安市价买入 0.01 BTC」即可调用（env 参数指定环境）<br>
+                  4. 数量单位为基础币数量（BTCUSDT 的 0.01 即 0.01 BTC）；止盈止损随下单附带（触发后市价全平），
+                     持仓模式（单向/双向）自动适配，双向持仓账户开仓需指定 LONG/SHORT<br>
+                  5. 国内网络无法直连币安时，请配置上方「合约代理」（与 OKX/Bitget 共用同一代理设置）
+                </div>
+              </n-gradient-text>
+            </n-form-item-gi>
+            </template><!-- /定制版隐藏币安交易设置 -->
 
 
             <n-gi :span="24" v-if="formValue.openAI.enable">

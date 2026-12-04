@@ -891,9 +891,14 @@ const hasBackgroundTask = computed(() =>
   Object.values(sessionStates).some(s => s.isStreamLoad && s.sentFromFloating) && !panelVisible.value
 )
 
-function onMdHtmlChanged() {
+function onMdHtmlChanged(rootEl) {
   nextTick(() => {
-    document.querySelectorAll('.msg-markdown .md-editor-code-block').forEach(block => {
+    // 限定在触发本次渲染的消息组内处理，避免流式期间反复全量扫描历史消息导致卡顿
+    const scope = rootEl && typeof rootEl.querySelectorAll === 'function' ? rootEl : null
+    const codeBlocks = scope
+      ? scope.querySelectorAll('.md-editor-code-block')
+      : document.querySelectorAll('.msg-markdown .md-editor-code-block')
+    codeBlocks.forEach(block => {
       if (block.querySelector('.code-collapse-btn')) return
       const codeEl = block.querySelector('code')
       if (!codeEl) return
@@ -914,7 +919,7 @@ function onMdHtmlChanged() {
       })
       block.appendChild(btn)
     })
-    linkifyStocksInPreview()
+    linkifyStocksInPreview(scope)
   })
 }
 
@@ -996,11 +1001,21 @@ async function loadAllStockNames() {
     if (map.size && map.size !== allStockNameMap.value.size) {
       allStockNameMap.value = map
       nameMatcherCache = null
-      nextTick(() => linkifyStocksInPreview())
+      scheduleGlobalLinkify()
     }
   } catch (_) {
     // 静默失败：识别降级为仅自选列表 + 代码规则
   }
+}
+
+// 一次性全量回填（自选/全量名称映射加载完成后）走防抖，避免启动/切会话时多触发叠加
+let globalLinkifyTimer = null
+function scheduleGlobalLinkify() {
+  if (globalLinkifyTimer) clearTimeout(globalLinkifyTimer)
+  globalLinkifyTimer = setTimeout(() => {
+    globalLinkifyTimer = null
+    linkifyStocksInPreview(null)
+  }, 300)
 }
 
 /** 构建名称匹配器（名称集合 + 最长名称长度），集合为空返回 null */
@@ -1066,8 +1081,8 @@ async function loadFollowListForLinks() {
     nameMatcherCache = null
     // 全量股票名称映射（本地股票库）加载完成后补做一次链接；两者先后到达各自触发
     loadAllStockNames()
-    // 自选列表加载完成后，对已渲染的消息补做一次股票名称链接
-    nextTick(() => linkifyStocksInPreview())
+    // 自选列表加载完成后，对已渲染的消息补做一次股票名称链接（防抖全量回填）
+    scheduleGlobalLinkify()
   } catch (_) {
     // 静默失败
   }
@@ -1085,9 +1100,13 @@ async function openStockKline(rawCode, name) {
   klineModalShow.value = true
 }
 
-/** 扫描 MdPreview 渲染后的文本节点，将股票代码/名称替换为可点击 <a> 标签 */
-function linkifyStocksInPreview() {
-  const previews = document.querySelectorAll('.msg-markdown .md-editor-preview')
+/** 扫描 MdPreview 渲染后的文本节点，将股票代码/名称替换为可点击 <a> 标签。
+ * 传入 scopeRoot（消息组根元素）时仅扫描该组——流式渲染高频触发的路径；
+ * 不传时全量扫描当前会话渲染出的所有消息（仅用于一次性回填，调用方需防抖） */
+function linkifyStocksInPreview(scopeRoot) {
+  const previews = scopeRoot && typeof scopeRoot.querySelectorAll === 'function'
+    ? scopeRoot.querySelectorAll('.msg-markdown .md-editor-preview')
+    : document.querySelectorAll('.msg-markdown .md-editor-preview')
   if (!previews.length) return
 
   // 名称匹配器：自选列表优先，其次全量股票库（A股/指数/港股/美股），最长优先匹配

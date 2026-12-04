@@ -24,7 +24,7 @@ import (
 // 各端点缓存时长。行情类取较短 TTL 兼顾新鲜度与币安 weight 配额；
 // 历史类数据变化慢，TTL 放宽以减少请求。
 const (
-	binanceTTLTicker       = 3 * time.Second
+	binanceTTLTicker       = 10 * time.Second // 列表页 5s 轮询 + 24hr 全量响应约 1.5MB，TTL 过短会频繁拉大响应
 	binanceTTLBook         = 3 * time.Second
 	binanceTTLPremium      = 10 * time.Second
 	binanceTTLKline        = 3 * time.Second

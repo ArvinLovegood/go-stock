@@ -932,7 +932,7 @@ type OKXTradeFill struct {
 }
 
 // GetOKXFillsHistory 拉取近期成交明细（单页 100，按 tradeId 游标向前翻页，上限 300）。
-// fills-history 的 instType 归类与订单接口不同：SWAP 合约对应 MARGINSWAP。环境跟随「模拟盘」全局开关。
+// instType 默认按 SWAP（永续）请求，被拒时回退 MARGINS；环境跟随「模拟盘」全局开关。
 func GetOKXFillsHistory(instType, instId string, limit int) ([]OKXTradeFill, error) {
 	cred := okxGetCredentials()
 	if cred == nil {
@@ -959,11 +959,16 @@ func okxFillsHistoryWithCred(instType, instId string, limit int, cred *okxCreden
 		limit = 300
 	}
 	it := strings.ToUpper(strings.TrimSpace(instType))
-	// fills-history 的合约类目兼容：优先 MARGINSWAP（部分产品线归此类），被 OKX 以
-	// 51000「Parameter instType error」拒绝时自动回退 SWAP 重试；SPOT 固定不变。
-	pathTypes := []string{"MARGINSWAP", "SWAP"}
+	// fills-history 的合约类目（OKX 文档合法值：SPOT/MARGINS/FUTURES/SWAP/OPTION/ANY）：
+	// SWAP 合约默认走 SWAP，被拒时回退 MARGINS 兜底；SPOT 固定不变。
+	pathTypes := []string{"SWAP", "MARGINS"}
 	if it == "SPOT" {
 		pathTypes = []string{"SPOT"}
+	} else if it == "MARGINS" || it == "FUTURES" || it == "OPTION" || it == "ANY" {
+		pathTypes = []string{it}
+	} else if it != "" && it != "SWAP" {
+		// 调用方显式传了其他类目则优先使用，失败仍回退 SWAP
+		pathTypes = []string{it, "SWAP"}
 	}
 	workType := "" // 已确认可用的类目，翻页时直接复用避免每页试错
 

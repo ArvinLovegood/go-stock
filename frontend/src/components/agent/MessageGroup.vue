@@ -1,5 +1,5 @@
 <template>
-  <div class="message-group">
+  <div ref="groupRootRef" class="message-group">
     <div class="message-group-header" @click="emit('toggle-expand', groupIndex)">
       <div class="message-group-summary">
         <NIcon :component="expanded ? ChevronDownOutline : ChevronForwardOutline" size="16" />
@@ -149,7 +149,7 @@
                   :editor-id="'agent-json-md-' + group.assistantIndex"
                   :sanitize="sanitizeMd"
                   class="msg-markdown"
-                  @onHtmlChanged="emit('md-html-changed')"
+                  @onHtmlChanged="emit('md-html-changed', groupRootRef)"
                 />
               </div>
             </div>
@@ -160,7 +160,7 @@
               :editor-id="'agent-msg-' + group.assistantIndex"
               :sanitize="sanitizeMd"
               class="msg-markdown"
-              @onHtmlChanged="emit('md-html-changed')"
+              @onHtmlChanged="emit('md-html-changed', groupRootRef)"
             />
             <!-- 底部加载态仅在没有思考内容时显示；思考中由思考区标题的动态状态承接，避免双重提示 -->
             <div v-if="isStreamLoad && isLast && !group.assistantMsg.content && !group.assistantMsg.rawReasoning" class="msg-loading">
@@ -300,6 +300,7 @@ import {
 } from '@vicons/ionicons5'
 import { MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/preview.css'
+import { ref } from 'vue'
 import { sanitizeMd } from './format'
 
 const props = defineProps({
@@ -345,6 +346,10 @@ const emit = defineEmits([
   'quote',
   'md-html-changed'
 ])
+
+// 本消息组根元素：md-html-changed 事件携带它上抛，父组件据此把
+// 股票代码/名称识别等 DOM 后处理限定在当前组内，避免反复全量扫描历史消息导致卡顿
+const groupRootRef = ref(null)
 
 // ---- 以下为从 FloatingAgentAssistant.vue 原样迁移的展示层纯函数 ----
 
