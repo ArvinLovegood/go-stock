@@ -38,7 +38,10 @@ type OpenAi struct {
 	// ConfigName 用户自定义 AI 配置名（如"四维共振策略"），与真实模型名 Model 分开记录，
 	// 避免配置名混入模型维度统计。
 	ConfigName string `json:"config_name"`
-	ChatSource string `json:"-"`
+	// ContextWindow 模型上下文窗口（输入+输出总容量，token），来自 AI 配置的 context_window；
+	// 0 表示未知。老链路据此给工具 schema 做 token 预算裁剪（见 tools.FitToolsForQuestion）。
+	ContextWindow int    `json:"context_window"`
+	ChatSource    string `json:"-"`
 }
 
 func (o *OpenAi) Ctx() context.Context     { return o.ctx }
