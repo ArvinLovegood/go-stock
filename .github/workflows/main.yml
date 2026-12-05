@@ -84,6 +84,35 @@ jobs:
           wails-version: 'v2.15.0'
           nsis: 'true'
 
+      - name: Package Windows portable ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          BUILD_NAME: ${{ matrix.build.name }}
+        run: |
+          $binary = Join-Path 'build\bin' $env:BUILD_NAME
+          $archive = Join-Path 'build\bin' ($env:BUILD_NAME -replace '\.exe$', '.zip')
+          Compress-Archive -LiteralPath $binary -DestinationPath $archive -CompressionLevel Optimal
+
+      - name: Upload Windows portable ZIP artifact
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows portable ZIP ${{ matrix.build.name }}
+          path: build/bin/*.zip
+          if-no-files-found: error
+
+      - name: Upload Windows portable ZIP to release
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NAME: ${{ matrix.build.name }}
+        run: |
+          $archive = Join-Path 'build\bin' ($env:BUILD_NAME -replace '\.exe$', '.zip')
+          gh release upload $env:GITHUB_REF_NAME $archive --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   # 必须在全部构建完成后统一更新 Release 渠道标记：
   # 每个矩阵任务上传资产时 action-gh-release 会用默认值覆盖 prerelease/body，
   # 若在构建任务内更新渠道标记，会被后续任务的上传重置（曾导致 dev 版被标记为 latest 稳定版）
