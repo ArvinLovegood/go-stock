@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -210,12 +211,6 @@ func (b *FeishuBot) processEvent(ctx context.Context, event *larkim.P2MessageRec
 	message := event.Event.Message
 	sender := event.Event.Sender
 
-	// 仅处理文本类型消息；其他类型（图片/文件等）暂不支持
-	if message.MessageType == nil || *message.MessageType != "text" {
-		logger.SugaredLogger.Debugf("feishu bot skip non-text message: type=%v", message.MessageType)
-		return
-	}
-
 	// 群聊消息仅在 @机器人 时回复；单聊（p2p）直接回复
 	chatType := ""
 	if message.ChatType != nil {
@@ -227,12 +222,6 @@ func (b *FeishuBot) processEvent(ctx context.Context, event *larkim.P2MessageRec
 			logger.SugaredLogger.Debugf("feishu bot skip group message without @bot: mentions=%s", dumpMentions(message.Mentions))
 			return
 		}
-	}
-
-	// 提取消息文本（去除 @机器人 标记）
-	text := extractMessageText(message)
-	if strings.TrimSpace(text) == "" {
-		return
 	}
 
 	// 获取发送者 open_id 与 chat_id 用于构造 sessionID
@@ -249,9 +238,29 @@ func (b *FeishuBot) processEvent(ctx context.Context, event *larkim.P2MessageRec
 		messageID = *message.MessageId
 	}
 
+	// 统一构建 AI 输入：文本原样；图片转 base64 data URL；语音先转写为文字。
+	// 文件/表情等其它类型静默跳过，避免对用户造成打扰。
+	input, err := b.buildUserInput(ctx, message, loadFeishuAIConfig())
+	if errors.Is(err, errUnsupportedFeishuMessage) {
+		logger.SugaredLogger.Debugf("feishu bot skip unsupported message: type=%v", message.MessageType)
+		return
+	}
+	if err != nil {
+		logger.SugaredLogger.Errorf("feishu bot build input failed: %v", err)
+		if replyErr := b.replyMessage(messageID, "❌ 处理消息失败："+err.Error()); replyErr != nil {
+			logger.SugaredLogger.Errorf("feishu bot error reply failed: %v", replyErr)
+		}
+		return
+	}
+	text := input.question
+	if strings.TrimSpace(text) == "" {
+		logger.SugaredLogger.Warnf("feishu bot got empty question from %s message", input.mediaType)
+		return
+	}
+
 	sessionID := buildSessionID(chatType, chatID, openID)
-	logger.SugaredLogger.Infof("feishu bot received message: from=%s chat=%s type=%s session=%s text=%q",
-		openID, chatID, chatType, sessionID, truncate(text, 200))
+	logger.SugaredLogger.Infof("feishu bot received message: from=%s chat=%s type=%s media=%s images=%d session=%s text=%q",
+		openID, chatID, chatType, input.mediaType, len(input.images), sessionID, truncate(text, 200))
 
 	// 先发占位卡片并拿到其 message_id，AI 运行期间通过 [STEP] 进度限频更新该卡片，
 	// 最终把完整回复回填进同一张卡（参考 agent 前端的步骤流式展示）。
@@ -273,8 +282,8 @@ func (b *FeishuBot) processEvent(ctx context.Context, event *larkim.P2MessageRec
 		defer close(loopDone)
 	}
 
-	// 调用 AI Agent
-	reply := b.callAgent(ctx, text, sessionID, reporter.Step)
+	// 调用 AI Agent（图片以 data URL 随请求下发，仅视觉模型生效）
+	reply := b.callAgent(ctx, text, sessionID, reporter.Step, input.images)
 	reporter.Stop() // 先于 finalize 停止刷新，防止定时 PATCH 覆盖最终回填内容
 	if strings.TrimSpace(reply) == "" {
 		logger.SugaredLogger.Warnf("feishu bot got empty reply for session=%s question=%q", sessionID, truncate(text, 200))
@@ -321,8 +330,9 @@ func stripRedactedPlaceholders(content string) string {
 //     最多重试 2 次（空回复时退避 1s/2s），仍为空时降级到 askAIFallback。
 //     onStep 非空时，Agent 运行期间的 [STEP] 阶段/工具日志会实时回调（用于进度卡片展示）
 //
+// images 为 base64 data URL 图片列表（飞书图片消息），仅视觉模型生效。
 // 参考 qq_bot.go processAndReply 的实现方式。
-func (b *FeishuBot) callAgent(ctx context.Context, question, sessionID string, onStep func(step string)) string {
+func (b *FeishuBot) callAgent(ctx context.Context, question, sessionID string, onStep func(step string), images []string) string {
 	defer func() {
 		if r := recover(); r != nil {
 			logger.SugaredLogger.Errorf("panic in feishu bot callAgent: %v", r)
@@ -334,7 +344,7 @@ func (b *FeishuBot) callAgent(ctx context.Context, question, sessionID string, o
 
 	// direct 模式：跳过 eino Agent 框架，直接用 NewDeepSeekOpenAi + AskAiWithTools
 	if ai.agentMode == "direct" {
-		reply := b.askDirectWithTools(ctx, ai, question, sessionID)
+		reply := b.askDirectWithTools(ctx, ai, question, sessionID, images)
 		if strings.TrimSpace(reply) != "" {
 			logger.SugaredLogger.Infof("feishu bot direct AI reply: len=%d preview=%q", len(reply), truncate(reply, 200))
 		} else {
@@ -347,7 +357,7 @@ func (b *FeishuBot) callAgent(ctx context.Context, question, sessionID string, o
 	// Agent 模式：重试 + 兜底
 	return callAgentWithRetry(
 		func() string {
-			reply := b.askAgentOnce(ctx, ai, question, sessionID, onStep)
+			reply := b.askAgentOnce(ctx, ai, question, sessionID, onStep, images)
 			if strings.TrimSpace(reply) != "" {
 				logger.SugaredLogger.Infof("feishu bot AI reply: len=%d preview=%q", len(reply), truncate(reply, 200))
 			} else {
@@ -359,7 +369,7 @@ func (b *FeishuBot) callAgent(ctx context.Context, question, sessionID string, o
 		func() string {
 			logger.SugaredLogger.Warnf("feishu bot agent empty after retries, falling back to direct OpenAI, session=%s",
 				sessionID)
-			reply := b.askAIFallback(ctx, ai, question)
+			reply := b.askAIFallback(ctx, ai, question, images)
 			if reply != "" {
 				logger.SugaredLogger.Infof("feishu bot fallback reply: len=%d preview=%q", len(reply), truncate(reply, 200))
 			}
@@ -406,7 +416,8 @@ func callAgentWithRetry(askOnce, fallback func() string, maxRetries int, sleep f
 // DeepAgents 长任务（表现为 context deadline exceeded），与主应用策略冲突。
 // 停止机器人时父 ctx（飞书事件 ctx）仍可级联取消进行中的调用。
 // onStep 非空时实时回调 [STEP] 阶段/工具日志（用于进度卡片展示）。
-func (b *FeishuBot) askAgentOnce(ctx context.Context, ai feishuBotAIConfig, question, sessionID string, onStep func(step string)) string {
+// images 为 base64 data URL 图片列表，序列化后交给 ChatRequest.ImagesJSON（由 Agent 侧按模型能力处理）。
+func (b *FeishuBot) askAgentOnce(ctx context.Context, ai feishuBotAIConfig, question, sessionID string, onStep func(step string), images []string) string {
 	agentApi := NewStockAiAgentApi()
 	var sysPromptId *int
 	if ai.sysPromptId > 0 {
@@ -422,9 +433,17 @@ func (b *FeishuBot) askAgentOnce(ctx context.Context, ai feishuBotAIConfig, ques
 		agentMode = ""
 	}
 
-	logger.SugaredLogger.Infof("feishu bot calling AI: config_id=%d tools=%v thinking=%v mode=%q session=%s question=%q",
-		ai.aiConfigId, ai.enableTools, ai.thinking, agentMode, sessionID, truncate(question, 200))
+	logger.SugaredLogger.Infof("feishu bot calling AI: config_id=%d tools=%v thinking=%v mode=%q images=%d session=%s question=%q",
+		ai.aiConfigId, ai.enableTools, ai.thinking, agentMode, len(images), sessionID, truncate(question, 200))
 
+	imagesJSON := ""
+	if len(images) > 0 {
+		if bs, err := json.Marshal(images); err == nil {
+			imagesJSON = string(bs)
+		} else {
+			logger.SugaredLogger.Warnf("feishu bot marshal images failed: %v", err)
+		}
+	}
 	ch := agentApi.ChatWithContext(ctx, ChatRequest{
 		Question:     question,
 		AIConfigID:   ai.aiConfigId,
@@ -434,6 +453,7 @@ func (b *FeishuBot) askAgentOnce(ctx context.Context, ai feishuBotAIConfig, ques
 		ThinkingMode: ai.thinking,
 		AgentMode:    agentMode,
 		// SysPromptOverride 留空（使用 SysPromptID）
+		ImagesJSON:        imagesJSON,
 		SessionIDOverride: sessionID,
 	})
 
@@ -449,7 +469,7 @@ func (b *FeishuBot) askAgentOnce(ctx context.Context, ai feishuBotAIConfig, ques
 //
 // 当 enableTools=false 时传入空 tools 列表，AskAiWithTools 内部自动降级为 AskAi。
 // 适合不需要 Agent 多轮规划、但需要工具调用获取实时数据的场景。
-func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig, question, sessionID string) string {
+func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig, question, sessionID string, images []string) string {
 	defer func() {
 		if r := recover(); r != nil {
 			logger.SugaredLogger.Errorf("panic in feishu bot askDirectWithTools: %v", r)
@@ -489,11 +509,30 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig
 	// 构建消息（含当前时间，对齐 NewSummaryStockNewsStreamWithTools 的格式）
 	now := time.Now().Format("2006-01-02 15:04:05")
 	questionWithTime := fmt.Sprintf("当前时间: %s\n\n%s", now, question)
+
+	// 图片：仅视觉模型（AI 配置开启 SupportVision）以 image_url 内容块下发
+	userContent := interface{}(questionWithTime)
+	visionWarning := ""
+	if len(images) > 0 {
+		visionSupported := false
+		for _, item := range cfg.AiConfigs {
+			if item != nil && int(item.ID) == aiConfigId && item.SupportVision {
+				visionSupported = true
+				break
+			}
+		}
+		if visionSupported {
+			userContent = llmapi.BuildUserMessageContent(questionWithTime, images)
+		} else {
+			visionWarning = "❗当前模型未开启视觉理解，图片已被忽略。请在「AI模型服务配置」中为支持视觉的模型开启该选项。\n\n"
+			logger.SugaredLogger.Warnf("feishu bot direct mode: model does not support vision, dropping %d image(s)", len(images))
+		}
+	}
 	msg := []map[string]interface{}{
 		{"role": "system", "content": sysPrompt},
 		{"role": "user", "content": "当前时间"},
 		{"role": "assistant", "reasoning_content": "使用工具查询", "content": "当前本地时间是:" + now},
-		{"role": "user", "content": questionWithTime},
+		{"role": "user", "content": userContent},
 	}
 
 	// 获取工具：enableTools=true 时按问题相关性过滤；false 时传空（AskAiWithTools 内部降级为 AskAi）
@@ -534,7 +573,7 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig
 	if result == "" {
 		logger.SugaredLogger.Warnf("feishu bot askDirectWithTools returned empty")
 	}
-	return result
+	return visionWarning + result
 }
 
 // askAIFallback 直接调用 OpenAI 完成一次简单 chat completion（无工具、无记忆）。
@@ -543,7 +582,7 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig
 // 参考 qq_bot.go askAIFallback 的实现方式，用 NewDeepSeekOpenAi + AskAi 发起
 // 无工具流式 chat completion（2 分钟独立超时）。可应对 eino msgFuture fork 丢失
 // Content、推理模型 token 耗尽 finish_reason=length、工具调用异常等场景。
-func (b *FeishuBot) askAIFallback(ctx context.Context, ai feishuBotAIConfig, question string) string {
+func (b *FeishuBot) askAIFallback(ctx context.Context, ai feishuBotAIConfig, question string, images []string) string {
 	defer func() {
 		if r := recover(); r != nil {
 			logger.SugaredLogger.Errorf("panic in feishu bot askAIFallback: %v", r)
@@ -572,6 +611,10 @@ func (b *FeishuBot) askAIFallback(ctx context.Context, ai feishuBotAIConfig, que
 	}
 
 	questionWithTime := fmt.Sprintf("当前时间: %s\n\n%s", time.Now().Format("2006-01-02 15:04:05"), question)
+	// 兜底链路是无工具、无视觉的纯文本 chat：明确告知用户图片未被处理，避免静默丢失
+	if len(images) > 0 {
+		questionWithTime += fmt.Sprintf("\n\n（用户同时发送了 %d 张图片，当前兜底回复无法识别图片内容。）", len(images))
+	}
 	prompt := "你是一个专业的股票分析助手。请用简洁的中文回答以下问题。如果无法获取实时数据，请根据你的知识给出参考性分析，并明确说明数据可能不是最新的。"
 	chatMsgs := []map[string]interface{}{
 		{"role": "system", "content": prompt},
