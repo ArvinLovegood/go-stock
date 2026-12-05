@@ -67,6 +67,7 @@ func TestBuiltinNewModelMetadata(t *testing.T) {
 		{"claude-haiku-5-9-future", 1000000}, // claude-haiku-5 前缀兜底
 		{"qwen3.8-max", 1000000},
 		{"qwen3.8-max-0915", 1000000}, // qwen3.8 前缀兜底
+		{"MiniMax-M4", 1000000},
 		{"minimax-m3", 1000000},
 		{"minimax-m3.1-flash-preview", 1000000},
 		// ---- 2026-11 新增 ----
@@ -111,7 +112,8 @@ func TestBuiltinNewModelMetadata(t *testing.T) {
 		{"claude-haiku-5-5", 128000},
 		{"qwen3.8-max", 128000},
 		{"qwen3.8-max-0915", 128000}, // qwen3.8 前缀兜底
-		{"minimax-m3", 131072},       // 官方推荐 max_completion_tokens
+		{"MiniMax-M4", 262144},
+		{"minimax-m3", 131072}, // 官方推荐 max_completion_tokens
 		{"minimax-m3.1-flash-preview", 131072},
 		{"minimax-m3.9-future", 131072}, // minimax-m3 前缀兜底
 		// ---- 2026-11 新增 ----
