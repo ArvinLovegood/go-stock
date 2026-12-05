@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -172,9 +173,14 @@ func TestProxySpeed(ctx context.Context, githubURL string, proxy string) (float6
 	return float64(downloaded) / elapsed, true
 }
 
-// SelectFastestProxy 并发测速直连 + 所有候选代理，返回最快的。
-// bestProxy == "" 表示直连最快（或所有代理均失败）。
-func SelectFastestProxy(ctx context.Context, githubURL string) (bestProxy string, bestSpeed float64) {
+// ProxySpeed 单个源的测速结果。
+type ProxySpeed struct {
+	Proxy string  // 代理域名，"" 表示直连
+	Speed float64 // bytes/s
+}
+
+// RankProxies 并发测速直连 + 所有候选代理，返回按速度降序的可用源（最多 topN 个）。
+func RankProxies(ctx context.Context, githubURL string, topN int) []ProxySpeed {
 	candidates := FetchProxyCandidates()
 	logger.SugaredLogger.Infof("开始并发测速（直连 + %d 个代理）...", len(candidates))
 
@@ -223,19 +229,37 @@ func SelectFastestProxy(ctx context.Context, githubURL string) (bestProxy string
 		close(resultsCh)
 	}()
 
+	ranked := make([]ProxySpeed, 0, topN)
 	for r := range resultsCh {
-		if r.ok && r.speed > bestSpeed {
-			bestSpeed = r.speed
-			bestProxy = r.proxy
+		if r.ok && r.speed > 0 {
+			ranked = append(ranked, ProxySpeed{Proxy: r.proxy, Speed: r.speed})
 		}
 	}
-
-	label := bestProxy
-	if label == "" {
-		label = "(直连)"
+	sort.Slice(ranked, func(i, j int) bool { return ranked[i].Speed > ranked[j].Speed })
+	if len(ranked) > topN {
+		ranked = ranked[:topN]
 	}
-	logger.SugaredLogger.Infof("测速完成，最快: %s 速度: %s", label, fmtSpeed(bestSpeed))
-	return bestProxy, bestSpeed
+
+	bestLabel := "(无可用源)"
+	if len(ranked) > 0 {
+		p := ranked[0].Proxy
+		if p == "" {
+			p = "(直连)"
+		}
+		bestLabel = fmt.Sprintf("%s 速度: %s", p, fmtSpeed(ranked[0].Speed))
+	}
+	logger.SugaredLogger.Infof("测速完成，最快: %s", bestLabel)
+	return ranked
+}
+
+// SelectFastestProxy 并发测速直连 + 所有候选代理，返回最快的。
+// bestProxy == "" 表示直连最快（或所有代理均失败）。
+func SelectFastestProxy(ctx context.Context, githubURL string) (bestProxy string, bestSpeed float64) {
+	ranked := RankProxies(ctx, githubURL, 1)
+	if len(ranked) == 0 {
+		return "", 0
+	}
+	return ranked[0].Proxy, ranked[0].Speed
 }
 
 // ProxyDownloadURL 构造代理下载 URL: https://<proxy>/<原始github_url>
