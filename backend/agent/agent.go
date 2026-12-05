@@ -179,7 +179,14 @@ func GetStockAiAgent(ctx *context.Context, aiConfig data.AIConfig, question stri
 	if mode != DeepAgents {
 		mcpCtx = mcpInjectContextFor(question, sysPromptHint)
 	}
-	allTools := getToolsByQuestion(question, mcpCtx, mode == DeepAgents)
+	// React/PlanExecute 每轮把全部工具 schema 注入提示词，按上下文窗口做 token 预算裁剪，
+	// 否则小上下文模型（如本地 Ollama）遇到 MCP 工具整台注入时会整体 400。
+	// DeepAgents 的 MCP 工具走 ToolSearch 延迟加载（提示词里只有工具名清单），不做裁剪。
+	toolBudget := 0
+	if mode != DeepAgents {
+		toolBudget = getToolsTokenBudget(aiConfig)
+	}
+	allTools := getToolsByQuestionWithinBudget(question, mcpCtx, mode == DeepAgents, toolBudget)
 
 	logger.SugaredLogger.Infof("Agent mode selected: %s (user=%q), question=%q, tools=%d", mode, agentMode, question, len(allTools))
 
@@ -937,13 +944,25 @@ func buildStaticTools() []tool.BaseTool {
 	return staticToolsVal
 }
 
+// getToolsByQuestion 装配工具清单（静态内置工具 + 按问题注入的 MCP 工具，再按分组筛选），
+// 不做 token 预算裁剪。
 func getToolsByQuestion(question string, mcpCtx mcpInjectContext, alwaysIncludeMCP bool) []tool.BaseTool {
+	return getToolsByQuestionWithinBudget(question, mcpCtx, alwaysIncludeMCP, 0)
+}
+
+// getToolsByQuestionWithinBudget 同 getToolsByQuestion，并在分组筛选后把工具 schema 裁剪到
+// toolBudget（估算 token）以内；toolBudget <= 0 表示不做预算裁剪（见 getToolsTokenBudget）。
+func getToolsByQuestionWithinBudget(question string, mcpCtx mcpInjectContext, alwaysIncludeMCP bool, toolBudget int) []tool.BaseTool {
 	// 拷贝单例切片再追加 MCP 工具：避免 append 写入共享底层数组
 	allTools := append([]tool.BaseTool(nil), buildStaticTools()...)
 
 	// 外部 MCP 工具：React/PlanExecute 按问题 + 技能声明 + 系统提示词决定注入谁；
 	// DeepAgents 恒保留，交由 ToolSearch 中间件动态检索。避免 MCP 工具 schema 每轮固定占用 token。
-	mcpTools := maybeGetMCPTools(question, mcpCtx, alwaysIncludeMCP)
+	sel := selectMCPTools(question, mcpCtx, alwaysIncludeMCP)
+	var mcpTools []tool.BaseTool
+	if sel != nil {
+		mcpTools = sel.tools
+	}
 	if len(mcpTools) > 0 {
 		allTools = append(allTools, mcpTools...)
 	}
@@ -954,7 +973,7 @@ func getToolsByQuestion(question string, mcpCtx mcpInjectContext, alwaysIncludeM
 	logger.SugaredLogger.Infof("tool grouping: question=%q, matched_groups=%v, total=%d, filtered=%d, include_mcp=%v",
 		question, groupNames(groups), len(allTools), len(filtered), len(mcpTools) > 0)
 
-	return filtered
+	return trimToolsToBudget(filtered, question, mcpCtx.promptHint, sel, toolBudget)
 }
 
 // mcpInjectContext 承载「问题之外」的 MCP 注入线索。
@@ -981,7 +1000,33 @@ func mcpInjectContextFor(question, promptHint string) mcpInjectContext {
 	}
 }
 
-// maybeGetMCPTools 决定并加载外部 MCP 工具。
+// maybeGetMCPTools 决定并加载外部 MCP 工具，只返回工具列表。
+// 需要「工具为何被注入」的来源信息（预算裁剪用）时走 selectMCPTools。
+//
+// 语义见 selectMCPTools。
+func maybeGetMCPTools(question string, mcpCtx mcpInjectContext, alwaysIncludeMCP bool) []tool.BaseTool {
+	sel := selectMCPTools(question, mcpCtx, alwaysIncludeMCP)
+	if sel == nil {
+		return nil
+	}
+	return sel.tools
+}
+
+// mcpSelection 本轮注入的 MCP 工具，附带预算裁剪需要的来源信息（均以工具名为 key）。
+type mcpSelection struct {
+	// tools 已包装为动态工具（MarkMCPTools）的 MCP 工具列表。
+	tools []tool.BaseTool
+	// serverOf 工具名 → 所属 MCP 服务器 ID。
+	serverOf map[string]uint
+	// serverDesc 服务器 ID → 服务器描述（工具自身描述为空时的兜底匹配依据）。
+	serverDesc map[uint]string
+	// contentMatched 因工具名/描述命中问题（或提示词里写了工具全名）而注入的工具——必保。
+	contentMatched map[string]bool
+	// skillWholesale 因本轮技能声明依赖该服务器而整台注入的工具（工具自身未必命中问题）。
+	skillWholesale map[string]bool
+}
+
+// selectMCPTools 决定并加载外部 MCP 工具。
 //   - alwaysIncludeMCP：恒加载全部（DeepAgents 交由 ToolSearch 动态检索），并标记为动态工具。
 //   - 否则：先做廉价预判（问题/提示词命中服务器名、技能声明、问题含 MCP 相关信号、
 //     命中 mcp_server_tools 中已落库的工具名或描述），只有可能用到 MCP 时才初始化
@@ -989,10 +1034,12 @@ func mcpInjectContextFor(question, promptHint string) mcpInjectContext {
 //     的整台注入，仅工具名/描述命中的只注入命中的工具并封顶（见 mcpMaxToolsPerServer）；
 //     完全不相关的服务器不注入，避免其 schema 每轮固定占用 token。
 //
+// 无工具可注入时返回 nil。
+//
 // 廉价预判与加载必须使用**同一份服务器集合**（activeMCPServers）：skill 显式依赖的
 // 服务器即使 Enable=false 也会被加载，若预判改用「启用且可用」的窄集合，这类服务器
 // 会在预判阶段被整体丢弃（React/PlanExecute 下工具直接消失，DeepAgents 却仍可用）。
-func maybeGetMCPTools(question string, mcpCtx mcpInjectContext, alwaysIncludeMCP bool) []tool.BaseTool {
+func selectMCPTools(question string, mcpCtx mcpInjectContext, alwaysIncludeMCP bool) *mcpSelection {
 	servers := activeMCPServers()
 	if len(servers) == 0 {
 		return nil
@@ -1005,20 +1052,26 @@ func maybeGetMCPTools(question string, mcpCtx mcpInjectContext, alwaysIncludeMCP
 	groups := loadMCPToolsForServers(servers)
 	if alwaysIncludeMCP {
 		// 标记为动态工具：DeepAgents 据此把 MCP 工具交给 ToolSearch 按需检索。
-		return tools.MarkMCPTools(flattenMCPTools(groups))
+		return &mcpSelection{tools: tools.MarkMCPTools(flattenMCPTools(groups))}
 	}
 
-	injected, hitServers, totalTools := selectMCPToolsForQuestion(question, mcpCtx, groups)
-	if len(injected) == 0 {
-		if len(hitServers) > 0 {
+	d := selectMCPToolsDetailed(question, mcpCtx, groups)
+	if len(d.injected) == 0 {
+		if len(d.hitServers) > 0 {
 			logger.SugaredLogger.Warnf("MCP 服务器命中但无工具可注入（连接失败或未暴露工具）: 命中服务器=%v, 候选工具=%d",
-				hitServers, totalTools)
+				d.hitServers, d.total)
 		}
 		return nil
 	}
 	logger.SugaredLogger.Infof("MCP 工具按服务器注入: 命中服务器=%v, 注入工具=%d/%d",
-		hitServers, len(injected), totalTools)
-	return tools.MarkMCPTools(injected)
+		d.hitServers, len(d.injected), d.total)
+	return &mcpSelection{
+		tools:          tools.MarkMCPTools(d.injected),
+		serverOf:       d.serverOf,
+		serverDesc:     d.serverDesc,
+		contentMatched: d.contentMatched,
+		skillWholesale: d.skillWholesale,
+	}
 }
 
 // mcpHintsRelevant 廉价预判：问题或注入线索是否可能用到 MCP 工具。
@@ -1096,6 +1149,53 @@ const mcpMaxToolsPerServer = 12
 //   - 仅工具名/描述命中 → 只注入命中的工具并封顶，避免弱命中放大成整台 schema。
 //     提示词侧在此档只认工具全名（强信号），不做描述窗口匹配。
 func selectMCPToolsForQuestion(question string, mcpCtx mcpInjectContext, groups []mcpServerTools) (injected []tool.BaseTool, hitServers []string, total int) {
+	d := selectMCPToolsDetailed(question, mcpCtx, groups)
+	return d.injected, d.hitServers, d.total
+}
+
+// mcpSelectionDetail MCP 工具选择结果，附带每个工具「为何被注入」的来源信息，
+// 供工具 token 预算裁剪分级（见 tool_budget.go）。各 map 均以工具名为 key。
+type mcpSelectionDetail struct {
+	injected   []tool.BaseTool
+	hitServers []string
+	total      int
+	// serverOf 工具名 → 所属 MCP 服务器 ID。
+	serverOf map[string]uint
+	// serverDesc 服务器 ID → 服务器描述（工具自身描述为空时的兜底匹配依据）。
+	serverDesc map[uint]string
+	// contentMatched 因工具名/描述命中问题（或提示词里写了工具全名）而注入的工具。
+	contentMatched map[string]bool
+	// skillWholesale 因本轮技能声明依赖该服务器而整台注入的工具。
+	skillWholesale map[string]bool
+}
+
+func (d *mcpSelectionDetail) recordServer(name string, g mcpServerTools) {
+	if name == "" {
+		return
+	}
+	if d.serverOf == nil {
+		d.serverOf = make(map[string]uint)
+		d.serverDesc = make(map[uint]string)
+	}
+	d.serverOf[name] = g.serverID
+	d.serverDesc[g.serverID] = g.serverDesc
+}
+
+// toolName 取工具名，Info 失败时返回空串。
+func toolName(t tool.BaseTool) string {
+	if t == nil {
+		return ""
+	}
+	if info, err := t.Info(context.Background()); err == nil && info != nil {
+		return info.Name
+	}
+	return ""
+}
+
+// selectMCPToolsDetailed selectMCPToolsForQuestion 的完整版：除注入结果外，
+// 记录每个工具的注入来源（内容命中 / 技能声明整台注入 / 服务器被点名整台注入）。
+func selectMCPToolsDetailed(question string, mcpCtx mcpInjectContext, groups []mcpServerTools) mcpSelectionDetail {
+	var d mcpSelectionDetail
 	// 技能声明的服务器按 ID 对齐（跳过 0：非持久化服务器无法被技能声明引用）。
 	skillServers := make(map[uint]bool, len(mcpCtx.skillServerIDs))
 	for _, id := range mcpCtx.skillServerIDs {
@@ -1104,23 +1204,42 @@ func selectMCPToolsForQuestion(question string, mcpCtx mcpInjectContext, groups 
 		}
 	}
 	for _, g := range groups {
-		total += len(g.tools)
+		d.total += len(g.tools)
+		skillDeclared := skillServers[g.serverID]
 		if serverNameMatchesQuestion(question, g.serverName) ||
-			skillServers[g.serverID] ||
+			skillDeclared ||
 			serverNameMatchesQuestion(mcpCtx.promptHint, g.serverName) {
-			injected = append(injected, g.tools...)
+			d.injected = append(d.injected, g.tools...)
+			for _, t := range g.tools {
+				name := toolName(t)
+				d.recordServer(name, g)
+				if skillDeclared {
+					if d.skillWholesale == nil {
+						d.skillWholesale = make(map[string]bool)
+					}
+					d.skillWholesale[name] = true
+				}
+			}
 		} else {
 			matched := mcpMatchedTools(question, mcpCtx.promptHint, g.tools, g.serverDesc)
 			if len(matched) == 0 {
 				continue
 			}
-			injected = append(injected, matched...)
+			d.injected = append(d.injected, matched...)
+			for _, t := range matched {
+				name := toolName(t)
+				d.recordServer(name, g)
+				if d.contentMatched == nil {
+					d.contentMatched = make(map[string]bool)
+				}
+				d.contentMatched[name] = true
+			}
 		}
 		if g.serverName != "" {
-			hitServers = append(hitServers, g.serverName)
+			d.hitServers = append(d.hitServers, g.serverName)
 		}
 	}
-	return injected, hitServers, total
+	return d
 }
 
 // mcpServerNamesMatchQuestion 判断文本（问题或系统提示词）是否命中任一 MCP 服务器名。

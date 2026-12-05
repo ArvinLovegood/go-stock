@@ -1279,7 +1279,8 @@ func createFallbackReactAgent(ctx context.Context, stockAiAgent *StockAiAgent, t
 	if question == "" {
 		question = "继续分析"
 	}
-	allTools := getToolsByQuestion(question, mcpInjectContextFor(question, stockAiAgent.sysPromptHint), false)
+	// 与 GetStockAiAgent 一致：回退到 React 同样要做工具 token 预算裁剪
+	allTools := getToolsByQuestionWithinBudget(question, mcpInjectContextFor(question, stockAiAgent.sysPromptHint), false, getToolsTokenBudget(cfg))
 	instance, instErr := createReactAgent(ctx, toolableChatModel, allTools, cfg)
 	if instErr != nil || instance == nil || instance.ReactAgent == nil {
 		logger.SugaredLogger.Errorf("createFallbackReactAgent: createReactAgent failed: %v", instErr)

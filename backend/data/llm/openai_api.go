@@ -40,6 +40,7 @@ func NewDeepSeekOpenAi(ctx context.Context, aiConfigId int) *stockdata.OpenAi {
 	o.HttpProxyEnabled = aiConfig.HttpProxyEnabled
 	o.ExtraHeaders = aiConfig.ExtraHeaders
 	o.SupportVision = aiConfig.SupportVision
+	o.ContextWindow = aiConfig.ContextWindow
 	o.Prompt = settingConfig.Prompt
 	o.QuestionTemplate = settingConfig.QuestionTemplate
 	o.CrawlTimeOut = settingConfig.CrawlTimeOut

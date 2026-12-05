@@ -17,6 +17,7 @@ import (
 	stockapi "go-stock/backend/data/stock"
 	textutil "go-stock/backend/data/textutil"
 	toolkit "go-stock/backend/data/toolkit"
+	toolsapi "go-stock/backend/data/tools"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
 	"go-stock/backend/util"
@@ -118,6 +119,17 @@ func NewSummaryStockNewsStreamWithTools(o *stockdata.OpenAi, userQuestion string
 任何涉及具体数字的回答，都必须先通过工具查询确认，不得使用训练数据中的过时信息。如果你没有获取到最新数据，必须明确告知用户"当前未能获取到最新数据"，绝不能编造数据。`
 
 		sysPrompt += "最后必须调用CreateAiRecommendStocks工具函数保存ai股票推荐记录。"
+
+		// 工具筛选：按「问题 + 系统提示词」筛分组，并按上下文窗口做 token 预算裁剪。
+		// 全量工具 schema 每轮随请求下发，小上下文模型（如本地 Ollama）光工具就能占满上下文，
+		// 请求 400 后降级为「去掉工具重试」。放在系统提示词组装完之后，才能按最终提示词判定
+		// 哪些工具被点名（如推送、推荐落库）。
+		tools, fitStats := toolsapi.FitToolsForQuestion(tools, userQuestion, sysPrompt, o.ContextWindow, o.MaxTokens)
+		if fitStats.GroupFiltered > 0 || fitStats.BudgetDropped > 0 {
+			logger.SugaredLogger.Infof("老链路工具筛选: question=%q, 工具 %d -> %d (分组筛选剔除=%d, 预算裁剪剔除=%d, 工具token估算=%d -> %d, 预算=%d)",
+				userQuestion, fitStats.ToolsBefore, fitStats.ToolsAfter, fitStats.GroupFiltered, fitStats.BudgetDropped,
+				fitStats.TokensBefore, fitStats.TokensAfter, fitStats.Budget)
+		}
 
 		msg := []map[string]interface{}{
 			{
