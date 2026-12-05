@@ -517,22 +517,18 @@ func (a *App) CheckUpdate(flag int) {
 
 		downloadUrl := ""
 		assetName := ""
-		if IsWindows() {
-			if IsArm64() {
-				assetName = "go-stock-windows-arm64.exe"
-			} else {
-				assetName = "go-stock-windows-amd64.exe"
-			}
-		} else if IsMacOS() {
+		if IsMacOS() {
 			// macOS 下载 .app bundle 完整包（含 Info.plist/资源/签名），整体替换生效；
 			// 裸二进制替换会破坏代码签名且在 App Translocation/DMG 场景必然失败
 			assetName = "go-stock-darwin-universal.zip"
-		} else if IsLinux() {
-			if IsArm64() {
-				assetName = "go-stock-linux-arm64"
-			} else {
-				assetName = "go-stock-linux-amd64"
+		} else {
+			// Windows/Linux 优先下载 ZIP 压缩包（体积约为裸二进制的 1/3，节省流量、加快更新），
+			// 下载后本地解压出可执行文件再替换；Release 未提供 ZIP 时回退裸二进制
+			assetNames := make([]string, 0, len(releaseVersion.Assets))
+			for _, asset := range releaseVersion.Assets {
+				assetNames = append(assetNames, asset.Name)
 			}
+			assetName = pickUpdateAssetName(assetNames)
 		}
 
 		assetFound := false
@@ -569,7 +565,11 @@ func (a *App) CheckUpdate(flag int) {
 		originalDownloadUrl := downloadUrl
 		downloadUrl, _, _ = a.isVip(sponsorCode, downloadUrl, releaseVersion)
 		mirrorDownloadUrl := "https://gh.927223.xyz/" + originalDownloadUrl
-		manualDownloadTip := fmt.Sprintf("\n手动下载链接(加速镜像): %s\n手动下载链接(原始地址): %s\n下载后请替换当前程序文件即可完成更新。", mirrorDownloadUrl, originalDownloadUrl)
+		replaceTip := "下载后请替换当前程序文件即可完成更新。"
+		if strings.HasSuffix(assetName, ".zip") {
+			replaceTip = "下载后请解压，并用其中的程序文件替换当前程序即可完成更新。"
+		}
+		manualDownloadTip := fmt.Sprintf("\n手动下载链接(加速镜像): %s\n手动下载链接(原始地址): %s\n%s", mirrorDownloadUrl, originalDownloadUrl, replaceTip)
 
 		var totalSize int64
 		for _, asset := range releaseVersion.Assets {
@@ -598,14 +598,17 @@ func (a *App) CheckUpdate(flag int) {
 				if r.Proxy == "" {
 					continue
 				}
-				sources = append(sources, downloadSource{url: httpclient.ProxyDownloadURL(originalDownloadUrl, r.Proxy), proxy: r.Proxy, speed: r.Speed})
+				sources = append(sources, downloadSource{
+					url:   httpclient.ProxyDownloadURL(originalDownloadUrl, r.Proxy),
+					proxy: r.Proxy, speed: r.Speed, isZip: isZipUpdateURL(originalDownloadUrl),
+				})
 			}
 		}
-		sources = append(sources, downloadSource{url: downloadUrl})
+		sources = append(sources, downloadSource{url: downloadUrl, isZip: isZipUpdateURL(downloadUrl)})
 		if downloadUrl != originalDownloadUrl {
-			sources = append(sources, downloadSource{url: originalDownloadUrl, proxy: "直连"})
+			sources = append(sources, downloadSource{url: originalDownloadUrl, proxy: "直连", isZip: isZipUpdateURL(originalDownloadUrl)})
 		}
-		sources = append(sources, downloadSource{url: mirrorDownloadUrl, proxy: "gh.927223.xyz"})
+		sources = append(sources, downloadSource{url: mirrorDownloadUrl, proxy: "gh.927223.xyz", isZip: isZipUpdateURL(mirrorDownloadUrl)})
 
 		emitDone(true)
 
@@ -717,7 +720,28 @@ func (a *App) CheckUpdate(flag int) {
 			return
 		}
 
-		body, err := os.ReadFile(tmpPath)
+		// ZIP 更新包（按文件内容魔数判断，不依赖 URL 后缀）：解出其中的可执行文件再替换
+		payloadPath := tmpPath
+		if hasZipMagic(tmpPath) {
+			binPath, extractErr := extractUpdateBinary(tmpPath)
+			if extractErr != nil {
+				logger.SugaredLogger.Errorf("更新包解压失败: %s", extractErr.Error())
+				go runtime.EventsEmit(a.ctx, "updateDownloadFailed", map[string]any{
+					"downloadId": downloadID,
+					"version":    releaseVersion.TagName,
+					"error":      "更新包解压失败：" + extractErr.Error(),
+					"manualLinks": map[string]any{
+						"mirror":   mirrorDownloadUrl,
+						"original": originalDownloadUrl,
+					},
+				})
+				return
+			}
+			defer os.Remove(binPath)
+			payloadPath = binPath
+		}
+
+		body, err := os.ReadFile(payloadPath)
 		if err != nil {
 			logger.SugaredLogger.Errorf("read downloaded file error: %s", err.Error())
 			go runtime.EventsEmit(a.ctx, "newsPush", map[string]any{
@@ -814,6 +838,7 @@ func buildRestartArgs() []string {
 type downloadSource struct {
 	url, proxy string
 	speed      float64 // 测速提示（bytes/s），仅分片下载使用
+	isZip      bool    // 该源是否指向 ZIP 压缩包（与裸二进制源不可混合分片下载）
 }
 
 // adaptiveSwitchBytes 单流看门狗阈值：15 秒内下载量低于该值（平均 ~546KB/s）
@@ -874,9 +899,14 @@ func (a *App) downloadUpdateAdaptive(sources []downloadSource, tmpPath string, t
 		return err // 单流真实失败，交由上层逐源重试
 	}
 
-	// 阶段 2：多源分片并行下载（重新覆盖临时文件）
+	// 阶段 2：多源分片并行下载（重新覆盖临时文件）。
+	// 仅聚合与首选源同格式的源：赞助码自定义 CDN 可能仍指向裸二进制，
+	// 与 Release 的 ZIP 字节内容不同，混合分片会拼出损坏文件；异构源留给上层逐源单流重试
 	chunkSources := make([]toolkit.DownloadSource, 0, len(sources))
 	for _, src := range sources {
+		if src.isZip != sources[0].isZip {
+			continue
+		}
 		chunkSources = append(chunkSources, toolkit.DownloadSource{URL: src.url, Proxy: src.proxy, Speed: src.speed})
 	}
 	return a.downloadUpdateChunked(chunkSources, tmpPath, totalSize, downloadID)
@@ -952,19 +982,28 @@ func (a *App) isVip(sponsorCode string, downloadUrl string, releaseVersion *mode
 			logger.SugaredLogger.Warnf("赞助码权益未生效: level=%s reason=%s", vipLevel, status.Reason)
 		}
 
-		if IsWindows() {
-			winAssetName := "go-stock-windows-amd64.exe"
-			if IsArm64() {
-				winAssetName = "go-stock-windows-arm64.exe"
+		if IsWindows() || IsLinux() {
+			// 资产选择与 CheckUpdate 保持一致：优先 ZIP 压缩包，Release 未提供时回退裸二进制
+			assetNames := make([]string, 0, len(releaseVersion.Assets))
+			for _, asset := range releaseVersion.Assets {
+				assetNames = append(assetNames, asset.Name)
 			}
-			if isVip {
-				if sponsorInfo["winDownUrl"] == nil {
-					downloadUrl = fmt.Sprintf("https://gh.927223.xyz/https://github.com/ArvinLovegood/go-stock/releases/download/%s/%s", releaseVersion.TagName, winAssetName)
+			platformAssetName := pickUpdateAssetName(assetNames)
+			customURLKey := "winDownUrl"
+			if IsLinux() {
+				customURLKey = "linuxDownUrl"
+			}
+			switch {
+			case isVip:
+				githubAssetUrl := fmt.Sprintf("https://github.com/ArvinLovegood/go-stock/releases/download/%s/%s", releaseVersion.TagName, platformAssetName)
+				if custom := convertor.ToString(sponsorInfo[customURLKey]); custom != "" {
+					// 自定义 CDN 地址由发码方维护，可能指向裸二进制，由下载侧按文件内容识别格式
+					downloadUrl = custom
 				} else {
-					downloadUrl = convertor.ToString(sponsorInfo["winDownUrl"])
+					downloadUrl = "https://gh.927223.xyz/" + githubAssetUrl
 				}
-			} else {
-				downloadUrl = fmt.Sprintf("https://github.com/ArvinLovegood/go-stock/releases/download/%s/%s", releaseVersion.TagName, winAssetName)
+			default:
+				downloadUrl = fmt.Sprintf("https://github.com/ArvinLovegood/go-stock/releases/download/%s/%s", releaseVersion.TagName, platformAssetName)
 			}
 		}
 		if IsMacOS() {
@@ -980,23 +1019,8 @@ func (a *App) isVip(sponsorCode string, downloadUrl string, releaseVersion *mode
 				downloadUrl = fmt.Sprintf("https://github.com/ArvinLovegood/go-stock/releases/download/%s/go-stock-darwin-universal.zip", releaseVersion.TagName)
 			}
 		}
-		if IsLinux() {
-			linuxAssetName := "go-stock-linux-amd64"
-			if IsArm64() {
-				linuxAssetName = "go-stock-linux-arm64"
-			}
-			if isVip {
-				if sponsorInfo["linuxDownUrl"] == nil {
-					downloadUrl = fmt.Sprintf("https://gh.927223.xyz/https://github.com/ArvinLovegood/go-stock/releases/download/%s/%s", releaseVersion.TagName, linuxAssetName)
-				} else {
-					downloadUrl = convertor.ToString(sponsorInfo["linuxDownUrl"])
-				}
-			} else {
-				downloadUrl = fmt.Sprintf("https://github.com/ArvinLovegood/go-stock/releases/download/%s/%s", releaseVersion.TagName, linuxAssetName)
-			}
-		}
-
 	}
+
 	return downloadUrl, vipLevel, isVip
 }
 

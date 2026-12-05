@@ -90,6 +90,7 @@
 [//]: # (- 安装版：[go-stock-amd64-installer.exe]&#40;https://github.com/ArvinLovegood/go-stock/releases&#41;)
 - 绿色版：[go-stock-windows-amd64.exe](https://github.com/ArvinLovegood/go-stock/releases)
 - Windows 压缩版：[go-stock-windows-amd64.zip / go-stock-windows-arm64.zip](https://github.com/ArvinLovegood/go-stock/releases)，解压后运行其中的 exe。
+- Linux 压缩版：[go-stock-linux-amd64.zip / go-stock-linux-arm64.zip](https://github.com/ArvinLovegood/go-stock/releases)，解压后运行（如无法执行请先 `chmod +x go-stock-linux-*`）。
 - MACOS绿色版：[go-stock-darwin-universal](https://github.com/ArvinLovegood/go-stock/releases)
 
 [//]: # (- MACOS安装版：[go-stock-darwin-universal.pkg]&#40;https://github.com/ArvinLovegood/go-stock/releases&#41;)

@@ -113,6 +113,40 @@ jobs:
           gh release upload $env:GITHUB_REF_NAME $archive --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Linux 便携版 ZIP：与 Windows 一致，同时作为客户端自动更新的下载包（体积约为裸二进制的 1/3）
+      - name: Package Linux portable ZIP
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          BUILD_NAME: ${{ matrix.build.name }}
+        run: |
+          # ARM 原生 runner 镜像较精简，可能未预装 zip
+          if ! command -v zip >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends zip
+          fi
+          cd build/bin
+          # -9 最高压缩级别；保留 Unix 权限位，unzip 解压后二进制可直接执行
+          zip -9 "${BUILD_NAME}.zip" "${BUILD_NAME}"
+          ls -lh "${BUILD_NAME}" "${BUILD_NAME}.zip"
+
+      - name: Upload Linux portable ZIP artifact
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Linux portable ZIP ${{ matrix.build.name }}
+          path: build/bin/*.zip
+          if-no-files-found: error
+
+      - name: Upload Linux portable ZIP to release
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NAME: ${{ matrix.build.name }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" "build/bin/${BUILD_NAME}.zip" --clobber
+
   # 必须在全部构建完成后统一更新 Release 渠道标记：
   # 每个矩阵任务上传资产时 action-gh-release 会用默认值覆盖 prerelease/body，
   # 若在构建任务内更新渠道标记，会被后续任务的上传重置（曾导致 dev 版被标记为 latest 稳定版）
