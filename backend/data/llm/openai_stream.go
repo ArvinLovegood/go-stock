@@ -62,6 +62,12 @@ func buildUserMessageContent(question string, images []string) interface{} {
 	return blocks
 }
 
+// BuildUserMessageContent 是 buildUserMessageContent 的公开入口，供飞书机器人等
+// 需要自行构造 OpenAI 兼容 messages 的调用方复用（图片 data URL → image_url 内容块）。
+func BuildUserMessageContent(question string, images []string) interface{} {
+	return buildUserMessageContent(question, images)
+}
+
 // normalizeUserImages 校验图片列表：模型不支持视觉理解时丢弃图片并给出提示。
 // 返回有效图片列表与提示消息（提示为空表示无异常）。
 func normalizeUserImages(o *stockdata.OpenAi, images []string) ([]string, string) {

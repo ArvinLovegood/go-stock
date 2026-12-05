@@ -129,6 +129,7 @@ const formValue = ref({
     appSecret: '',
     aiConfigId: 0,
     sysPromptId: 0,
+    asrConfigId: 0,
     enableTools: true,
     thinking: false,
     memoryEnable: false,
@@ -298,6 +299,7 @@ onMounted(() => {
       appSecret: res.feishuAppSecret || '',
       aiConfigId: res.feishuBotAiConfigId || 0,
       sysPromptId: res.feishuBotSysPromptId || 0,
+      asrConfigId: res.feishuBotAsrConfigId || 0,
       enableTools: res.feishuBotEnableTools !== false,
       thinking: res.feishuBotThinking === true,
       memoryEnable: res.feishuBotMemoryEnable === true,
@@ -499,6 +501,7 @@ function saveConfig() {
     feishuAppSecret: formValue.value.feishuBot.appSecret,
     feishuBotAiConfigId: formValue.value.feishuBot.aiConfigId,
     feishuBotSysPromptId: formValue.value.feishuBot.sysPromptId,
+    feishuBotAsrConfigId: formValue.value.feishuBot.asrConfigId,
     feishuBotEnableTools: formValue.value.feishuBot.enableTools,
     feishuBotThinking: formValue.value.feishuBot.thinking,
     feishuBotMemoryEnable: formValue.value.feishuBot.memoryEnable,
@@ -791,6 +794,7 @@ function importConfig() {
         appSecret: config.feishuAppSecret || '',
         aiConfigId: config.feishuBotAiConfigId || 0,
         sysPromptId: config.feishuBotSysPromptId || 0,
+        asrConfigId: config.feishuBotAsrConfigId || 0,
         enableTools: config.feishuBotEnableTools !== false,
         thinking: config.feishuBotThinking === true,
         memoryEnable: config.feishuBotMemoryEnable === true,
@@ -1259,6 +1263,16 @@ function deletePrompt(ID) {
               <n-select v-model:value="formValue.feishuBot.agentMode"
                         :options="agentModeOptions()"/>
             </n-form-item-gi>
+            <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="语音识别模型"
+                            path="feishuBot.asrConfigId">
+              <n-select v-model:value="formValue.feishuBot.asrConfigId"
+                        :options="aiConfigOptions()"
+                        clearable
+                        placeholder="不选则复用上方 AI 模型配置"/>
+              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
+                语音消息需 OpenAI 兼容转录模型（如 whisper-1）
+              </n-text>
+            </n-form-item-gi>
             <n-form-item-gi :span="6" v-if="formValue.feishuBot.enable" label="启用工具调用"
                             path="feishuBot.enableTools">
               <n-switch v-model:value="formValue.feishuBot.enableTools"/>
@@ -1300,8 +1314,9 @@ function deletePrompt(ID) {
                   1. 在飞书开放平台创建企业自建应用，获取 App ID 和 App Secret<br>
                   2. 启用「机器人」能力，添加事件订阅 im.message.receive_v1<br>
                   3. 事件订阅页选择「使用长连接接收事件」（无需公网 IP）<br>
-                  4. 应用需发布并通过审核；权限需添加「获取用户发给机器人的单聊消息」「获取群组中所有消息」或「获取用户在群组中@机器人的消息」<br>
+                  4. 应用需发布并通过审核；权限需添加「获取用户发给机器人的单聊消息」「获取群组中所有消息」或「获取用户在群组中@机器人的消息」，收发图片/语音还需「获取消息中的资源文件」<br>
                   5. 单聊直接回复；群聊需 @机器人才会回复；多轮对话记忆按 sessionID 自动隔离<br>
+                  6. 图片需在 AI 模型服务配置中开启「支持视觉理解」；语音需选择 OpenAI 兼容转录模型（接口：/v1/audio/transcriptions）<br>
                   文档：https://open.feishu.cn/document/server-side-sdk/golang-sdk-guide/handle-events
                 </div>
               </n-gradient-text>

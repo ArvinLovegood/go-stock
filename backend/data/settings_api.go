@@ -66,15 +66,18 @@ type Settings struct {
 	FeishuRobot      string `json:"feishuRobot"`
 	FeishuSecret     string `json:"feishuSecret" gorm:"column:feishu_secret"`
 	// 飞书应用机器人（接收消息+AI回复，长连接模式，与 FeishuPush 自定义机器人推送独立）
-	FeishuBotEnable        bool   `json:"feishuBotEnable"`
-	FeishuAppID            string `json:"feishuAppId" gorm:"column:feishu_app_id"`
-	FeishuAppSecret        string `json:"feishuAppSecret" gorm:"column:feishu_app_secret"`
-	FeishuBotAiConfigId    int    `json:"feishuBotAiConfigId" gorm:"column:feishu_bot_ai_config_id"`
-	FeishuBotSysPromptId   int    `json:"feishuBotSysPromptId" gorm:"column:feishu_bot_sys_prompt_id"`
-	FeishuBotEnableTools   bool   `json:"feishuBotEnableTools"`
-	FeishuBotThinking      bool   `json:"feishuBotThinking"`
-	FeishuBotMemoryEnable  bool   `json:"feishuBotMemoryEnable" gorm:"column:feishu_bot_memory_enable"`
-	FeishuBotAgentMode     string `json:"feishuBotAgentMode" gorm:"column:feishu_bot_agent_mode"`
+	FeishuBotEnable       bool   `json:"feishuBotEnable"`
+	FeishuAppID           string `json:"feishuAppId" gorm:"column:feishu_app_id"`
+	FeishuAppSecret       string `json:"feishuAppSecret" gorm:"column:feishu_app_secret"`
+	FeishuBotAiConfigId   int    `json:"feishuBotAiConfigId" gorm:"column:feishu_bot_ai_config_id"`
+	FeishuBotSysPromptId  int    `json:"feishuBotSysPromptId" gorm:"column:feishu_bot_sys_prompt_id"`
+	FeishuBotEnableTools  bool   `json:"feishuBotEnableTools"`
+	FeishuBotThinking     bool   `json:"feishuBotThinking"`
+	FeishuBotMemoryEnable bool   `json:"feishuBotMemoryEnable" gorm:"column:feishu_bot_memory_enable"`
+	FeishuBotAgentMode    string `json:"feishuBotAgentMode" gorm:"column:feishu_bot_agent_mode"`
+	// FeishuBotAsrConfigId 语音消息转录使用的 AI 模型配置 ID（OpenAI 兼容 /audio/transcriptions）。
+	// 0 表示复用 FeishuBotAiConfigId 对应的聊天模型配置；为空/不支持时语音消息会返回明确错误。
+	FeishuBotAsrConfigId   int    `json:"feishuBotAsrConfigId" gorm:"column:feishu_bot_asr_config_id"`
 	UpdateBasicInfoOnStart bool   `json:"updateBasicInfoOnStart"`
 	RefreshInterval        int64  `json:"refreshInterval"`
 	OpenAiEnable           bool   `json:"openAiEnable"`
@@ -461,6 +464,7 @@ func UpdateConfig(s *SettingConfig) string {
 			"feishu_bot_thinking":           s.FeishuBotThinking,
 			"feishu_bot_memory_enable":      s.FeishuBotMemoryEnable,
 			"feishu_bot_agent_mode":         s.FeishuBotAgentMode,
+			"feishu_bot_asr_config_id":      s.FeishuBotAsrConfigId,
 			"update_basic_info_on_start":    s.UpdateBasicInfoOnStart,
 			"refresh_interval":              s.RefreshInterval,
 			"open_ai_enable":                s.OpenAiEnable,
