@@ -133,6 +133,7 @@ const formValue = ref({
     sysPromptId: 0,
     asrConfigId: 0,
     allowMentionAll: false,
+    replyMode: 'auto',
     enableTools: true,
     thinking: false,
     memoryEnable: false,
@@ -306,6 +307,7 @@ onMounted(() => {
       sysPromptId: res.feishuBotSysPromptId || 0,
       asrConfigId: res.feishuBotAsrConfigId || 0,
       allowMentionAll: res.feishuBotAllowMentionAll === true,
+      replyMode: res.feishuBotReplyMode || 'auto',
       enableTools: res.feishuBotEnableTools !== false,
       thinking: res.feishuBotThinking === true,
       memoryEnable: res.feishuBotMemoryEnable === true,
@@ -511,6 +513,7 @@ function saveConfig() {
     feishuBotSysPromptId: formValue.value.feishuBot.sysPromptId,
     feishuBotAsrConfigId: formValue.value.feishuBot.asrConfigId,
     feishuBotAllowMentionAll: formValue.value.feishuBot.allowMentionAll,
+    feishuBotReplyMode: formValue.value.feishuBot.replyMode,
     feishuBotEnableTools: formValue.value.feishuBot.enableTools,
     feishuBotThinking: formValue.value.feishuBot.thinking,
     feishuBotMemoryEnable: formValue.value.feishuBot.memoryEnable,
@@ -820,6 +823,7 @@ function importConfig() {
         sysPromptId: config.feishuBotSysPromptId || 0,
         asrConfigId: config.feishuBotAsrConfigId || 0,
         allowMentionAll: config.feishuBotAllowMentionAll === true,
+        replyMode: config.feishuBotReplyMode || 'auto',
         enableTools: config.feishuBotEnableTools !== false,
         thinking: config.feishuBotThinking === true,
         memoryEnable: config.feishuBotMemoryEnable === true,
@@ -1302,6 +1306,18 @@ function deletePrompt(ID) {
                             path="feishuBot.agentMode">
               <n-select v-model:value="formValue.feishuBot.agentMode"
                         :options="agentModeOptions()"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="回答形式"
+                            path="feishuBot.replyMode">
+              <n-select v-model:value="formValue.feishuBot.replyMode"
+                        :options="[
+                          {label: '智能自动（推荐）', value: 'auto'},
+                          {label: '始终图片', value: 'image'},
+                          {label: 'Markdown 卡片', value: 'card'}
+                        ]"/>
+              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
+                自动按内容长短/表格选择；图片失败会自动降级为卡片
+              </n-text>
             </n-form-item-gi>
             <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="语音识别模型"
                             path="feishuBot.asrConfigId">

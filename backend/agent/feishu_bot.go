@@ -57,6 +57,7 @@ type feishuBotAIConfig struct {
 	memory          bool   // 是否启用多轮记忆
 	agentMode       string // Agent 模式：react/plan_execute/deepagents/direct（空=自动判断）
 	allowMentionAll bool   // 是否响应群里的 @所有人（默认 false，避免广播刷屏）
+	replyMode       string // 回答形式：auto(按内容自动判断) / image(始终图片) / card(始终卡片)
 }
 
 // loadFeishuAIConfig 从设置加载 AI 相关配置快照（每次调用都读库，保证拿到最新配置）
@@ -76,7 +77,17 @@ func loadFeishuAIConfig() feishuBotAIConfig {
 	ai.memory = cfg.FeishuBotMemoryEnable
 	ai.agentMode = cfg.FeishuBotAgentMode
 	ai.allowMentionAll = cfg.FeishuBotAllowMentionAll
+	ai.replyMode = normalizeFeishuReplyMode(cfg.FeishuBotReplyMode)
 	return ai
+}
+
+// normalizeFeishuReplyMode 规范化回答形式配置；空值或非法值回退 auto（旧配置默认行为）。
+func normalizeFeishuReplyMode(mode string) string {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode == "image" || mode == "card" {
+		return mode
+	}
+	return "auto"
 }
 
 // NewFeishuBot 根据当前配置创建机器人实例；配置缺失返回 nil
@@ -682,11 +693,10 @@ const maxFeishuContentBytes = 20000
 
 // replyMessage 调用 Im.Message.Reply 回复消息。
 //
-// 回复策略（智能自动）：
-//  1. 内容超 maxFeishuContentBytes 或含表格/代码块时，优先尝试图片回复（渲染 markdown
-//     为 PNG → 上传飞书 → 发送 image 消息），彻底绕过 30KB 卡片限制且渲染效果更好
+// 回复策略（由设置页「回答形式」配置决定，缺省自动）：
+//  1. auto：内容超 maxFeishuContentBytes 或含表格/代码块时优先图片回复；image：始终图片；card：始终卡片
 //  2. 图片回复失败时降级为卡片回复（chromedp 不可用、上传失败等场景）
-//  3. 短内容直接走卡片回复（单条）；超长内容走分片卡片回复
+//  3. 卡片回复：短内容单条，超长内容分片发送
 func (b *FeishuBot) replyMessage(messageID, content string) error {
 	if b.apiClient == nil {
 		return fmt.Errorf("api client is nil")
@@ -695,10 +705,11 @@ func (b *FeishuBot) replyMessage(messageID, content string) error {
 		return fmt.Errorf("message id is empty")
 	}
 
-	// 智能自动：内容较大或含复杂格式时优先图片回复
-	if shouldReplyAsImage(content) {
+	// 按配置判断是否图片回复；图片失败统一降级到卡片
+	replyMode := loadFeishuAIConfig().replyMode
+	if shouldUseImageReply(content, replyMode) {
 		if err := b.replyAsImage(messageID, content); err != nil {
-			logger.SugaredLogger.Warnf("feishu bot image reply failed, falling back to card: %v", err)
+			logger.SugaredLogger.Warnf("feishu bot image reply failed (mode=%s), falling back to card: %v", replyMode, err)
 			// 降级到卡片回复（继续走下方逻辑）
 		} else {
 			return nil
@@ -904,12 +915,13 @@ func formatProgressElapsed(d time.Duration) string {
 func (b *FeishuBot) finalizeProgressCard(cardMessageID, sourceMessageID, reply string) {
 
 	// 图片场景：占位卡改为完成提示，完整内容以图片另发
-	if shouldReplyAsImage(reply) {
-		if err := b.patchCardContent(cardMessageID, "✅ 分析完成，内容较长，请查看下方图片。"); err != nil {
+	replyMode := loadFeishuAIConfig().replyMode
+	if shouldUseImageReply(reply, replyMode) {
+		if err := b.patchCardContent(cardMessageID, "✅ 分析完成，请查看下方图片。"); err != nil {
 			logger.SugaredLogger.Warnf("feishu bot finalize patch failed: %v", err)
 		}
 		if err := b.replyAsImage(sourceMessageID, reply); err != nil {
-			logger.SugaredLogger.Warnf("feishu bot image reply failed, falling back to card: %v", err)
+			logger.SugaredLogger.Warnf("feishu bot image reply failed (mode=%s), falling back to card: %v", replyMode, err)
 			_, _ = b.sendCardReply(sourceMessageID, reply, "go-stock AI 助手")
 		}
 		return
@@ -1003,6 +1015,19 @@ func shouldReplyAsImage(content string) bool {
 		}
 	}
 	return false
+}
+
+// shouldUseImageReply 按用户配置的回答形式决定是否走图片回复。
+// mode 为 image 时始终尝试图片，card 时始终用 markdown 卡片，其余（auto/空值/非法值）走自动判断。
+func shouldUseImageReply(content, mode string) bool {
+	switch normalizeFeishuReplyMode(mode) {
+	case "image":
+		return true
+	case "card":
+		return false
+	default:
+		return shouldReplyAsImage(content)
+	}
 }
 
 // replyAsImage 将 markdown 渲染为 PNG 图片并作为图片消息回复。

@@ -84,27 +84,29 @@ type Settings struct {
 	FeishuBotAsrConfigId int `json:"feishuBotAsrConfigId" gorm:"column:feishu_bot_asr_config_id"`
 	// FeishuBotAllowMentionAll 是否响应群里的 @所有人（广播 @）消息。
 	// 默认 false：@所有人不会触发机器人，避免群通知刷屏；显式 @机器人不受影响。
-	FeishuBotAllowMentionAll bool   `json:"feishuBotAllowMentionAll" gorm:"column:feishu_bot_allow_mention_all"`
-	UpdateBasicInfoOnStart   bool   `json:"updateBasicInfoOnStart"`
-	RefreshInterval          int64  `json:"refreshInterval"`
-	OpenAiEnable             bool   `json:"openAiEnable"`
-	Prompt                   string `json:"prompt"`
-	CheckUpdate              bool   `json:"checkUpdate"`
-	UpdateChannel            string `json:"updateChannel"`
-	QuestionTemplate         string `json:"questionTemplate"`
-	CrawlTimeOut             int64  `json:"crawlTimeOut"`
-	KDays                    int64  `json:"kDays"`
-	EnableDanmu              bool   `json:"enableDanmu"`
-	BrowserPath              string `json:"browserPath"`
-	EnableNews               bool   `json:"enableNews"`
-	DarkTheme                bool   `json:"darkTheme"`
-	BrowserPoolSize          int    `json:"browserPoolSize"`
-	EnableFund               bool   `json:"enableFund"`
-	EnablePushNews           bool   `json:"enablePushNews"`
-	EnableOnlyPushRedNews    bool   `json:"enableOnlyPushRedNews"`
-	SponsorCode              string `json:"sponsorCode"`
-	HttpProxy                string `json:"httpProxy"`
-	HttpProxyEnabled         bool   `json:"httpProxyEnabled"`
+	FeishuBotAllowMentionAll bool `json:"feishuBotAllowMentionAll" gorm:"column:feishu_bot_allow_mention_all"`
+	// FeishuBotReplyMode 飞书机器人回答形式：auto(自动，缺省兼容旧行为) / image(始终图片) / card(始终 markdown 卡片)
+	FeishuBotReplyMode     string `json:"feishuBotReplyMode" gorm:"column:feishu_bot_reply_mode"`
+	UpdateBasicInfoOnStart bool   `json:"updateBasicInfoOnStart"`
+	RefreshInterval        int64  `json:"refreshInterval"`
+	OpenAiEnable           bool   `json:"openAiEnable"`
+	Prompt                 string `json:"prompt"`
+	CheckUpdate            bool   `json:"checkUpdate"`
+	UpdateChannel          string `json:"updateChannel"`
+	QuestionTemplate       string `json:"questionTemplate"`
+	CrawlTimeOut           int64  `json:"crawlTimeOut"`
+	KDays                  int64  `json:"kDays"`
+	EnableDanmu            bool   `json:"enableDanmu"`
+	BrowserPath            string `json:"browserPath"`
+	EnableNews             bool   `json:"enableNews"`
+	DarkTheme              bool   `json:"darkTheme"`
+	BrowserPoolSize        int    `json:"browserPoolSize"`
+	EnableFund             bool   `json:"enableFund"`
+	EnablePushNews         bool   `json:"enablePushNews"`
+	EnableOnlyPushRedNews  bool   `json:"enableOnlyPushRedNews"`
+	SponsorCode            string `json:"sponsorCode"`
+	HttpProxy              string `json:"httpProxy"`
+	HttpProxyEnabled       bool   `json:"httpProxyEnabled"`
 	// HttpProxyMode 全局 HttpProxy 的作用范围：overseas=仅国外站点与数据走代理（默认，
 	// 国内数据源保持直连）；global=所有请求走代理（旧行为）。空值按 overseas 处理。
 	HttpProxyMode string `json:"httpProxyMode" gorm:"column:http_proxy_mode"`
@@ -475,6 +477,7 @@ func UpdateConfig(s *SettingConfig) string {
 			"feishu_bot_agent_mode":         s.FeishuBotAgentMode,
 			"feishu_bot_asr_config_id":      s.FeishuBotAsrConfigId,
 			"feishu_bot_allow_mention_all":  s.FeishuBotAllowMentionAll,
+			"feishu_bot_reply_mode":         s.FeishuBotReplyMode,
 			"update_basic_info_on_start":    s.UpdateBasicInfoOnStart,
 			"refresh_interval":              s.RefreshInterval,
 			"open_ai_enable":                s.OpenAiEnable,

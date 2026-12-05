@@ -928,6 +928,47 @@ func TestShouldReplyAsImage_MixedContentOver500(t *testing.T) {
 	assert.True(t, shouldReplyAsImage(content))
 }
 
+// --- 回答形式（图片 / markdown 卡片）测试 ---
+
+func TestNormalizeFeishuReplyMode(t *testing.T) {
+	cases := []struct {
+		in, want string
+	}{
+		{"", "auto"},
+		{"auto", "auto"},
+		{" IMAGE ", "image"},
+		{"Card", "card"},
+		{"invalid", "auto"},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, normalizeFeishuReplyMode(c.in), c.in)
+	}
+}
+
+func TestShouldUseImageReply(t *testing.T) {
+	short := "贵州茅台当前股价 1500 元。"
+	table := "| 股票 | 价格 |\n|---|---|\n| 茅台 | 1500 |"
+	long := strings.Repeat("股", 501)
+
+	// 缺省自动：短文本卡片、表格/长文图片
+	assert.False(t, shouldUseImageReply(short, ""))
+	assert.False(t, shouldUseImageReply(short, "auto"))
+	assert.True(t, shouldUseImageReply(table, "auto"))
+	assert.True(t, shouldUseImageReply(long, "auto"))
+
+	// 始终图片：即便短文本也尝试图片
+	assert.True(t, shouldUseImageReply(short, "image"))
+	assert.True(t, shouldUseImageReply(short, "IMAGE"))
+
+	// 始终卡片：即便长文/表格也不转图片
+	assert.False(t, shouldUseImageReply(table, "card"))
+	assert.False(t, shouldUseImageReply(long, "card"))
+
+	// 非法配置回退自动
+	assert.False(t, shouldUseImageReply(short, "invalid"))
+	assert.True(t, shouldUseImageReply(table, "invalid"))
+}
+
 // --- stripRedactedPlaceholders 测试 ---
 
 // TestStripRedactedPlaceholders_NoPlaceholder 无占位符应原样返回

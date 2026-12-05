@@ -3293,6 +3293,7 @@ export namespace data {
 	    feishuBotAgentMode: string;
 	    feishuBotAsrConfigId: number;
 	    feishuBotAllowMentionAll: boolean;
+	    feishuBotReplyMode: string;
 	    updateBasicInfoOnStart: boolean;
 	    refreshInterval: number;
 	    openAiEnable: boolean;
@@ -3414,6 +3415,7 @@ export namespace data {
 	        this.feishuBotAgentMode = source["feishuBotAgentMode"];
 	        this.feishuBotAsrConfigId = source["feishuBotAsrConfigId"];
 	        this.feishuBotAllowMentionAll = source["feishuBotAllowMentionAll"];
+	        this.feishuBotReplyMode = source["feishuBotReplyMode"];
 	        this.updateBasicInfoOnStart = source["updateBasicInfoOnStart"];
 	        this.refreshInterval = source["refreshInterval"];
 	        this.openAiEnable = source["openAiEnable"];
