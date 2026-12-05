@@ -65,6 +65,10 @@ type Settings struct {
 	FeishuPushEnable bool   `json:"feishuPushEnable"`
 	FeishuRobot      string `json:"feishuRobot"`
 	FeishuSecret     string `json:"feishuSecret" gorm:"column:feishu_secret"`
+	// FeishuAtMode webhook 推送的 @ 对象：all(@所有人，缺省兼容旧行为) / users(@指定成员) / none(不@)
+	FeishuAtMode string `json:"feishuAtMode" gorm:"column:feishu_at_mode"`
+	// FeishuAtUsers @指定成员时的 open_id 列表，支持逗号/空格/分号/换行分隔
+	FeishuAtUsers string `json:"feishuAtUsers" gorm:"column:feishu_at_users"`
 	// 飞书应用机器人（接收消息+AI回复，长连接模式，与 FeishuPush 自定义机器人推送独立）
 	FeishuBotEnable       bool   `json:"feishuBotEnable"`
 	FeishuAppID           string `json:"feishuAppId" gorm:"column:feishu_app_id"`
@@ -77,27 +81,30 @@ type Settings struct {
 	FeishuBotAgentMode    string `json:"feishuBotAgentMode" gorm:"column:feishu_bot_agent_mode"`
 	// FeishuBotAsrConfigId 语音消息转录使用的 AI 模型配置 ID（OpenAI 兼容 /audio/transcriptions）。
 	// 0 表示复用 FeishuBotAiConfigId 对应的聊天模型配置；为空/不支持时语音消息会返回明确错误。
-	FeishuBotAsrConfigId   int    `json:"feishuBotAsrConfigId" gorm:"column:feishu_bot_asr_config_id"`
-	UpdateBasicInfoOnStart bool   `json:"updateBasicInfoOnStart"`
-	RefreshInterval        int64  `json:"refreshInterval"`
-	OpenAiEnable           bool   `json:"openAiEnable"`
-	Prompt                 string `json:"prompt"`
-	CheckUpdate            bool   `json:"checkUpdate"`
-	UpdateChannel          string `json:"updateChannel"`
-	QuestionTemplate       string `json:"questionTemplate"`
-	CrawlTimeOut           int64  `json:"crawlTimeOut"`
-	KDays                  int64  `json:"kDays"`
-	EnableDanmu            bool   `json:"enableDanmu"`
-	BrowserPath            string `json:"browserPath"`
-	EnableNews             bool   `json:"enableNews"`
-	DarkTheme              bool   `json:"darkTheme"`
-	BrowserPoolSize        int    `json:"browserPoolSize"`
-	EnableFund             bool   `json:"enableFund"`
-	EnablePushNews         bool   `json:"enablePushNews"`
-	EnableOnlyPushRedNews  bool   `json:"enableOnlyPushRedNews"`
-	SponsorCode            string `json:"sponsorCode"`
-	HttpProxy              string `json:"httpProxy"`
-	HttpProxyEnabled       bool   `json:"httpProxyEnabled"`
+	FeishuBotAsrConfigId int `json:"feishuBotAsrConfigId" gorm:"column:feishu_bot_asr_config_id"`
+	// FeishuBotAllowMentionAll 是否响应群里的 @所有人（广播 @）消息。
+	// 默认 false：@所有人不会触发机器人，避免群通知刷屏；显式 @机器人不受影响。
+	FeishuBotAllowMentionAll bool   `json:"feishuBotAllowMentionAll" gorm:"column:feishu_bot_allow_mention_all"`
+	UpdateBasicInfoOnStart   bool   `json:"updateBasicInfoOnStart"`
+	RefreshInterval          int64  `json:"refreshInterval"`
+	OpenAiEnable             bool   `json:"openAiEnable"`
+	Prompt                   string `json:"prompt"`
+	CheckUpdate              bool   `json:"checkUpdate"`
+	UpdateChannel            string `json:"updateChannel"`
+	QuestionTemplate         string `json:"questionTemplate"`
+	CrawlTimeOut             int64  `json:"crawlTimeOut"`
+	KDays                    int64  `json:"kDays"`
+	EnableDanmu              bool   `json:"enableDanmu"`
+	BrowserPath              string `json:"browserPath"`
+	EnableNews               bool   `json:"enableNews"`
+	DarkTheme                bool   `json:"darkTheme"`
+	BrowserPoolSize          int    `json:"browserPoolSize"`
+	EnableFund               bool   `json:"enableFund"`
+	EnablePushNews           bool   `json:"enablePushNews"`
+	EnableOnlyPushRedNews    bool   `json:"enableOnlyPushRedNews"`
+	SponsorCode              string `json:"sponsorCode"`
+	HttpProxy                string `json:"httpProxy"`
+	HttpProxyEnabled         bool   `json:"httpProxyEnabled"`
 	// HttpProxyMode 全局 HttpProxy 的作用范围：overseas=仅国外站点与数据走代理（默认，
 	// 国内数据源保持直连）；global=所有请求走代理（旧行为）。空值按 overseas 处理。
 	HttpProxyMode string `json:"httpProxyMode" gorm:"column:http_proxy_mode"`
@@ -455,6 +462,8 @@ func UpdateConfig(s *SettingConfig) string {
 			"feishu_push_enable":            s.FeishuPushEnable,
 			"feishu_robot":                  s.FeishuRobot,
 			"feishu_secret":                 s.FeishuSecret,
+			"feishu_at_mode":                s.FeishuAtMode,
+			"feishu_at_users":               s.FeishuAtUsers,
 			"feishu_bot_enable":             s.FeishuBotEnable,
 			"feishu_app_id":                 s.FeishuAppID,
 			"feishu_app_secret":             s.FeishuAppSecret,
@@ -465,6 +474,7 @@ func UpdateConfig(s *SettingConfig) string {
 			"feishu_bot_memory_enable":      s.FeishuBotMemoryEnable,
 			"feishu_bot_agent_mode":         s.FeishuBotAgentMode,
 			"feishu_bot_asr_config_id":      s.FeishuBotAsrConfigId,
+			"feishu_bot_allow_mention_all":  s.FeishuBotAllowMentionAll,
 			"update_basic_info_on_start":    s.UpdateBasicInfoOnStart,
 			"refresh_interval":              s.RefreshInterval,
 			"open_ai_enable":                s.OpenAiEnable,

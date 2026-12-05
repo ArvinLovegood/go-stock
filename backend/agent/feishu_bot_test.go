@@ -73,6 +73,9 @@ func TestStripAtMentionPlaceholders(t *testing.T) {
 	}{
 		{"@_user_1 你好", "你好"},
 		{"@_user_1 @_user_2 测试", "测试"},
+		{"@_all 大家下午好", "大家下午好"},
+		{"@all 发布通知", "发布通知"},
+		{"@所有人 请注意", "请注意"},
 		{"没有占位符", "没有占位符"},
 		{"@_user_1", ""},
 		{"", ""},
@@ -119,6 +122,77 @@ func TestIsMentionedToBot_WithAppMention(t *testing.T) {
 		{MentionedType: strPtr("app"), Key: strPtr("@_user_2")},
 	}
 	assert.True(t, isMentionedToBot(mentions))
+}
+
+// 飞书官方文档中 mentioned_type 的机器人取值为 bot；其他智能体 @ 当前机器人时应能识别
+func TestIsMentionedToBot_WithBotMention(t *testing.T) {
+	mentions := []*larkim.MentionEvent{
+		{
+			Key:           strPtr("@_user_1"),
+			MentionedType: strPtr("bot"),
+			Name:          strPtr("go-stock智能助手"),
+			Id:            &larkim.UserId{OpenId: strPtr("ou_bot_self")},
+		},
+	}
+	assert.True(t, isMentionedToBot(mentions))
+}
+
+// @所有人（广播）飞书也会推送给群内机器人，mentions 中带 all/@_all 标识。
+// isMentionedToBot 仅判断“被提及”，是否响应广播由 shouldProcessGroupMessage 的开关控制。
+func TestIsMentionedToBot_AtAll(t *testing.T) {
+	for _, mentions := range [][]*larkim.MentionEvent{
+		{{Key: strPtr("@_all"), Id: &larkim.UserId{OpenId: strPtr("all")}}},
+		{{Key: strPtr("@all"), Name: strPtr("所有人")}},
+	} {
+		assert.True(t, isMentionedToBot(mentions))
+	}
+}
+
+// 模拟权限 im:message.group_at_msg.include_bot:readonly 下的事件：
+// 发送者 sender_type=bot（另一个机器人），mentions 指向当前机器人
+func TestShouldProcessGroupMessage_BotAtBot(t *testing.T) {
+	mentions := []*larkim.MentionEvent{
+		{
+			Key:           strPtr("@_user_1"),
+			MentionedType: strPtr("bot"),
+			Id:            &larkim.UserId{OpenId: strPtr("ou_bot_self")},
+		},
+	}
+	assert.True(t, shouldProcessGroupMessage("group", mentions, false))
+	assert.True(t, shouldProcessGroupMessage("topic_group", mentions, false))
+}
+
+// @所有人广播默认不触发；开启开关后触发；广播 + 显式 @机器人 仍应触发
+func TestShouldProcessGroupMessage_MentionAllSwitch(t *testing.T) {
+	broadcast := []*larkim.MentionEvent{
+		{Key: strPtr("@_all"), Id: &larkim.UserId{OpenId: strPtr("all")}},
+	}
+	explicit := []*larkim.MentionEvent{
+		{Key: strPtr("@_user_1"), MentionedType: strPtr("bot"), Id: &larkim.UserId{OpenId: strPtr("ou_bot_self")}},
+	}
+	mixed := append(append([]*larkim.MentionEvent{}, broadcast...), explicit...)
+
+	assert.False(t, shouldProcessGroupMessage("group", broadcast, false), "默认应忽略 @所有人")
+	assert.False(t, shouldProcessGroupMessage("topic_group", broadcast, false))
+	assert.True(t, shouldProcessGroupMessage("group", broadcast, true), "开启开关后应响应 @所有人")
+	assert.True(t, shouldProcessGroupMessage("group", mixed, false), "显式 @机器人 不应被广播过滤")
+	assert.True(t, shouldProcessGroupMessage("group", explicit, false))
+}
+
+func TestIsFeishuBroadcastMention(t *testing.T) {
+	assert.True(t, isFeishuBroadcastMention(&larkim.MentionEvent{Key: strPtr("@_all")}))
+	assert.True(t, isFeishuBroadcastMention(&larkim.MentionEvent{Key: strPtr("@all")}))
+	assert.True(t, isFeishuBroadcastMention(&larkim.MentionEvent{Id: &larkim.UserId{UserId: strPtr("all")}}))
+	assert.True(t, isFeishuBroadcastMention(&larkim.MentionEvent{Id: &larkim.UserId{UnionId: strPtr("ALL")}}))
+	assert.False(t, isFeishuBroadcastMention(&larkim.MentionEvent{Key: strPtr("@_user_1")}))
+	assert.False(t, isFeishuBroadcastMention(nil))
+}
+
+func TestShouldProcessGroupMessage_Filters(t *testing.T) {
+	assert.False(t, shouldProcessGroupMessage("group", nil, false))
+	assert.False(t, shouldProcessGroupMessage("topic_group", []*larkim.MentionEvent{}, false))
+	assert.True(t, shouldProcessGroupMessage("p2p", nil, false))
+	assert.True(t, shouldProcessGroupMessage("", nil, false))
 }
 
 // TestIsMentionedToBot_OnlyUserMentions 飞书事件中 mentioned_type 可能不填充，

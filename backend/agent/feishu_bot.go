@@ -50,12 +50,13 @@ type FeishuBot struct {
 // feishuBotAIConfig AI 相关设置快照。
 // 每条消息处理前从数据库重新加载，设置页修改（Agent 模式、AI 配置、提示词等）即时生效，无需重启机器人。
 type feishuBotAIConfig struct {
-	aiConfigId  int    // 使用的 AI 配置 ID
-	sysPromptId int    // 系统提示词 ID（0 = 默认）
-	thinking    bool   // 是否启用思考模式
-	enableTools bool   // 是否启用工具调用（false 时走单轮 chat）
-	memory      bool   // 是否启用多轮记忆
-	agentMode   string // Agent 模式：react/plan_execute/deepagents/direct（空=自动判断）
+	aiConfigId      int    // 使用的 AI 配置 ID
+	sysPromptId     int    // 系统提示词 ID（0 = 默认）
+	thinking        bool   // 是否启用思考模式
+	enableTools     bool   // 是否启用工具调用（false 时走单轮 chat）
+	memory          bool   // 是否启用多轮记忆
+	agentMode       string // Agent 模式：react/plan_execute/deepagents/direct（空=自动判断）
+	allowMentionAll bool   // 是否响应群里的 @所有人（默认 false，避免广播刷屏）
 }
 
 // loadFeishuAIConfig 从设置加载 AI 相关配置快照（每次调用都读库，保证拿到最新配置）
@@ -74,6 +75,7 @@ func loadFeishuAIConfig() feishuBotAIConfig {
 	ai.enableTools = cfg.FeishuBotEnableTools
 	ai.memory = cfg.FeishuBotMemoryEnable
 	ai.agentMode = cfg.FeishuBotAgentMode
+	ai.allowMentionAll = cfg.FeishuBotAllowMentionAll
 	return ai
 }
 
@@ -211,17 +213,31 @@ func (b *FeishuBot) processEvent(ctx context.Context, event *larkim.P2MessageRec
 	message := event.Event.Message
 	sender := event.Event.Sender
 
-	// 群聊消息仅在 @机器人 时回复；单聊（p2p）直接回复
+	// 群聊消息仅在 @机器人 时回复；单聊（p2p）直接回复。
+	// @所有人广播默认不触发（可在设置页开启「响应 @所有人」）。
+	aiConfig := loadFeishuAIConfig()
 	chatType := ""
 	if message.ChatType != nil {
 		chatType = *message.ChatType
 	}
-	if chatType == "group" || chatType == "topic_group" {
-		if !isMentionedToBot(message.Mentions) {
-			// 打印 mentions 详情便于排查（飞书事件中 mentioned_type 可能不填充）
-			logger.SugaredLogger.Debugf("feishu bot skip group message without @bot: mentions=%s", dumpMentions(message.Mentions))
-			return
+	if !shouldProcessGroupMessage(chatType, message.Mentions, aiConfig.allowMentionAll) {
+		// 打印完整上下文便于排查：webhook 推送机器人发的消息 mentions 通常为空，
+		// 且 @所有人 可能是正文文本而非 mention 事件；仅看 mentions 无法定位原因。
+		senderType := ""
+		if sender != nil && sender.SenderType != nil {
+			senderType = *sender.SenderType
 		}
+		msgType := ""
+		if message.MessageType != nil {
+			msgType = *message.MessageType
+		}
+		content := ""
+		if message.Content != nil {
+			content = truncate(*message.Content, 160)
+		}
+		logger.SugaredLogger.Debugf("feishu bot skip group message: chatType=%s senderType=%s msgType=%s mentions=%s content=%q",
+			chatType, senderType, msgType, dumpMentions(message.Mentions), content)
+		return
 	}
 
 	// 获取发送者 open_id 与 chat_id 用于构造 sessionID
@@ -240,7 +256,7 @@ func (b *FeishuBot) processEvent(ctx context.Context, event *larkim.P2MessageRec
 
 	// 统一构建 AI 输入：文本原样；图片转 base64 data URL；语音先转写为文字。
 	// 文件/表情等其它类型静默跳过，避免对用户造成打扰。
-	input, err := b.buildUserInput(ctx, message, loadFeishuAIConfig())
+	input, err := b.buildUserInput(ctx, message, aiConfig)
 	if errors.Is(err, errUnsupportedFeishuMessage) {
 		logger.SugaredLogger.Debugf("feishu bot skip unsupported message: type=%v", message.MessageType)
 		return
@@ -1227,26 +1243,80 @@ func extractMessageText(message *larkim.EventMessage) string {
 	return text
 }
 
-// stripAtMentionPlaceholders 移除飞书消息中的 @_user_N 占位符
+// stripAtMentionPlaceholders 移除飞书消息中的 @ 占位符：
+// @_user_1、@_user_2 等具体成员，以及 @所有人（@_all / @all）广播占位符。
+// 同时清理占位符后多余的空格。
 func stripAtMentionPlaceholders(text string) string {
-	// 匹配 @_user_1、@_user_2 等占位符
-	// 同时清理占位符后多余的空格
 	for i := 1; i <= 20; i++ {
 		placeholder := fmt.Sprintf("@_user_%d", i)
+		text = strings.ReplaceAll(text, placeholder+" ", "")
+		text = strings.ReplaceAll(text, placeholder, "")
+	}
+	for _, placeholder := range []string{"@_all", "@all", "@所有人"} {
 		text = strings.ReplaceAll(text, placeholder+" ", "")
 		text = strings.ReplaceAll(text, placeholder, "")
 	}
 	return text
 }
 
+// shouldProcessGroupMessage 判断该消息是否应进入 AI 处理链路：
+// 单聊（p2p）直接处理；群聊/话题群仅在 @机器人 时处理。
+// allowMentionAll=false 时，只有 @所有人广播（没有任何显式 @）的消息会被跳过；
+// 广播 + 显式 @机器人 仍应触发。
+func shouldProcessGroupMessage(chatType string, mentions []*larkim.MentionEvent, allowMentionAll bool) bool {
+	if chatType != "group" && chatType != "topic_group" {
+		return true
+	}
+	if !isMentionedToBot(mentions) {
+		return false
+	}
+	if !allowMentionAll && !hasExplicitMention(mentions) {
+		logger.SugaredLogger.Debugf("feishu bot skip @all broadcast: mentions=%s", dumpMentions(mentions))
+		return false
+	}
+	return true
+}
+
+// isFeishuBroadcastMention 判断是否为 @所有人 广播 mention。
+// 飞书不同客户端/版本可能用 key="@_all"/"@all" 或 id="all" 标识。
+func isFeishuBroadcastMention(m *larkim.MentionEvent) bool {
+	if m == nil {
+		return false
+	}
+	if m.Key != nil {
+		key := strings.ToLower(strings.TrimSpace(*m.Key))
+		if key == "@all" || key == "@_all" || key == "all" {
+			return true
+		}
+	}
+	if m.Id != nil {
+		for _, id := range []*string{m.Id.OpenId, m.Id.UserId, m.Id.UnionId} {
+			if id != nil && strings.EqualFold(strings.TrimSpace(*id), "all") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasExplicitMention 是否包含非广播的显式 @（用户或机器人）
+func hasExplicitMention(mentions []*larkim.MentionEvent) bool {
+	for _, m := range mentions {
+		if m != nil && !isFeishuBroadcastMention(m) {
+			return true
+		}
+	}
+	return false
+}
+
 // isMentionedToBot 判断消息是否 @ 了机器人。
 //
 // 检测策略（按可靠性从高到低）：
-//  1. mentions 列表中存在 mentioned_type="app" 的项 —— 飞书官方标记，最可靠
+//  1. mentions 列表中存在 mentioned_type="bot"/"app" 的项 —— 飞书官方标记（被 @ 对象是机器人/应用）
 //  2. mentions 列表非空（存在任意 @ 项）—— 兜底策略：
 //     飞书事件中 mentioned_type 字段可能不填充（实测部分场景为空）。
-//     由于机器人通常仅申请 im:message.group_at_msg:readonly 权限（只接收 @机器人
-//     的群消息），收到群消息事件本身就意味着被 @。故存在任意 mention 时视为 @bot。
+//     由于机器人通常仅申请 group_at_msg 类权限（只接收 @机器人 的群消息），
+//     收到群消息事件本身就意味着被 @。故存在任意 mention 时视为 @bot。
 func isMentionedToBot(mentions []*larkim.MentionEvent) bool {
 	if len(mentions) == 0 {
 		return false
@@ -1255,14 +1325,14 @@ func isMentionedToBot(mentions []*larkim.MentionEvent) bool {
 		if m == nil {
 			continue
 		}
-		// 策略 1：mentioned_type == "app"（官方标记）
-		if m.MentionedType != nil && *m.MentionedType == "app" {
+		// 策略 1：mentioned_type 标记为 bot/app（官方文档记为 bot，部分场景为 app）
+		if m.MentionedType != nil && (*m.MentionedType == "bot" || *m.MentionedType == "app") {
 			return true
 		}
 	}
-	// 策略 2：mentions 非空但无 mentioned_type="app" 标记
+	// 策略 2：mentions 非空但无 bot/app 标记
 	// 飞书事件中 mentioned_type 可能不填充，此时只要有 @ 项就视为 @bot
-	logger.SugaredLogger.Warnf("feishu bot: mentions present but no mentioned_type=app found, treating as @bot (len=%d)", len(mentions))
+	logger.SugaredLogger.Warnf("feishu bot: mentions present but no bot/app mentioned_type found, treating as @bot (len=%d)", len(mentions))
 	return true
 }
 
