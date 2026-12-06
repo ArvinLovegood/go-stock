@@ -457,12 +457,16 @@ func (receiver StockAiAgent) ChatWithContext(ctx context.Context, req ChatReques
 		if sysPromptId != nil {
 			metaSysPromptId = *sysPromptId
 		}
+		// 用户提示词模板 ID：前端把选中模板内容原样作为 question 下发，此处按内容
+		// 前缀反查并快照，供「提示词模板 → 回测」统计归因使用（含定时任务等无前端参数的路径）。
+		metaUserPromptId := matchUserPromptTemplateID(question)
 		ctx = tools.WithAgentMeta(ctx, tools.AgentMeta{
 			ModelName:        actualModelName,
 			ConfigName:       actualConfigName,
 			SystemPrompt:     sysPrompt,
 			UserPrompt:       question,
 			SysPromptId:      metaSysPromptId,
+			UserPromptId:     metaUserPromptId,
 			SysPromptVersion: metaSysPromptVersion,
 			SysPromptHash:    assistant.ShortPromptHash(strategyPrompt),
 			SkillId:          skillDirName,

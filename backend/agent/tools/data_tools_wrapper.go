@@ -78,6 +78,8 @@ type AgentMeta struct {
 	SystemPrompt string
 	UserPrompt   string
 	SysPromptId  int // 系统提示词模板 ID（0=内置默认提示词），供推荐记录快照回测分组
+	// UserPromptId 用户提示词模板 ID（0=自定义提问），按提问内容与用户模板前缀匹配推断
+	UserPromptId int
 	// SysPromptVersion 系统提示词模板版本号（0=内置/无模板）
 	SysPromptVersion int
 	// SysPromptHash 策略提示词（模板内容/override/默认人格）的稳定哈希，供提示词维度归因
@@ -206,6 +208,7 @@ func injectRecommendMeta(toolName, argsJSON string, meta AgentMeta) string {
 		rec.SystemPrompt = meta.SystemPrompt
 		rec.UserPrompt = meta.UserPrompt
 		rec.SysPromptId = meta.SysPromptId
+		rec.UserPromptId = meta.UserPromptId
 		rec.PromptHash = meta.SysPromptHash
 		rec.SysPromptVersion = meta.SysPromptVersion
 		rec.SkillId = meta.SkillId

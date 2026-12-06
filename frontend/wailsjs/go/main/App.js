@@ -66,6 +66,10 @@ export function AnalyzeSentimentWithFreqWeight(arg1) {
   return window['go']['main']['App']['AnalyzeSentimentWithFreqWeight'](arg1);
 }
 
+export function BackfillTemplateAttribution() {
+  return window['go']['main']['App']['BackfillTemplateAttribution']();
+}
+
 export function BatchDeleteAIResponseResult(arg1) {
   return window['go']['main']['App']['BatchDeleteAIResponseResult'](arg1);
 }

@@ -1,5 +1,27 @@
 export namespace agent {
 	
+	export class BackfillResult {
+	    recommendTotal: number;
+	    recommendSysFilled: number;
+	    recommendUsrFilled: number;
+	    backtestTotal: number;
+	    backtestSysFilled: number;
+	    backtestUsrFilled: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BackfillResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.recommendTotal = source["recommendTotal"];
+	        this.recommendSysFilled = source["recommendSysFilled"];
+	        this.recommendUsrFilled = source["recommendUsrFilled"];
+	        this.backtestTotal = source["backtestTotal"];
+	        this.backtestSysFilled = source["backtestSysFilled"];
+	        this.backtestUsrFilled = source["backtestUsrFilled"];
+	    }
+	}
 	export class BacktestItem {
 	    ID: number;
 	    // Go type: time
@@ -26,6 +48,7 @@ export namespace agent {
 	    systemPrompt: string;
 	    userPrompt: string;
 	    sysPromptId: number;
+	    userPromptId: number;
 	    promptHash: string;
 	    sysPromptVersion: number;
 	    skillId: string;
@@ -60,6 +83,7 @@ export namespace agent {
 	        this.systemPrompt = source["systemPrompt"];
 	        this.userPrompt = source["userPrompt"];
 	        this.sysPromptId = source["sysPromptId"];
+	        this.userPromptId = source["userPromptId"];
 	        this.promptHash = source["promptHash"];
 	        this.sysPromptVersion = source["sysPromptVersion"];
 	        this.skillId = source["skillId"];
@@ -5640,6 +5664,7 @@ export namespace models {
 	    systemPrompt: string;
 	    userPrompt: string;
 	    sysPromptId: number;
+	    userPromptId: number;
 	    promptHash: string;
 	    sysPromptVersion: number;
 	    skillId: string;
@@ -5681,6 +5706,7 @@ export namespace models {
 	        this.systemPrompt = source["systemPrompt"];
 	        this.userPrompt = source["userPrompt"];
 	        this.sysPromptId = source["sysPromptId"];
+	        this.userPromptId = source["userPromptId"];
 	        this.promptHash = source["promptHash"];
 	        this.sysPromptVersion = source["sysPromptVersion"];
 	        this.skillId = source["skillId"];

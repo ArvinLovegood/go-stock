@@ -7,6 +7,8 @@ import {
   DeletePromptTemplate,
   UpdatePromptTemplate,
   GetPromptTemplateBacktestDetail,
+  RunRecommendBacktest,
+  BackfillTemplateAttribution,
   PromptPlazaRequest
 } from "../../wailsjs/go/main/App";
 import { EventsEmit } from "../../wailsjs/runtime";
@@ -399,6 +401,8 @@ let backtestChart = null
 
 // 弹窗内的持有期筛选（0 = 全部周期混合统计）
 const backtestPeriodRef = ref(5)
+const backtestRunning = ref(false)
+const backfillRunning = ref(false)
 const backtestPeriodOptions = [
   { label: '5 交易日持有期', value: 5 },
   { label: '3 交易日持有期', value: 3 },
@@ -407,6 +411,51 @@ const backtestPeriodOptions = [
   { label: '30 交易日持有期', value: 30 },
   { label: '全部周期（混合）', value: 0 }
 ]
+
+// 幂等回填历史推荐/回测记录中缺失的模板归因，供回测统计完整覆盖
+function backfillAttribution() {
+  if (backfillRunning.value) return
+  dialog.info({
+    title: '回填历史模板归因',
+    content: '将按提示词内容扫描历史推荐与回测记录，补齐缺失的系统/用户模板归因（只填空缺，不覆盖已有值）。可重复执行。是否继续？',
+    positiveText: '开始回填',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      backfillRunning.value = true
+      try {
+        const res = await BackfillTemplateAttribution()
+        const total = (res?.recommendSysFilled || 0) + (res?.recommendUsrFilled || 0) + (res?.backtestSysFilled || 0) + (res?.backtestUsrFilled || 0)
+        notify.success({
+          content: `归因回填完成：共写入 ${total} 条。推荐记录 系统 ${res?.recommendSysFilled || 0} / 用户 ${res?.recommendUsrFilled || 0}，回测行 系统 ${res?.backtestSysFilled || 0} / 用户 ${res?.backtestUsrFilled || 0}。`,
+          duration: 5000
+        })
+        // 归因补齐后，补跑各持有期缺失的回测（已有记录自动跳过，不重复写入）
+        dialog.info({
+          title: '补跑历史回测缺口',
+          content: '归因已补齐。是否继续补跑 3/5/10/20/30 日各持有期尚未回测的历史推荐？已有回测记录会自动跳过；每期最多 5 分钟，可在「定时任务」中配置周期执行。',
+          positiveText: '开始补跑',
+          negativeText: '稍后再说',
+          onPositiveClick: async () => {
+            const results = []
+            for (const period of [3, 5, 10, 20, 30]) {
+              try {
+                const msg = await RunRecommendBacktest(period)
+                results.push(`${period}日：${msg}`)
+              } catch (e) {
+                results.push(`${period}日：失败 ${e?.message || e}`)
+              }
+            }
+            notify.info({ content: '回测补跑结果：\n' + results.join('\n'), duration: 8000 })
+          }
+        })
+      } catch (e) {
+        notify.error({ content: '回填失败：' + (e?.message || e || '未知错误'), duration: 5000 })
+      } finally {
+        backfillRunning.value = false
+      }
+    }
+  })
+}
 
 function fmtPct(v) {
   return (v === null || v === undefined || Number.isNaN(v)) ? '-' : Number(v).toFixed(2) + '%'
@@ -429,6 +478,22 @@ function showBacktestModal(row) {
 function reloadBacktestDetail() {
   if (!backtestModalRef.visible || !backtestModalRef.templateId) return
   loadBacktestDetail(backtestModalRef.templateId)
+}
+
+// 直接从弹窗补跑回测（对全部未回测推荐生效，非仅当前模板），完成后刷新当前模板统计
+function runBacktestFromModal() {
+  if (backtestRunning.value) return
+  backtestRunning.value = true
+  RunRecommendBacktest(backtestPeriodRef.value).then((res) => {
+    notify.info({ content: res, duration: 4000 })
+    backtestRunning.value = false
+    if (backtestModalRef.visible && backtestModalRef.templateId) {
+      loadBacktestDetail(backtestModalRef.templateId)
+    }
+  }).catch((e) => {
+    backtestRunning.value = false
+    notify.error({ content: '执行回测失败：' + (e?.message || e || '未知错误'), duration: 4000 })
+  })
 }
 
 function loadBacktestDetail(templateId) {
@@ -500,6 +565,7 @@ function renderBacktestChart(stat) {
         <n-input v-model:value="searchFormRef.content" placeholder="内容关键词" clearable />
         <n-button type="success" @click="handleSearch">搜索</n-button>
         <n-button type="warning" @click="showAddModal">新增模板</n-button>
+        <n-button type="info" ghost :loading="backfillRunning" @click="backfillAttribution">回填历史归因</n-button>
       </n-space>
     </n-space>
 
@@ -550,6 +616,9 @@ function renderBacktestChart(stat) {
       <n-space align="center" style="margin-bottom: 12px;">
         <n-text depth="3">持有期：</n-text>
         <n-select size="small" v-model:value="backtestPeriodRef" :options="backtestPeriodOptions" style="width: 170px" @update:value="reloadBacktestDetail" />
+        <n-button size="small" type="primary" ghost :loading="backtestRunning" @click="runBacktestFromModal">
+          执行回测（全部推荐，{{ backtestPeriodRef }}日）
+        </n-button>
       </n-space>
       <div v-if="backtestModalRef.loading" style="padding: 40px; text-align: center;">
         <n-text depth="3">正在统计回测数据…</n-text>
@@ -580,14 +649,15 @@ function renderBacktestChart(stat) {
         <div id="promptBacktestEquityChart" style="width: 100%; height: 260px;"></div>
         <n-text depth="3" style="font-size: 12px;">
           口径说明：每条推荐按"推荐日后 N 个交易日"计算收益（vs 沪深300 超额）；净值曲线按推荐日等权组合逐日复合。
-          综合评分 = 超额胜率×40 + 收益分(tanh)×30 + 稳定分(1-CV)×30。样本在"AI推荐股票"页通过「执行回测」产生。
+          综合评分 = 超额胜率×40 + 收益分(tanh)×30 + 稳定分(1-CV)×30。系统提示词模板与用户提示词模板均独立统计；样本由「执行回测」对 AI 推荐记录产生。
         </n-text>
       </template>
       <div v-else style="padding: 40px; text-align: center;">
         <n-text depth="3">该模板暂无回测数据。</n-text>
         <br/><br/>
         <n-text depth="3" style="font-size: 12px;">
-          需先用此模板作为系统提示词产生 AI 推荐记录，再到「AI推荐股票」页点击「执行回测」后，此处才会出现统计。
+          需先用此模板作为系统提示词或用户提示词产生 AI 推荐记录，再执行对应持有期的回测，此处才会出现统计。
+          若已有推荐记录仍为空，可点击上方「执行回测」补跑数据（对全部未回测推荐生效）。
         </n-text>
       </div>
     </n-modal>

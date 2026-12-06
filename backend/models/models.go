@@ -1196,7 +1196,9 @@ type AiRecommendStocks struct {
 	gorm.Model                  `md:"-"`
 	DataTime                    *time.Time `json:"dataTime" gorm:"index;autoCreateTime" md:"推荐时间"`
 	ModelName                   string     `json:"modelName" md:"模型名称"`
-	ConfigName                  string     `json:"configName" gorm:"size:100;index;default:''" md:"AI配置名称(用户自定义)"`
+	// 注意：SQLite 下 string 字段不要加 gorm size 标签。modernc 驱动对存量 text 列报告的
+	// length 是 int64 最大值，与 size 冲突会让 GORM 每次启动反复重建整表（大表会卡数十秒）。
+	ConfigName                  string     `json:"configName" gorm:"index;default:''" md:"AI配置名称(用户自定义)"`
 	Rating                      string     `json:"rating" md:"评级"`
 	StockCode                   string     `json:"stockCode" md:"股票代码"`
 	StockName                   string     `json:"stockName" md:"股票名称"`
@@ -1220,9 +1222,10 @@ type AiRecommendStocks struct {
 	SystemPrompt                string     `json:"systemPrompt" gorm:"type:text" md:"系统提示词"`
 	UserPrompt                  string     `json:"userPrompt" gorm:"type:text" md:"用户提示词"`
 	SysPromptId                 int        `json:"sysPromptId" gorm:"index;default:0" md:"系统提示词模板ID"`
-	PromptHash                  string     `json:"promptHash" gorm:"size:32;index;default:''" md:"策略提示词哈希"`
+	UserPromptId                int        `json:"userPromptId" gorm:"index;default:0" md:"用户提示词模板ID"`
+	PromptHash                  string     `json:"promptHash" gorm:"index;default:''" md:"策略提示词哈希"`
 	SysPromptVersion            int        `json:"sysPromptVersion" gorm:"default:0" md:"系统提示词模板版本号(0=内置/无模板)"`
-	SkillId                     string     `json:"skillId" gorm:"size:255;index;default:''" md:"技能ID(目录名,逗号分隔)"`
+	SkillId                     string     `json:"skillId" gorm:"index;default:''" md:"技能ID(目录名,逗号分隔)"`
 	EnableAlert                 bool       `json:"enableAlert" gorm:"default:false" md:"开启预警"`
 }
 
@@ -2307,12 +2310,16 @@ func (AgentFeedback) TableName() string { return "agent_feedback" }
 
 // AiRecommendBacktest AI 推荐效果回测结果（P3）。
 // 记录某条 AI 推荐在推荐后 N 日的实际表现，与基准对比，用于评估"判断质量"。
+// AiRecommendBacktest 的 string 字段一律不写 gorm:"size:N"：
+// SQLite 的 text 列本身不限长度，modernc 驱动对存量表报告 length=int64max，
+// 与 size:N 不符会让 GORM 每次启动都判定"需改列"→ 反复 DROP/CREATE 整表并重建索引。
+// 该表含完整 prompt 快照、体积达 1.3G/9 万行，实测会把 db.Init 从毫秒级拖到约 2 分钟。
 type AiRecommendBacktest struct {
 	gorm.Model
 	RecommendID      uint      `json:"recommendId" gorm:"index"` // 关联 ai_recommend_stocks.id
-	StockCode        string    `json:"stockCode" gorm:"index;size:20"`
-	StockName        string    `json:"stockName" gorm:"size:50"`
-	Rating           string    `json:"rating" gorm:"size:20"`                       // 推荐时的评级（买入/增持/...）
+	StockCode        string    `json:"stockCode" gorm:"index"`
+	StockName        string    `json:"stockName"`
+	Rating           string    `json:"rating"`                       // 推荐时的评级（买入/增持/...）
 	PeriodDays       int       `json:"periodDays"`                                  // 回测周期（天）
 	RecommendTime    time.Time `json:"recommendTime"`                               // 推荐时间
 	RecommendPrice   float64   `json:"recommendPrice"`                              // 推荐时价格
@@ -2320,15 +2327,16 @@ type AiRecommendBacktest struct {
 	ReturnPct        float64   `json:"returnPct"`                                   // 个股收益率（%）
 	BenchmarkPct     float64   `json:"benchmarkPct"`                                // 基准收益率（%）
 	ExcessPct        float64   `json:"excessPct"`                                   // 超额收益（%）
-	Outcome          string    `json:"outcome" gorm:"size:20"`                      // win/lose/flat（相对基准）
-	ModelName        string    `json:"modelName" gorm:"size:100;index"`             // 生成推荐的模型名称（快照，真实模型名）
-	ConfigName       string    `json:"configName" gorm:"size:100;index;default:''"` // AI 配置名称快照（用户自定义，如"四维共振策略"）
+	Outcome          string    `json:"outcome"`                      // win/lose/flat（相对基准）
+	ModelName        string    `json:"modelName" gorm:"index"`             // 生成推荐的模型名称（快照，真实模型名）
+	ConfigName       string    `json:"configName" gorm:"index;default:''"` // AI 配置名称快照（用户自定义，如"四维共振策略"）
 	SystemPrompt     string    `json:"systemPrompt" gorm:"type:text"`               // 系统提示词快照
 	UserPrompt       string    `json:"userPrompt" gorm:"type:text"`                 // 用户提示词快照
 	SysPromptId      int       `json:"sysPromptId" gorm:"index;default:0"`          // 系统提示词模板 ID（0=非模板/内置提示词）
-	PromptHash       string    `json:"promptHash" gorm:"size:32;index;default:''"`  // 策略提示词哈希快照（用于提示词维度归因）
+	UserPromptId     int       `json:"userPromptId" gorm:"index;default:0"`         // 用户提示词模板 ID（0=非模板/自定义提问）
+	PromptHash       string    `json:"promptHash" gorm:"index;default:''"`  // 策略提示词哈希快照（用于提示词维度归因）
 	SysPromptVersion int       `json:"sysPromptVersion" gorm:"default:0"`           // 系统提示词模板版本号快照（0=内置/无模板）
-	SkillId          string    `json:"skillId" gorm:"size:255;index;default:''"`    // 技能 ID 快照（目录名，逗号分隔；空=未使用技能）
+	SkillId          string    `json:"skillId" gorm:"index;default:''"`    // 技能 ID 快照（目录名，逗号分隔；空=未使用技能）
 	// BuyPremiumPct 建议买入价中值相对推荐日收盘的折溢价（%）：负=折价（低于现价），正=溢价（追高）。
 	BuyPremiumPct float64 `json:"buyPremiumPct"`
 	// AdjReturnPct 同日横截面调整后收益（%）：个股收益 − 同一(推荐日,持有期)推荐集合的平均收益，

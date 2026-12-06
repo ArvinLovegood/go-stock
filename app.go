@@ -5329,6 +5329,11 @@ func (a *App) GetPromptTemplateBacktestDetail(templateId, periodDays int) (*agen
 	return agent.NewRecommendBacktestApi().TemplateBacktestDetail(templateId, periodDays)
 }
 
+// BackfillTemplateAttribution 幂等回填历史推荐/回测记录缺失的模板归因（sys_prompt_id / user_prompt_id）
+func (a *App) BackfillTemplateAttribution() (agent.BackfillResult, error) {
+	return agent.NewRecommendBacktestApi().BackfillTemplateAttribution()
+}
+
 // ListRecommendBacktestByTemplate 按提示词模板 ID 过滤分页查询回测结果（periodDays<=0 表示不限持有期）
 func (a *App) ListRecommendBacktestByTemplate(page, pageSize, templateId, periodDays int) (agent.BacktestPageData, error) {
 	return agent.NewRecommendBacktestApi().ListBacktestByTemplate(page, pageSize, templateId, periodDays)

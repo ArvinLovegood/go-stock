@@ -12,10 +12,12 @@ package agent
 //   - 综合评分：0-100，见 templateScore 注释
 //
 // 模板 ID 关联策略：
-//   - 新推荐记录：AgentMeta.SysPromptId 在生成时快照（agent_api.go 注入）
-//   - 存量记录：写入回测行时若 SysPromptId=0，按"系统提示词快照以模板内容为前缀"反查
-//     （系统提示词在 agent 层会在模板内容后追加静态规则/时间上下文等，见 agent_api.go）
+//   - 新推荐记录：AgentMeta.SysPromptId / UserPromptId 在生成时快照（agent_api.go 注入）
+//   - 存量记录：写入回测行时若对应 ID=0，按"提示词快照以模板内容为前缀"反查
+//     （系统提示词在 agent 层会在模板内容后追加静态规则/时间上下文等，见 agent_api.go；
+//     用户提示词模板内容会原样作为提问下发）
 //   - 存量回测行：统计/过滤时同样用前缀反查兜底，无需回填写库
+//   - 一条回测行可同时归入系统模板与用户模板（两类模板独立统计，互不覆盖）
 
 import (
 	"math"
@@ -24,9 +26,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"go-stock/backend/db"
 	"go-stock/backend/models"
+
+	"gorm.io/gorm"
 )
 
 // EquityPoint 等权组合净值曲线点（equity 从 1.0 起步）。
@@ -104,22 +109,64 @@ func loadPromptTemplatesCached() []models.PromptTemplate {
 	return items
 }
 
-// matchPromptTemplateID 依据系统提示词快照反查模板 ID（存量数据兜底）。
-// 系统提示词在 agent 层 = 模板内容 + 静态规则 + 时间上下文 + …，故用"模板内容为前缀"匹配；
-// 多个模板同时命中时取内容最长者（最精确）。未命中返回 0。
-func matchPromptTemplateID(systemPrompt string) int {
-	s := strings.TrimSpace(systemPrompt)
+const (
+	promptTemplateTypeSystem = "模型系统Prompt"
+	promptTemplateTypeUser   = "模型用户Prompt"
+	// 太短的模板容易与日常提问撞前缀，归因时要求至少 8 个字符。
+	minUserTemplateMatchLen = 8
+)
+
+// matchTemplateIDByContent 按"模板内容为提示词快照前缀"反查模板 ID（存量数据兜底）。
+// promptType 为空表示不限类型；多个模板同时命中时取内容最长者（最精确）。未命中返回 0。
+func matchTemplateIDByContent(prompt, promptType string, minLen int) int {
+	s := strings.TrimSpace(prompt)
 	if s == "" {
 		return 0
 	}
 	bestID, bestLen := 0, 0
 	for _, t := range loadPromptTemplatesCached() {
-		c := strings.TrimSpace(t.Content)
-		if c != "" && strings.HasPrefix(s, c) && len(c) > bestLen {
-			bestID, bestLen = t.ID, len(c)
+		if promptType != "" && t.Type != promptType {
+			continue
 		}
+		c := strings.TrimSpace(t.Content)
+		if len(c) < minLen || len(c) <= bestLen {
+			continue
+		}
+		matched := strings.HasPrefix(s, c)
+		// 用户模板可能被技能激活块前置，允许模板内容从行首/空白边界开始。
+		if !matched && promptType == promptTemplateTypeUser {
+			if i := strings.Index(s, c); i > 0 && unicode.IsSpace(rune(s[i-1])) {
+				matched = true
+			}
+		}
+		if !matched {
+			continue
+		}
+		bestID, bestLen = t.ID, len(c)
 	}
 	return bestID
+}
+
+// matchPromptTemplateID 依据系统提示词快照反查系统模板 ID（存量数据兜底）。
+// 系统提示词在 agent 层 = 模板内容 + 静态规则 + 时间上下文 + …，故用前缀匹配。
+func matchPromptTemplateID(systemPrompt string) int {
+	return matchTemplateIDByContent(systemPrompt, promptTemplateTypeSystem, 1)
+}
+
+// matchUserPromptTemplateID 依据提问/用户提示词快照反查用户模板 ID。
+// 用户模板内容会原样（或经技能块前置后）作为用户消息下发，故同样用前缀匹配。
+func matchUserPromptTemplateID(userPrompt string) int {
+	return matchTemplateIDByContent(userPrompt, promptTemplateTypeUser, minUserTemplateMatchLen)
+}
+
+// promptTemplateByID 按 ID 取模板（带缓存）。
+func promptTemplateByID(id int) (models.PromptTemplate, bool) {
+	for _, t := range loadPromptTemplatesCached() {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return models.PromptTemplate{}, false
 }
 
 // promptTemplateNameMap 返回模板 ID → 名称映射（含缓存）。
@@ -129,6 +176,65 @@ func promptTemplateNameMap() map[int]string {
 		m[t.ID] = t.Name
 	}
 	return m
+}
+
+// templateIDResolver 批量归因时的模板 ID 解析器：同一份提示词快照只匹配一次。
+// 存量回测行多达数万条，逐条遍历模板列表会明显拖慢统计接口。
+type templateIDResolver struct {
+	sysCache map[string]int
+	usrCache map[string]int
+}
+
+func newTemplateIDResolver() *templateIDResolver {
+	return &templateIDResolver{sysCache: map[string]int{}, usrCache: map[string]int{}}
+}
+
+func (r *templateIDResolver) systemID(prompt string) int {
+	k := strings.TrimSpace(prompt)
+	if id, ok := r.sysCache[k]; ok {
+		return id
+	}
+	id := matchPromptTemplateID(k)
+	r.sysCache[k] = id
+	return id
+}
+
+func (r *templateIDResolver) userID(prompt string) int {
+	k := strings.TrimSpace(prompt)
+	if id, ok := r.usrCache[k]; ok {
+		return id
+	}
+	id := matchUserPromptTemplateID(k)
+	r.usrCache[k] = id
+	return id
+}
+
+// templateIDsForRow 返回一条回测行应归属的全部模板 ID（系统维度 + 用户维度）。
+// 一条推荐通常同时使用系统模板和用户模板，两者应各自独立统计，故可返回两个 ID。
+// 都没有命中时归入 0（内置/非模板提示词）。
+func (r *templateIDResolver) templateIDsForRow(b models.AiRecommendBacktest) []int {
+	sysID := b.SysPromptId
+	if sysID == 0 {
+		sysID = r.systemID(b.SystemPrompt)
+	}
+	usrID := b.UserPromptId
+	if usrID == 0 {
+		usrID = r.userID(b.UserPrompt)
+	}
+	ids := make([]int, 0, 2)
+	if sysID > 0 {
+		ids = append(ids, sysID)
+		if usrID == sysID {
+			usrID = 0 // 定时任务曾把用户模板 ID 传入 sysPromptId，避免重复计数
+		}
+	}
+	if usrID > 0 {
+		ids = append(ids, usrID)
+	}
+	if len(ids) == 0 {
+		ids = append(ids, 0)
+	}
+	return ids
 }
 
 // ---- 统计计算 ----
@@ -146,24 +252,23 @@ func computeTemplateStats(rows []models.AiRecommendBacktest, withCurve bool) []*
 		first, last time.Time
 	}
 	accs := map[int]*tmplAcc{}
+	resolver := newTemplateIDResolver()
 	for _, r := range rows {
-		// SysPromptId=0 时前缀反查兜底；仍为 0（内置默认/用户自输提示词）归入 0 组
-		id := r.SysPromptId
-		if id == 0 {
-			id = matchPromptTemplateID(r.SystemPrompt)
-		}
-		acc := accs[id]
-		if acc == nil {
-			acc = &tmplAcc{periodCnt: map[int]int{}}
-			accs[id] = acc
-		}
-		acc.rows = append(acc.rows, r)
-		acc.periodCnt[r.PeriodDays]++
-		if acc.first.IsZero() || r.RecommendTime.Before(acc.first) {
-			acc.first = r.RecommendTime
-		}
-		if r.RecommendTime.After(acc.last) {
-			acc.last = r.RecommendTime
+		// 系统模板与用户模板各自独立归因；同一行可同时计入两组
+		for _, id := range resolver.templateIDsForRow(r) {
+			acc := accs[id]
+			if acc == nil {
+				acc = &tmplAcc{periodCnt: map[int]int{}}
+				accs[id] = acc
+			}
+			acc.rows = append(acc.rows, r)
+			acc.periodCnt[r.PeriodDays]++
+			if acc.first.IsZero() || r.RecommendTime.Before(acc.first) {
+				acc.first = r.RecommendTime
+			}
+			if r.RecommendTime.After(acc.last) {
+				acc.last = r.RecommendTime
+			}
 		}
 	}
 
@@ -375,29 +480,46 @@ func (a *RecommendBacktestApi) TemplateBacktestDetail(templateId, periodDays int
 			return st, nil
 		}
 	}
-	// 模板行全部经前缀反查归入了 0 组（理论上不会走到这里）
-	if len(stats) > 0 {
-		return stats[0], nil
-	}
-	return &TemplateStat{TemplateID: templateId, CV: -1}, nil
+	// 未找到目标分组（如模板 0 的行全部归属到具体模板）时返回空统计，
+	// 不能拿别的模板统计冒充当前模板的结果。
+	return &TemplateStat{
+		TemplateID:   templateId,
+		TemplateName: promptTemplateNameMap()[templateId],
+		CV:           -1,
+	}, nil
 }
 
-// loadBacktestRowsByTemplate 加载某模板的全部回测行：优先按 sys_prompt_id 匹配；
-// 兼容存量 sys_prompt_id=0 的行——若模板内容是其系统提示词快照的前缀则同样命中
-// （substr 精确前缀比较，无 LIKE 通配符误匹配问题）。periodDays>0 时仅取该持有期。
-func loadBacktestRowsByTemplate(templateId, periodDays int) ([]models.AiRecommendBacktest, error) {
-	q := db.Dao.Model(&models.AiRecommendBacktest{})
-	if templateId > 0 {
-		var tmpl models.PromptTemplate
-		if err := db.Dao.Model(&models.PromptTemplate{}).Where("id = ?", templateId).First(&tmpl).Error; err == nil && strings.TrimSpace(tmpl.Content) != "" {
-			c := strings.TrimSpace(tmpl.Content)
-			q = q.Where("sys_prompt_id = ? OR (sys_prompt_id = 0 AND substr(system_prompt, 1, length(?)) = ?)", templateId, c, c)
-		} else {
-			q = q.Where("sys_prompt_id = ?", templateId)
-		}
-	} else {
-		q = q.Where("sys_prompt_id = ?", 0)
+// applyTemplateFilter 按模板 ID 过滤回测行，兼容存量数据的三种归因路径：
+//   - sys_prompt_id = templateId（新数据；定时任务曾把用户模板 ID 传作 sysPromptId 的存量数据）
+//   - 系统模板：sys_prompt_id=0 且模板内容是系统提示词快照的前缀
+//   - 用户模板：user_prompt_id = templateId，或 user_prompt_id=0 且模板内容是用户提示词快照的前缀
+//
+// templateId<=0 只取 sys_prompt_id=0 的行（内置/非模板提示词）。
+func applyTemplateFilter(q *gorm.DB, templateId int) *gorm.DB {
+	if templateId <= 0 {
+		return q.Where("sys_prompt_id = ?", 0)
 	}
+	tmpl, ok := promptTemplateByID(templateId)
+	if !ok || strings.TrimSpace(tmpl.Content) == "" {
+		return q.Where("sys_prompt_id = ?", templateId)
+	}
+	c := strings.TrimSpace(tmpl.Content)
+	conds := []string{"sys_prompt_id = ?"}
+	args := []any{templateId}
+	if tmpl.Type == promptTemplateTypeUser {
+		conds = append(conds, "(user_prompt_id = ? OR (user_prompt_id = 0 AND substr(user_prompt, 1, length(?)) = ?))")
+		args = append(args, templateId, c, c)
+	} else {
+		conds = append(conds, "(sys_prompt_id = 0 AND substr(system_prompt, 1, length(?)) = ?)")
+		args = append(args, c, c)
+	}
+	return q.Where(strings.Join(conds, " OR "), args...)
+}
+
+// loadBacktestRowsByTemplate 加载某模板的全部回测行（含存量前缀兜底）。
+// periodDays>0 时仅取该持有期。
+func loadBacktestRowsByTemplate(templateId, periodDays int) ([]models.AiRecommendBacktest, error) {
+	q := applyTemplateFilter(db.Dao.Model(&models.AiRecommendBacktest{}), templateId)
 	q = applyBacktestPeriodFilter(q, periodDays)
 	var rows []models.AiRecommendBacktest
 	if err := q.Order("recommend_time asc").Find(&rows).Error; err != nil {
@@ -415,18 +537,7 @@ func (a *RecommendBacktestApi) ListBacktestByTemplate(page, pageSize, templateId
 	if pageSize <= 0 || pageSize > 200 {
 		pageSize = 20
 	}
-	q := db.Dao.Model(&models.AiRecommendBacktest{})
-	if templateId > 0 {
-		var tmpl models.PromptTemplate
-		if err := db.Dao.Model(&models.PromptTemplate{}).Where("id = ?", templateId).First(&tmpl).Error; err == nil && strings.TrimSpace(tmpl.Content) != "" {
-			c := strings.TrimSpace(tmpl.Content)
-			q = q.Where("sys_prompt_id = ? OR (sys_prompt_id = 0 AND substr(system_prompt, 1, length(?)) = ?)", templateId, c, c)
-		} else {
-			q = q.Where("sys_prompt_id = ?", templateId)
-		}
-	} else {
-		q = q.Where("sys_prompt_id = ?", 0)
-	}
+	q := applyTemplateFilter(db.Dao.Model(&models.AiRecommendBacktest{}), templateId)
 	q = applyBacktestPeriodFilter(q, periodDays)
 	var total int64
 	if err := q.Count(&total).Error; err != nil {

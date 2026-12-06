@@ -1,0 +1,96 @@
+# 文档更新变更日志（2026.12）
+
+> 本轮对应版本 `v2026.12.06.1-release`，覆盖两部分改动：①提示词模板回测支持「模型用户Prompt」归因与历史数据回填；②启动速度根因修复（GORM 大表反复重建）。
+>
+> **涉及文件**：
+> - [README.md](../README.md)（`👀 更新日志` 顶部新增条目）
+> - [docs/2026.12新功能介绍与使用说明.md](./2026.12新功能介绍与使用说明.md)（新建）
+> - [docs/CHANGELOG-2026.12.md](./CHANGELOG-2026.12.md)（本文件，新建）
+> - [build-prod.bat](../build-prod.bat)（版本号 → `v2026.12.06.1-release`）
+>
+> **核对依据**：工作区未提交改动 `backend/models/models.go`、`backend/agent/*`、`app.go`、`main.go`、`frontend/src/components/promptTemplateList.vue` 及 `frontend/wailsjs/go/*` 的实际 diff。
+
+---
+
+## 一、功能改动：提示词模板回测支持用户模板归因
+
+### 1.1 数据模型（`backend/models/models.go`）
+
+- `AiRecommendStocks`、`AiRecommendBacktest` 新增 `UserPromptId`（`user_prompt_id`，`int`，`index`，`default:0`），由 GORM AutoMigrate 自动加列
+  - `0` = 非模板/自定义提问；非 0 = 对应「模型用户Prompt」模板 ID
+
+### 1.2 归因写入链路
+
+| 文件 | 改动 |
+|------|------|
+| `backend/agent/tools/data_tools_wrapper.go` | `AgentMeta` 新增 `UserPromptId`；`injectRecommendMeta` 把该值写入推荐记录快照 |
+| `backend/agent/agent_api.go` | `ChatWithContext` 用 `matchUserPromptTemplateID(question)` 按提问内容前缀反查用户模板 ID，注入 `AgentMeta`（覆盖定时任务等无前端参数的路径） |
+| `backend/agent/auto_recommend_saver.go` | 自动保存推荐记录时写入 `rec.UserPromptId = meta.UserPromptId` |
+| `backend/agent/recommend_backtest.go` | 回测写库时快照 `UserPromptId`（缺失时按 `user_prompt` 前缀兜底）；去重键加入用户模板维度 |
+
+### 1.3 归因统计与匹配（`backend/agent/template_backtest.go`）
+
+- 把原来的「系统提示词前缀反查」抽象为通用的 `matchTemplateIDByContent(prompt, promptType, minLen)`，按模板类型区分系统/用户模板
+  - 系统模板：`模型系统Prompt`，最小匹配长度 1
+  - 用户模板：`模型用户Prompt`，最小匹配长度 8（避免短模板与日常提问撞前缀）
+  - 用户模板允许被技能激活块前置：模板内容出现在空白边界后也可命中
+  - 多模板命中时取内容最长者（最精确）
+- `computeTemplateStats` 允许一行回测记录同时归入系统模板与用户模板，两类独立统计、互不覆盖
+- 新增 `promptTemplateByID` 带缓存查询
+
+### 1.4 历史数据回填（新增 `backend/agent/template_backfill.go`）
+
+- 新增幂等回填能力：按提示词快照前缀反查模板 ID，只填空缺字段（=0），不覆盖已有归因；按模板 ID 分组批量 `UPDATE`，重复执行无额外变更
+- `BackfillResult` 返回推荐记录/回测行的系统、用户模板回填条数
+- `app.go` 暴露 `BackfillTemplateAttribution()`；`frontend/wailsjs/go/main/App.*` 已同步生成绑定
+
+### 1.5 前端（`frontend/src/components/promptTemplateList.vue`）
+
+- 回测弹窗新增「回填历史模板归因」按钮：确认后调用后端回填，展示推荐/回测两类模板的回填条数
+- 回填完成后引导「补跑历史回测缺口」：依次对 3/5/10/20/30 日持有期调用 `RunRecommendBacktest`，已有记录自动跳过（每期最多 5 分钟）
+- 回测弹窗现已同时支持系统模板与用户模板（修复用户模板点「回测」弹窗 0 行的问题）
+
+### 1.6 测试（新增 `backend/agent/template_backtest_user_prompt_test.go`）
+
+- 内存 SQLite（modernc 驱动，注册名 `sqlite`）覆盖：系统/用户模板独立归因、一行同时归入两类模板、去重键含用户模板维度
+
+---
+
+## 二、性能改动：启动速度根因修复
+
+### 2.1 现象与定位
+
+- 现象：双击程序约 1 分钟后界面才出现
+- 定位：临时 benchmark 实测 `db.Init()` 独占约 2 分钟，其余启动步骤（gorm.Open 约 30ms、其余表 AutoMigrate 合计 <20ms）均正常；日志中 `SetAppIcon`(main.go:119) 到 `starting...`(main.go:136) 间隔约 2 分钟
+
+### 2.2 根因
+
+- `AiRecommendBacktest`（约 1.3G / 89717 行，含完整 prompt 快照）与 `AiRecommendStocks`（约 360M / 19437 行）的 string 字段带 `gorm:"size:N"` 标签
+- SQLite 的 text 列本身不限长度，modernc 驱动对存量表报告 `columnType.Length() = 9223372036854775807`（int64 最大值），与 `field.Size` 不符 → GORM 的 `MigrateColumn` 判定 `alterColumn = true` → 每次 AutoMigrate 反复 `DROP/CREATE` 整表并重建索引，且永远修不好（重建后 DDL 仍是 text）
+- 排除过：类型大小写、default 引号、nullable、comment 均非原因；空库无此问题（新表元数据 length 为 0）
+
+### 2.3 修复
+
+- `backend/models/models.go`
+  - 删除 `AiRecommendBacktest` 全部 string 字段的 `size` 标签，并在结构体上方加注释警示
+  - 删除 `AiRecommendStocks` 的 `ConfigName` / `PromptHash` / `SkillId` 三个字段的 `size` 标签，并加注释警示
+- `main.go` 的 `AutoMigrate()`：删除重复的 `data.FollowedStock{}` 注册，以及跨包重复的 `PromptBacktestTask` / `PromptBacktestPick`（已由 `db.Init()` 同步迁移），加注释说明
+- 排查结论：全项目 27 个模型共 127 处 size/元数据冲突，逐表 AutoMigrate 实测后确认仅上述两张大表受影响；其余均为小表（重建代价可忽略），不做无谓改动
+
+### 2.4 验证数据
+
+| 项目 | 修复前 | 修复后 |
+|------|--------|--------|
+| `db.Init()` | 约 2 分钟 | 约 170ms（约 640 倍） |
+| `AiRecommendBacktest` AutoMigrate | 约 1m42s | 约 8ms |
+| `AiRecommendStocks` AutoMigrate | 约 29s | 约 18ms |
+| `go vet ./backend/... ./` / `go build` | — | 通过 |
+| `PRAGMA integrity_check` | — | `ok`（推荐表 19437 行、回测表 89717 行完整） |
+
+---
+
+## 三、数据库维护记录（运行目录）
+
+- 清理历史备份文件 12 个（约 21.7G），已移入回收站（可还原）；主库未改动
+- 执行 `PRAGMA wal_checkpoint(TRUNCATE)` 合并约 2G 残留 WAL，`integrity_check = ok`
+- 修复前备份：`D:/go-stock/data/stock.db.bak_before_typecase_20261206_120420`（6G）

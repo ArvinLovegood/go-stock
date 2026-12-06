@@ -119,6 +119,7 @@ func autoSaveRecommendRecords(ctx context.Context, question, response string) {
 			rec.SystemPrompt = meta.SystemPrompt
 			rec.UserPrompt = meta.UserPrompt
 			rec.SysPromptId = meta.SysPromptId
+			rec.UserPromptId = meta.UserPromptId
 			rec.PromptHash = meta.SysPromptHash
 			rec.SysPromptVersion = meta.SysPromptVersion
 			rec.SkillId = meta.SkillId

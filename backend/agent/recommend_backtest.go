@@ -314,10 +314,14 @@ func (a *RecommendBacktestApi) backtestOne(c backtestCandidate, periodDays int, 
 		bt.PromptHash = assistant.ShortPromptHash(r.SystemPrompt)
 	}
 	bt.SysPromptVersion = r.SysPromptVersion
-	// 快照模板 ID：推荐记录缺失时（存量/旧路径）按系统提示词前缀反查兜底
+	// 快照模板 ID：推荐记录缺失时（存量/旧路径）按提示词前缀反查兜底
 	bt.SysPromptId = r.SysPromptId
 	if bt.SysPromptId == 0 {
 		bt.SysPromptId = matchPromptTemplateID(r.SystemPrompt)
+	}
+	bt.UserPromptId = r.UserPromptId
+	if bt.UserPromptId == 0 {
+		bt.UserPromptId = matchUserPromptTemplateID(r.UserPrompt)
 	}
 	// 快照技能 ID（目录名，逗号分隔；空=未使用技能）。存量记录无此字段时留空，
 	// 技能维度统计仅覆盖技能推荐的新记录。
@@ -397,13 +401,21 @@ func backtestRecommendDate(t time.Time) string {
 }
 
 // backtestDedupKey 生成回测去重键：同一 (提示词, 日期, 个股, 周期) 视为一条。
-// 提示词以 PromptHash 标识（缺失时退回系统提示词标签），保证不同提示词版本不互相抵消。
+// 系统提示词以 PromptHash 标识（缺失时退回系统提示词标签）；
+// 用户提示词以模板 ID 标识（缺失时退回内容哈希），避免同一系统提示词搭配不同
+// 用户模板、推荐同一只股票同一天时被错误折叠成一条。
 func backtestDedupKey(b models.AiRecommendBacktest) string {
 	ph := strings.TrimSpace(b.PromptHash)
 	if ph == "" {
 		ph = promptLabel(b.SystemPrompt)
 	}
-	return fmt.Sprintf("%s|%s|%s|%d", ph, backtestRecommendDate(b.RecommendTime), b.StockCode, b.PeriodDays)
+	uph := ""
+	if b.UserPromptId > 0 {
+		uph = strconv.Itoa(b.UserPromptId)
+	} else {
+		uph = assistant.ShortPromptHash(b.UserPrompt)
+	}
+	return fmt.Sprintf("%s|%s|%s|%s|%d", ph, uph, backtestRecommendDate(b.RecommendTime), b.StockCode, b.PeriodDays)
 }
 
 // dedupBacktestRows 折叠重复回测行：同一去重键只保留一条，收益/超额/adj 取均值

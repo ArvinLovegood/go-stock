@@ -321,7 +321,6 @@ func AutoMigrate() {
 	db.Dao.AutoMigrate(&models.StockInfoHK{})
 	db.Dao.AutoMigrate(&models.StockInfoUS{})
 	db.Dao.AutoMigrate(&data.FollowedFund{})
-	db.Dao.AutoMigrate(&data.FollowedStock{})
 	db.Dao.AutoMigrate(&data.FundBasic{})
 	db.Dao.AutoMigrate(&models.PromptTemplate{})
 	db.Dao.AutoMigrate(&data.Group{})
@@ -351,8 +350,8 @@ func AutoMigrate() {
 	db.Dao.AutoMigrate(&models.DailyOperationPlan{})
 	db.Dao.AutoMigrate(&models.DailyReview{})
 	db.Dao.AutoMigrate(&models.MorningStrategy{})
-	db.Dao.AutoMigrate(&models.PromptBacktestTask{})
-	db.Dao.AutoMigrate(&models.PromptBacktestPick{})
+	// PromptBacktestTask / PromptBacktestPick 已由 db.Init() 内的 db.AutoMigrate() 同步迁移，
+	// 此处不再重复注册。
 	db.Dao.AutoMigrate(&models.SignalRecord{})
 
 	//updateMultipleModel()
