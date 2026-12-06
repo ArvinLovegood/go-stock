@@ -12,6 +12,13 @@
 
 ---
 
+## 〇、v2026.12.06.2-release 前端修复与构建优化
+
+- **更新通知 Markdown 渲染**：`frontend/src/markdown.js`（新增）用 markdown-it + DOMPurify 把 Release Body 渲染为标题/列表/链接的安全 HTML；App.vue 下载进度通知、about.vue / stock.vue 的「发现新版本」「需要管理员权限」通知均改为 Markdown 渲染，避免原始 `#`、`-` 标记直接显示；`frontend/src/style.css` 补充 `.release-notes-markdown` 样式以兼容明暗主题。`package.json` 新增直接依赖 `markdown-it@^15.0.2`。
+- **菜单点击无响应修复**：路由懒加载导致 App.vue 通过 `EventsEmit(changeTab / changeMarketTab / changeFundTab / changeResearchTab)` 切换内部页签时，目标页面尚未挂载、`EventsOn` 未注册而静默丢事件。`frontend/src/router/router.js` 中 stock / market / fund / research 四个页面恢复静态导入并加注释说明；其余页面保留按需加载。
+- **构建优化**：`vite.config.js` 新增 `manualChunks`（charts / naive / editor / highlight 分块）与 `chunkSizeWarningLimit`，主包从约 7.9MB 降至约 2.4MB，构建无告警。
+- **风险与注意**：若后续要把这四个页面改回懒加载，必须先改造事件传递机制（如路由 store 或 route.query 恢复页签），否则会重现菜单无响应。
+
 ## 一、功能改动：提示词模板回测支持用户模板归因
 
 ### 1.1 数据模型（`backend/models/models.go`）
