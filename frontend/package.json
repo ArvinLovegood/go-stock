@@ -27,6 +27,7 @@
     "lightweight-charts": "^5.2.0",
     "lightweight-charts-drawing": "0.1.1",
     "lodash": "^4.18.1",
+    "markdown-it": "^15.0.2",
     "md-editor-v3": "^7.1.0",
     "pinyin-pro": "^3.29.4",
     "tdesign-icons-vue-next": "^0.3.7",

@@ -53,3 +53,96 @@ body {
 .md-editor-preview {
     padding: 0 8px !important;
 }
+
+/* 更新通知中的 Release Notes（markdown-it 渲染结果），避免沿用页面级大字号 */
+.release-notes-markdown {
+    color: inherit;
+}
+
+.release-notes-markdown > :first-child {
+    margin-top: 0 !important;
+}
+
+.release-notes-markdown > :last-child {
+    margin-bottom: 0 !important;
+}
+
+.release-notes-markdown h1,
+.release-notes-markdown h2,
+.release-notes-markdown h3,
+.release-notes-markdown h4,
+.release-notes-markdown h5,
+.release-notes-markdown h6 {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    margin: 8px 0 4px;
+}
+
+.release-notes-markdown p {
+    margin: 4px 0;
+}
+
+.release-notes-markdown ul,
+.release-notes-markdown ol {
+    margin: 4px 0;
+    padding-left: 18px;
+}
+
+.release-notes-markdown li {
+    margin: 2px 0;
+}
+
+.release-notes-markdown a {
+    color: #549EC8;
+    text-decoration: none;
+}
+
+.release-notes-markdown a:hover {
+    text-decoration: underline;
+}
+
+.release-notes-markdown code {
+    font-family: Consolas, Monaco, monospace;
+    font-size: 11px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(127, 127, 127, 0.16);
+}
+
+.release-notes-markdown pre {
+    margin: 6px 0;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: rgba(127, 127, 127, 0.12);
+    overflow-x: auto;
+}
+
+.release-notes-markdown pre code {
+    padding: 0;
+    background: none;
+}
+
+.release-notes-markdown blockquote {
+    margin: 6px 0;
+    padding-left: 8px;
+    border-left: 2px solid rgba(127, 127, 127, 0.45);
+    opacity: 0.9;
+}
+
+.release-notes-markdown hr {
+    border: 0;
+    border-top: 1px solid rgba(127, 127, 127, 0.35);
+    margin: 6px 0;
+}
+
+.release-notes-markdown table {
+    border-collapse: collapse;
+    max-width: 100%;
+}
+
+.release-notes-markdown th,
+.release-notes-markdown td {
+    border: 1px solid rgba(127, 127, 127, 0.35);
+    padding: 2px 6px;
+}

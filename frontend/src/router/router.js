@@ -1,23 +1,29 @@
-import {createMemoryHistory, createRouter, createWebHashHistory, createWebHistory} from 'vue-router'
+import {createRouter, createWebHashHistory} from 'vue-router'
 
+// 注意：stock / market / fund / research 四个页面必须静态导入。
+// App.vue 的菜单点击通过 EventsEmit(changeTab / changeMarketTab / changeFundTab /
+// changeResearchTab) 通知目标页切换内部页签；若这些页面改为异步组件，点击菜单时
+// 组件尚未挂载、EventsOn 监听未注册，事件会丢失，表现为“菜单点击无响应”。
+// 其余页面没有承接菜单事件，保持按需加载以减小首屏包体。
 import homeView from "../components/Home.vue";
 import stockView from "../components/stock.vue";
 import marketView from "../components/market.vue";
 import fundView from '../components/fund.vue';
-import settingsView from '../components/settings.vue';
-import aboutView from "../components/about.vue";
-import agentChat from "../components/agent-chat.vue";
 import research from "../components/researchIndex.vue";
-import cronTaskManager from "../components/cron-task-manager.vue";
-import mcpServerManager from "../components/mcp-server-manager.vue";
-import klineAnalysis from "../components/kline-analysis.vue";
-import allContracts from "../components/AllContracts.vue";
-import aiConfigManager from "../components/ai-config-manager.vue";
-import userProfile from "../components/user-profile.vue";
-import dailyReview from "../components/DailyReview.vue";
-import morningStrategy from "../components/MorningStrategy.vue";
-import promptBacktest from "../components/PromptBacktest.vue";
-import recommendBacktestStats from "../components/RecommendBacktestStats.vue";
+
+const settingsView = () => import('../components/settings.vue');
+const aboutView = () => import("../components/about.vue");
+const agentChat = () => import("../components/agent-chat.vue");
+const cronTaskManager = () => import("../components/cron-task-manager.vue");
+const mcpServerManager = () => import("../components/mcp-server-manager.vue");
+const klineAnalysis = () => import("../components/kline-analysis.vue");
+const allContracts = () => import("../components/AllContracts.vue");
+const aiConfigManager = () => import("../components/ai-config-manager.vue");
+const userProfile = () => import("../components/user-profile.vue");
+const dailyReview = () => import("../components/DailyReview.vue");
+const morningStrategy = () => import("../components/MorningStrategy.vue");
+const promptBacktest = () => import("../components/PromptBacktest.vue");
+const recommendBacktestStats = () => import("../components/RecommendBacktestStats.vue");
 
 const routes = [
     { path: '/', redirect: '/home'},

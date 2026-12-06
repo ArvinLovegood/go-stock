@@ -5,6 +5,7 @@ import {h, computed, nextTick, onBeforeUnmount, onMounted, ref} from 'vue';
 import {CheckUpdate, GetConfig, GetVersionInfo,GetEffectiveSponsorVip,GetUserManual,OpenURL,RestartAsAdmin} from "../../wailsjs/go/main/App";
 import {EventsOff, EventsOn,Environment} from "../../wailsjs/runtime";
 import {NAvatar, NButton, NTree, useNotification,NText} from "naive-ui";
+import {renderMarkdown} from '../markdown';
 import { zhCN } from 'date-fns/locale';
 const updateLog = ref('');
 const versionInfo = ref('');
@@ -241,12 +242,8 @@ EventsOn("updateVersion",async (msg) => {
         }),
     title: '发现新版本: ' + msg.tag_name,
     content: () => {
-      return h('div', {
-        style: {
-          'text-align': 'left',
-          'font-size': '14px',
-        }
-      }, { default: () => msg.commit?.message })
+      // 优先展示 Release 说明（body），并渲染其 Markdown 格式
+      return renderMarkdown(msg.body || msg.commit?.message, { 'font-size': '14px' })
     },
     duration: 5000,
     meta: "发布时间:"+formattedDate,
@@ -317,12 +314,11 @@ EventsOn("updateNeedAdmin", (msg) => {
         }),
     title: '更新需要管理员权限',
     content: () => {
-      return h('div', {
-        style: {
-          'text-align': 'left',
-          'font-size': '14px',
-        }
-      }, { default: () => '新版本 ' + (msg.version || '') + ' 下载完成，但自动替换文件需要管理员权限。请以管理员身份重启程序后再次检查更新。' })
+      const children = [h('div', { style: { 'margin-bottom': '8px' } }, {
+        default: () => '新版本 ' + (msg.version || '') + ' 下载完成，但自动替换文件需要管理员权限。请以管理员身份重启程序后再次检查更新。'
+      })]
+      if (msg?.message) children.push(renderMarkdown(msg.message, { 'font-size': '13px' }))
+      return h('div', { style: { 'text-align': 'left', 'font-size': '14px' } }, { default: () => children })
     },
     duration: 15000,
     action: () => {

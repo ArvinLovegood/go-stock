@@ -38,6 +38,7 @@ import {Prompt, ReportAnalytics, ReportMoney, ReportSearch, TrendingUp} from "@v
 import {LocalFireDepartmentRound} from "@vicons/material";
 import {AppsList20Regular, BoxSearch20Regular,SlideHide24Filled, CommentNote20Filled} from "@vicons/fluent";
 import {FireFilled, MoneyCollectOutlined, NotificationFilled, StockOutlined} from "@vicons/antd";
+import {renderMarkdown} from './markdown';
 
 
 
@@ -92,9 +93,10 @@ function formatSpeed(bps) {
 function renderDownloadContent() {
   const children = []
   if (downloadState.value.message) {
-    children.push(h('div', {
-      style: { 'margin-bottom': '8px', 'color': '#999', 'font-size': '12px', 'white-space': 'pre-wrap', 'max-height': '120px', 'overflow': 'hidden' }
-    }, { default: () => downloadState.value.message }))
+    // Release Notes 是 Markdown，渲染成标题/列表/链接而不是原始标记文本
+    children.push(renderMarkdown(downloadState.value.message, {
+      'color': '#999', 'margin-bottom': '8px', 'max-height': '160px'
+    }))
   }
   children.push(h(NProgress, {
     type: 'line',
