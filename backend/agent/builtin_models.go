@@ -16,8 +16,8 @@ import (
 // GetBuiltinModelMaxOutput 返回模型单次生成的输出上限。两者均供 FetchAiModelInfo
 // （app.go）和运行时 resolveContextWindow/resolveOutputMaxTokens 使用。
 //
-// 数据更新至 2026-11，覆盖 DeepSeek V4/V4.1、GLM-5.3/5.4、GPT-5/5.6/6/6.1/6.2、
-// Claude 5/5.5、Gemini 2.5/3/3.5/3.6/4、Qwen3.8、Kimi K3/K3.1、MiniMax M3/M3.1、
+// 数据更新至 2026-12，覆盖 DeepSeek V4/V4.1、GLM-5.3/5.4、GPT-5/5.6/6/6.1/6.2、
+// Claude 5/5.5、Gemini 2.5/3/3.5/3.6/4、Qwen3.8、Kimi K3/K3.1、MiniMax M3/M3.1/M4、
 // 豆包 Seed 2.0/Evolving、腾讯混元 Hy4、讯飞星火 X2.6 等主流模型。
 //
 // 数值口径统一采用十进制（宁小勿大）：
@@ -194,6 +194,7 @@ var builtinContextWindow = map[string]int{
 	"yi-vision": 16000,
 
 	// ---- MiniMax ----
+	"minimax-m4": 1000000,
 	// MiniMax M3 系列：1M 上下文（保障至少 512K 可用），原生多模态
 	"minimax-m3":                 1000000, // MiniMax M3（2026-06）
 	"minimax-m3.1-flash":         1000000, // M3.1-Flash 正式版（2026-10-19，多模态 + 深度思考，需 M Plan 订阅 Key）
@@ -433,6 +434,7 @@ var builtinMaxOutput = map[string]int{
 	"yi-vision": 4000,
 
 	// ---- MiniMax ----
+	"minimax-m4": 262144, // API 明确给出的单次输出上限
 	// MiniMax M3 系列：官方推荐 max_completion_tokens = 131072（上限 512K）
 	"minimax-m3":                 131072,
 	"minimax-m3.1-flash":         131072, // M3.1-Flash 正式版（与 M3 同口径）
