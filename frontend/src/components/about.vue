@@ -6,6 +6,7 @@ import {CheckUpdate, GetConfig, GetVersionInfo,GetEffectiveSponsorVip,GetUserMan
 import {EventsOff, EventsOn,Environment} from "../../wailsjs/runtime";
 import {NAvatar, NButton, NTree, useNotification,NText} from "naive-ui";
 import {renderMarkdown} from '../markdown';
+import { getEffectiveVip } from '../utils/vipStatus';
 import { zhCN } from 'date-fns/locale';
 const updateLog = ref('');
 const versionInfo = ref('');
@@ -194,7 +195,7 @@ onMounted(() => {
   });
 
   // 以「当前是否生效」为准展示，与 K线分析 / AI助手 等功能的门控同源
-  GetEffectiveSponsorVip().then((res) => {
+  getEffectiveVip().then((res) => {
     const lvl = Number(res?.vipLevel ?? 0);
     vipLevel.value = Number.isNaN(lvl) ? 0 : lvl;
     vipActive.value = !!res?.active;

@@ -8,6 +8,7 @@ import 'md-editor-v3/lib/style.css'
 import {EventsEmit} from '../../wailsjs/runtime'
 import PlazaAuthModal from './plazaAuthModal.vue'
 import PlazaBindEmailModal from './plazaBindEmailModal.vue'
+import { getEffectiveVip } from '../utils/vipStatus'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -199,7 +200,7 @@ async function fetchCurrentUser() {
 
 async function checkVipAndPromptLogin() {
   try {
-    const vipInfo = await GetEffectiveSponsorVip()
+    const vipInfo = await getEffectiveVip()
     if (vipInfo && vipInfo.vipLevel > 0 && vipInfo.active) {
       vipRequireLogin.value = true
       loginModal.show = true
@@ -453,7 +454,7 @@ async function handleCopyContent(content) {
 
 async function addPromptToTemplate(prompt) {
   if (prompt.needVip) {
-    const vipInfo = await GetEffectiveSponsorVip()
+    const vipInfo = await getEffectiveVip()
     if (!vipInfo || vipInfo.vipLevel <= 0 || !vipInfo.active) {
       message.warning('该提示词为VIP专属，请先开通VIP')
       return

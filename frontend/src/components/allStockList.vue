@@ -15,6 +15,7 @@ import { resolveStockName } from "./kline/stockName";
 import { EventsEmit } from "../../wailsjs/runtime";
 import {FolderOpenOutline, AddOutline, DownloadOutline} from "@vicons/ionicons5";
 import {format} from "date-fns";
+import { getEffectiveVip } from '../utils/vipStatus'
 
 const notify = useNotification()
 const message = useMessage()
@@ -83,7 +84,7 @@ watch(multiKlineModalShow, (v) => {
 
 async function refreshEffectiveVip() {
   try {
-    const r = await GetEffectiveSponsorVip()
+    const r = await getEffectiveVip()
     const active = !!r?.active
     const lvl = Number(r?.vipLevel ?? 0)
     effectiveVipLevel.value = active && !Number.isNaN(lvl) ? lvl : 0

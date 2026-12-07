@@ -42,6 +42,7 @@ import { runOkxTrendScan, scanOneTrend } from './okxTrendScanner'
 import { extractOHLCV } from './bars'
 import { BUY_SELL_SCORE_OPTIONS, CN_TZ, DAILY_LIKE_KLT, DEFAULT_ADJUST, INTERVALS } from './constants'
 import { chartTimeToUtcMs } from './time'
+import { getEffectiveVip } from '../../utils/vipStatus'
 import { priceDecimalsFor } from './format'
 import { claimAlertToneOnce, playBuySellAlertTone, playTemaConfirmAlertTone, primeAlertAudio, primeAlertSpeech, speakAlertText } from './alertSound'
 
@@ -243,15 +244,14 @@ migrateOkxPoolTo15m()
 export const SIGNAL_MONITOR_VIP_LEVEL = 2
 
 /**
- * 当前生效的 VIP 等级：仅在赞助有效期内为解密等级，否则为 0。
- * 刻意不做缓存 —— 后端每次同步本地解密并判断有效期（无网络 IO），
- * 缓存会在启动早期读到空值并把 0 固化，导致 VIP2 用户被误拦。
+ * 当前生效的 VIP 等级：仅在 VIP 有效期内为服务端/本地判定等级，否则为 0。
+ * 统一走联网强校验 helper（服务端权威 + 失败回退本地）；刻意不做缓存，避免启动早期把 0 固化。
  */
 export async function currentVipLevel() {
   try {
     // 3 秒兜底：绑定调用若异常挂起（不 reject 也不 resolve），不能让面板点击陷入无响应
     const res = await Promise.race([
-      GetEffectiveSponsorVip(),
+      getEffectiveVip(),
       new Promise((_, rej) => setTimeout(() => rej(new Error('VIP 查询超时（绑定调用无响应）')), 3000)),
     ])
     const lvl = Number(res?.vipLevel ?? 0)

@@ -7,7 +7,7 @@
         <span class="message-group-time">{{ group.userMsg.time }}</span>
       </div>
     </div>
-    <div v-show="expanded" class="message-group-content">
+    <div v-if="expanded" class="message-group-content">
       <div
         :class="['message-item', group.userMsg.role]"
       >

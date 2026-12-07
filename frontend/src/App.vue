@@ -39,6 +39,7 @@ import {LocalFireDepartmentRound} from "@vicons/material";
 import {AppsList20Regular, BoxSearch20Regular,SlideHide24Filled, CommentNote20Filled} from "@vicons/fluent";
 import {FireFilled, MoneyCollectOutlined, NotificationFilled, StockOutlined} from "@vicons/antd";
 import {renderMarkdown} from './markdown';
+import { getEffectiveVip } from './utils/vipStatus'
 
 
 
@@ -180,7 +181,7 @@ function getDiscreteMessage() {
 }
 async function refreshEffectiveVip() {
   try {
-    const r = await GetEffectiveSponsorVip()
+    const r = await getEffectiveVip()
     const active = !!r?.active
     const lvl = Number(r?.vipLevel ?? 0)
     vipLevel.value = active && !Number.isNaN(lvl) ? lvl : 0

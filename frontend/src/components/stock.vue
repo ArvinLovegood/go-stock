@@ -105,6 +105,7 @@ import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import {renderMarkdown} from '../markdown';
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
 import { resolveStockName } from "./kline/stockName";
+import { getEffectiveVip } from '../utils/vipStatus'
 
 const route = useRoute()
 const router = useRouter()
@@ -3120,7 +3121,7 @@ function fromEastMoneyCode(emCode) {
 
 async function refreshEffectiveVip() {
   try {
-    const r = await GetEffectiveSponsorVip()
+    const r = await getEffectiveVip()
     const active = !!r?.active
     const lvl = Number(r?.vipLevel ?? 0)
     vipLevel.value = active && !Number.isNaN(lvl) ? lvl : 0

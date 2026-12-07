@@ -16,6 +16,7 @@ import {useMessage} from "naive-ui";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import StockSparkLine from "./stockSparkLine.vue";
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
+import { getEffectiveVip } from '../utils/vipStatus'
 
 const message = useMessage()
 
@@ -369,7 +370,7 @@ GetConfig().then(result => {
 })
 
 function refreshEffectiveVip() {
-  return GetEffectiveSponsorVip().then(res => {
+  return getEffectiveVip().then(res => {
     if (res) {
       vipLevel.value = res.vipLevel || 0
     }

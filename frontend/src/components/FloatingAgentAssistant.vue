@@ -313,14 +313,20 @@
                   </NButton>
                 </div>
               </div>
+              <!-- 会话轮数上限提示：达到上限时常驻显示，避免 toast 一闪而过导致用户看不到 -->
+              <div v-if="turnLimitReached" class="turn-limit-banner" :class="{ dark: darkTheme }">
+                <span class="turn-limit-banner-icon">⚠️</span>
+                <span class="turn-limit-banner-text">当前会话已达 {{ MAX_SESSION_TURNS }} 轮对话上限，请新建会话继续对话</span>
+                <NButton size="small" type="primary" @click="createSession">新建会话</NButton>
+              </div>
               <!-- 建议追问：最近一轮回复结束后按上下文生成，点击直接发送；无追问时回落到预设快捷指令 -->
-              <div v-if="!isStreamLoad && !inputValue && followUpChips.length" class="chat-footer-quick">
+              <div v-if="!isStreamLoad && !inputValue && !turnLimitReached && followUpChips.length" class="chat-footer-quick">
                 <button v-for="(c, i) in followUpChips" :key="'fu' + i" class="quick-chip follow-up-chip" :class="{ dark: darkTheme }" :title="c.text" @click="sendFollowUpChip(c)">
                   {{ c.icon }} {{ c.label }}
                 </button>
               </div>
               <!-- 快捷指令：输入框为空且非流式时显示，点击走完整发送链路 -->
-              <div v-else-if="!isStreamLoad && !inputValue" class="chat-footer-quick">
+              <div v-else-if="!isStreamLoad && !inputValue && !turnLimitReached" class="chat-footer-quick">
                 <button v-for="p in quickPrompts" :key="p.label" class="quick-chip" :class="{ dark: darkTheme }" :title="p.text" @click="sendQuickPrompt(p)">
                   {{ p.icon }} {{ p.label }}
                 </button>
@@ -431,10 +437,10 @@
                 <NButton
                   type="primary"
                   :loading="isStreamLoad"
-                  :disabled="isStreamLoad || !canSend"
-                  @click="sendMessage"
+                  :disabled="isStreamLoad || (!canSend && !turnLimitReached)"
+                  @click="turnLimitReached ? createSession() : sendMessage()"
                 >
-                  发送
+                  {{ turnLimitReached ? '新建会话' : '发送' }}
                 </NButton>
               </div>
               <input
@@ -561,6 +567,7 @@ import { models } from '../../wailsjs/go/models'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime'
 import html2canvas from 'html2canvas'
 import { MdPreview } from 'md-editor-v3'
+import { getEffectiveVip } from '../utils/vipStatus'
 import 'md-editor-v3/lib/preview.css'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import MessageGroup from './agent/MessageGroup.vue'
@@ -625,7 +632,7 @@ const {
   renamingSessionId, renamingTitle,
   startRenameSession, confirmRenameSession, cancelRenameSession, togglePinSession,
   refreshSessionList, onSessionSearchInput,
-  setActiveSession, deleteSession, createSession, loadHistory
+  setActiveSession, deleteSession, createSession, loadHistory, initDefaultExpanded
 } = sessionsApi
 
 const aiConfigOptions = ref([])
@@ -885,6 +892,9 @@ const vipLevel = ref(0)
 const vipReason = ref('')
 /** 在途的 VIP 校验请求：并发调用共享同一个 Promise，避免其中一次提前返回读到 vipLevel=0 */
 let vipInflight = null
+/** 上次 VIP 校验完成的时刻：打开面板时若已过期（赞助可能到期）则后台刷新，不阻塞打开 */
+let vipCheckedAt = 0
+const VIP_RECHECK_MS = 60 * 1000
 
 // 有任一会话在后台运行且面板未打开时，边角触发按钮显示忙碌角标
 const hasBackgroundTask = computed(() =>
@@ -931,6 +941,9 @@ const klineName = ref('')
 const followListNameMap = ref(new Map())
 /** 全量股票 名称 → 代码 映射（本地股票库：A股/指数/港股/美股），AI 输出中的任意已知股票名称都可点击 */
 const allStockNameMap = ref(new Map())
+/** 代码 → 名称反向映射：把 nameForCode 的 O(N) 线性扫描降为 O(1)，自选优先 */
+const followCodeToName = new Map()
+const allCodeToName = new Map()
 /** 名称匹配器缓存：进程内全量名称集合格式固定，仅当两个名称映射大小变化时重建 */
 let nameMatcherCache = null
 
@@ -978,15 +991,9 @@ function parseStockCodeMatch(matched) {
   return matched.trim()
 }
 
-/** 根据代码反查股票名称（自选列表优先，其次全量股票库） */
+/** 根据代码反查股票名称（自选列表优先，其次全量股票库）：反向 Map O(1) 查找 */
 function nameForCode(code) {
-  for (const [name, fc] of followListNameMap.value) {
-    if (fc === code) return name
-  }
-  for (const [name, fc] of allStockNameMap.value) {
-    if (fc === code) return name
-  }
-  return ''
+  return followCodeToName.get(code) || allCodeToName.get(code) || ''
 }
 
 /** 名称 → 代码：自选列表优先，其次全量股票库 */
@@ -1000,6 +1007,10 @@ async function loadAllStockNames() {
     const map = await loadAllStockNameMap()
     if (map.size && map.size !== allStockNameMap.value.size) {
       allStockNameMap.value = map
+      // 同步构建代码→名称反向映射（自选优先，此处不覆盖已存在的项）
+      for (const [name, code] of map) {
+        if (code && !allCodeToName.has(code)) allCodeToName.set(code, name)
+      }
       nameMatcherCache = null
       scheduleGlobalLinkify()
     }
@@ -1008,29 +1019,40 @@ async function loadAllStockNames() {
   }
 }
 
-// 一次性全量回填（自选/全量名称映射加载完成后）走防抖，避免启动/切会话时多触发叠加
+// 一次性全量回填（自选/全量名称映射加载完成后）走防抖，避免启动/切会话时多触发叠加。
+// 幂等：仅在名称映射签名真正变化后才全文档重扫；相同签名（重复调度）直接跳过。
 let globalLinkifyTimer = null
+let lastLinkifySig = ''
 function scheduleGlobalLinkify() {
+  const sig = `${followListNameMap.value.size}:${allStockNameMap.value.size}`
+  if (sig === lastLinkifySig) return
   if (globalLinkifyTimer) clearTimeout(globalLinkifyTimer)
   globalLinkifyTimer = setTimeout(() => {
     globalLinkifyTimer = null
+    lastLinkifySig = sig
     linkifyStocksInPreview(null)
   }, 300)
 }
 
-/** 构建名称匹配器（名称集合 + 最长名称长度），集合为空返回 null */
+/** 构建名称匹配器：按首字符分桶，桶内按长度降序（最长优先）。
+ *  相比「每个字符位置 substr 出 2~maxLen 各长度再查 Set」（每位置数十次临时字符串分配），
+ *  首字符分桶后每位置只需一次 Map 查桶 + 桶内少量名称的 startsWith，
+ *  中文股票名首字符高度分散（每桶通常几个），大幅减少大会话全文档扫描的 CPU 开销。 */
 function buildNameMatcher(maps) {
-  const names = new Set()
-  let maxLen = 0
+  const byFirst = new Map()
   for (const map of maps) {
     for (const name of map.keys()) {
       if (name && name.length >= 2) {
-        names.add(name)
-        if (name.length > maxLen) maxLen = name.length
+        const first = name[0]
+        let bucket = byFirst.get(first)
+        if (!bucket) { bucket = []; byFirst.set(first, bucket) }
+        bucket.push(name)
       }
     }
   }
-  return names.size ? { names, maxLen } : null
+  if (!byFirst.size) return null
+  for (const bucket of byFirst.values()) bucket.sort((a, b) => b.length - a.length)
+  return { byFirst }
 }
 
 /** 获取缓存的名称匹配器：映射大小未变化时直接复用，避免流式渲染期间反复重建 */
@@ -1050,16 +1072,17 @@ function getNameMatcher() {
  * 纯英文/数字名称（如 AAPL、TCL）要求前后不是字母数字，避免误命中英文单词片段
  */
 function findNameAt(matcher, text, from) {
-  const maxL = Math.min(matcher.maxLen, text.length - from)
-  for (let l = maxL; l >= 2; l--) {
-    const sub = text.substr(from, l)
-    if (!matcher.names.has(sub)) continue
-    if (/^[A-Za-z0-9]+$/.test(sub)) {
+  const bucket = matcher.byFirst.get(text[from])
+  if (!bucket) return null
+  for (const name of bucket) {
+    if (!text.startsWith(name, from)) continue
+    const l = name.length
+    if (/^[A-Za-z0-9]+$/.test(name)) {
       const prev = from > 0 ? text[from - 1] : ''
       const next = from + l < text.length ? text[from + l] : ''
       if (/[A-Za-z0-9]/.test(prev) || /[A-Za-z0-9]/.test(next)) continue
     }
-    return { name: sub, length: l }
+    return { name, length: l }
   }
   return null
 }
@@ -1078,6 +1101,10 @@ async function loadFollowListForLinks() {
       }
     })
     followListNameMap.value = map
+    // 同步构建代码→名称反向映射（自选优先，先写入）
+    for (const [name, code] of map) {
+      if (code && !followCodeToName.has(code)) followCodeToName.set(code, name)
+    }
     nameMatcherCache = null
     // 全量股票名称映射（本地股票库）加载完成后补做一次链接；两者先后到达各自触发
     loadAllStockNames()
@@ -1679,14 +1706,13 @@ function closePanel() {
 }
 
 async function ensureVipInfo() {
-  // 注意：不能缓存结果。改用 GetEffectiveSponsorVip（后端每次同步本地解密并判断有效期，无网络 IO），
-  // 旧方案读 GetSponsorInfo 依赖启动后台 goroutine（CheckUpdate）异步填充 SponsorInfo，
-  // 启动早期预加载会读到空值并把 vipLevel=0 固化，导致 VIP2 用户被误拦。
-  // 并发调用必须等待同一个在途请求，不能直接 return：否则调用方会在 vipLevel 仍为 0 时继续判断，误拦 VIP2 用户
+  // 统一走联网强校验 helper（服务端 VIP 权威判定，失败回退本地），返回结构与旧 GetEffectiveSponsorVip 一致。
+  // 并发调用必须等待同一个在途请求，不能直接 return：否则调用方会在 vipLevel 仍为 0 时继续判断，误拦 VIP2 用户。
+  // helper 内部已做并发去重与 5s 硬超时，此处 vipInflight 用于组件内多入口共享结果。
   if (vipInflight) return vipInflight
   vipInflight = (async () => {
     try {
-      const res = await GetEffectiveSponsorVip()
+      const res = await getEffectiveVip()
       const lvl = Number(res?.vipLevel ?? 0)
       const active = !!res?.active
       vipLevel.value = active && !Number.isNaN(lvl) ? lvl : 0
@@ -1694,6 +1720,8 @@ async function ensureVipInfo() {
     } catch (_) {
       vipLevel.value = 0
       vipReason.value = ''
+    } finally {
+      vipCheckedAt = Date.now()
     }
   })()
   try {
@@ -1727,8 +1755,14 @@ function onTriggerClick() {
 
 async function togglePanel() {
   if (!panelVisible.value) {
-    // 每次打开前重新校验（后端为同步本地解密，微秒级，不影响打开速度）
-    await ensureVipInfo()
+    // VIP 已在启动时预加载：正常打开直接用缓存结果，无 IPC 往返。
+    // 仅在两种情况下等待：① 从未校验过（预热未赶上）；② 校验过期且在途刷新需读到最新结果。
+    if (vipInflight) {
+      await vipInflight
+    } else if (Date.now() - vipCheckedAt > VIP_RECHECK_MS) {
+      // 过期（赞助可能已到期）：同步重校验一次，避免已过期用户继续使用
+      await ensureVipInfo()
+    }
     if ((vipLevel.value ?? 0) < 2) {
       message.warning(vipReason.value
         ? `go-stock AI Agent 助手需要 VIP2 及以上有效赞助：${vipReason.value}`
@@ -1749,7 +1783,17 @@ function scrollToBottom(force = false) {
   })
 }
 
+// 单个会话最多允许的对话轮数（一轮 = 一条用户提问 + 一条 AI 回答）；
+// 达到上限后拦截新提问并提醒用户新建会话。重新生成/编辑重发不增加轮次，不受此限制。
+const MAX_SESSION_TURNS = 20
+// 达到上限时在输入区常驻提示条 + 禁用发送，避免只拦截发送却没有任何可见提示
+const turnLimitReached = computed(() => messageGroups.value.length >= MAX_SESSION_TURNS)
+
 function sendMessage() {
+  if (messageGroups.value.length >= MAX_SESSION_TURNS) {
+    message.warning(`当前会话已达 ${MAX_SESSION_TURNS} 轮对话上限，请新建会话继续对话`)
+    return
+  }
   if (isStreamLoad.value) {
     abortStream(false)
   }
@@ -2252,12 +2296,18 @@ function loadAiConfigs() {
 
 onMounted(() => {
   EventsOn(AGENT_EVENT, onAgentMessage)
-  // 设置页保存 AI 配置后广播 updateSettings，刷新配置列表（视觉理解开关等及时生效）
-  EventsOn('updateSettings', loadAiConfigs)
+  // 设置页保存后广播 updateSettings：刷新配置列表（视觉理解开关等），并重新校验 VIP（赞助码可能刚变更）
+  EventsOn('updateSettings', () => {
+    loadAiConfigs()
+    ensureVipInfo()
+  })
   // 全局快捷键：Esc 收起面板 / Ctrl+K 新建会话（仅面板打开时生效，见 onGlobalKeydown）
   document.addEventListener('keydown', onGlobalKeydown)
-  // 预加载技能列表，首次点击打开抽屉时无需等待（VIP 校验须在打开时实时获取，见 ensureVipInfo）
+  // 启动预加载：技能、VIP、配置、提示词，首次点击打开抽屉时无需等待。
+  // VIP 走联网强校验 helper（服务端权威 + 失败回退本地），带 5s 硬超时，不阻塞启动；
+  // 赞助码变更时由上面的 updateSettings 监听重新校验。
   loadSkills()
+  ensureVipInfo()
   loadHistory()
   loadAiConfigs()
   loadPromptTemplates()
@@ -2542,6 +2592,33 @@ onBeforeUnmount(() => {
 }
 .session-pin-active {
   color: #409eff;
+}
+/* 会话轮数上限常驻提示条 */
+.turn-limit-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid #f0a020;
+  border-radius: 8px;
+  background: rgba(240, 160, 32, 0.1);
+  color: #b26a00;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.turn-limit-banner.dark {
+  border-color: rgba(240, 160, 32, 0.55);
+  background: rgba(240, 160, 32, 0.12);
+  color: #f0b45c;
+}
+.turn-limit-banner-icon {
+  flex: 0 0 auto;
+  font-size: 14px;
+}
+.turn-limit-banner-text {
+  flex: 1 1 200px;
 }
 /* 快捷指令 chips */
 .chat-footer-quick {

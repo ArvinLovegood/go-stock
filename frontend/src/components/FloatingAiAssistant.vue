@@ -319,6 +319,7 @@ import { EventsOn, EventsOff } from '../../wailsjs/runtime'
 import { MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/preview.css'
 import html2canvas from 'html2canvas'
+import { getEffectiveVip } from '../utils/vipStatus'
 
 const DEFAULT_VISIBLE_COUNT = 20
 const COLLAPSE_CHAR_LIMIT = 200
@@ -681,7 +682,7 @@ async function ensureVipInfo() {
   if (vipInflight) return vipInflight
   vipInflight = (async () => {
     try {
-      const res = await GetEffectiveSponsorVip()
+      const res = await getEffectiveVip()
       const lvl = Number(res?.vipLevel ?? 0)
       const active = !!res?.active
       vipLevel.value = active && !Number.isNaN(lvl) ? lvl : 0

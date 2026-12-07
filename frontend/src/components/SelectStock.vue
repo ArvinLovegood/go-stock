@@ -7,6 +7,7 @@ import {BookmarkOutline, TrashOutline, CreateOutline, AddOutline, FolderOpenOutl
 import {EventsEmit} from "../../wailsjs/runtime";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
+import { getEffectiveVip } from '../utils/vipStatus'
 
 const message = useMessage()
 const search = ref('')
@@ -264,7 +265,7 @@ function Search() {
 }
 
 function refreshEffectiveVip() {
-  return GetEffectiveSponsorVip().then(res => {
+  return getEffectiveVip().then(res => {
     if (res) {
       vipLevel.value = res.vipLevel || 0
     }
