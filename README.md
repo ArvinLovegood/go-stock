@@ -112,7 +112,7 @@
 | [讯飞星火](https://xinghuo.xfyun.cn/) | ✅ | 星火认知大模型，含星火X系列（X2.6）与星辰MaaS |
 | [MiniMax](https://platform.minimaxi.com/) | ✅ | MiniMax 大模型（M3/M3.1-Flash，api.minimax.cn），含 M Plan |
 | [小米MiMo](https://www.xiaomimimo.com/) | ✅ | 小米 MiMo，含 TokenPlan 套餐                                                                                                                                                                                                                                   |
-| [Google Gemini](https://ai.google.dev/gemini-api/docs) | ✅ | OpenAI 兼容端点接入（Gemini 4 Argon 等） |
+| [Google Gemini](https://ai.google.dev/gemini-api/docs) | ✅ | 原生 Gemini API 接入（Gemini 4 Argon/Hydrogen 等） |
 | [ModelScope 魔搭](https://modelscope.cn/) | ✅ | API-Inference 免费额度推理 |
 | [Groq](https://groq.com/) | ✅ | 超低延迟推理平台 |
 | [腾讯云TokenHub](https://cloud.tencent.com/product/tokenhub) | ✅ | 一站式大模型网关（混元/DeepSeek/GLM/Kimi 等），含 Token Plan/Coding Plan |
@@ -176,6 +176,12 @@
 | 不再强制依赖Chrome浏览器 | ✅  | 默认使用edge浏览器抓取新闻资讯                                                                                        |
 
 ## 👀 更新日志
+### 2026.12.06 修复 Google Gemini 预设地址、更新内置模型参数、修复 DeepAgents 的 system role 报错
+- Google Gemini 预设由 OpenAI 兼容路径改为原生 `https://generativelanguage.googleapis.com`；已保存的旧配置也会自动剥离 `/v1beta/openai` 后缀，避免原生 genai 客户端重复拼接版本号导致 404
+- 内置模型表按 Gemini API 实测补齐 3.5/3.6/3.7/3.8 Flash、4 Carbon/Hydrogen/Neon、Omni、Image/TTS 等最新模型的上下文与输出上限；修正 Gemini 4 Argon/Carbon 输出上限（128K→32K，避免 400）与 2.5 Pro 上下文（2M→1M），并兼容 `models/` 前缀的模型名
+- 修复 DeepAgents 使用 Gemini 时报 `Role 'system' is not supported` 的问题：原生 Gemini API 的 contents 不接受 system role，而 eino 组件只转换首条 system 消息；现统一合并全部 system 消息为 systemInstruction，DeepAgents 等多系统提示场景不再报 400
+- 修复 Gemini 下 `Duplicate function declaration found: search` 的问题：多台 MCP 服务器可能暴露同名工具（如 search 同时来自 BiRun 与 websearch-mcp），原生 Gemini API 要求工具名唯一；现按名去重（保留首次出现的工具）并记录日志
+
 ### 2026.12.06（v2026.12.06.2-release）更新通知 Markdown 渲染、菜单响应修复与前端构建优化
 - **更新通知按 Markdown 显示**：自动更新下载进度、发现新版本、需要管理员权限等通知中的 Release Notes 不再显示 `#`、`-` 等原始标记，改为渲染标题/列表/链接的安全 Markdown（经 DOMPurify 消毒），并兼容明暗主题
 - **修复菜单点击无响应**：因路由按需加载导致承接菜单切换事件的页面未挂载、`EventsOn` 监听缺失，股票/市场/基金/研究四个页面的菜单点击无响应；这四个页面恢复静态加载，其余页面保留按需加载

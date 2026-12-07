@@ -678,6 +678,10 @@ func deepAgentRootDir() string {
 	return RootDir()
 }
 
+// toolResultTokenLimit 单次工具结果回灌模型的 token 上限。
+// 无损压缩后仍超出才做保结构的有损压缩（序列聚合/抽样），避免直接砍掉中间数据。
+const toolResultTokenLimit = 4000
+
 func errorRecoveryMiddleware() compose.ToolMiddleware {
 	return compose.ToolMiddleware{
 		Invokable: func(next compose.InvokableToolEndpoint) compose.InvokableToolEndpoint {
@@ -769,8 +773,14 @@ func errorRecoveryMiddleware() compose.ToolMiddleware {
 						trace.RecordToolCallWithElapsed(input.Name, status, input.Arguments, elapsed)
 					}
 					output.Result = wrapToolResultMetadata(input.Name, output.Result, status)
-					if len(output.Result) > 8000 {
-						output.Result = trimToolResult(ctx, output.Result, 4000)
+					// 先无损压缩再按 token 判断。按字节长度一刀切会把尚未超上下文的
+					// K 线表送进截断（Markdown 管道符很占字节，但 token 并不多）。
+					output.Result = compactToolResult(output.Result)
+					if estimateTokens(output.Result) > toolResultTokenLimit {
+						output.Result = trimToolResult(ctx, output.Result, toolResultTokenLimit)
+					}
+					if strings.Contains(output.Result, "\n# n=") {
+						logger.SugaredLogger.Debugf("工具结果超预算，已按序列压缩: %s", input.Name)
 					}
 					// 成功结果写入同轮去重缓存（仅只读工具；错误结果不缓存，允许修正后重试）
 					if cacheable && run != nil && (status == "ok" || status == "empty") {
@@ -1683,7 +1693,7 @@ func normalizeCompressLines(content string) []string {
 		last = t
 		out = append(out, t)
 	}
-	return collapseLongMarkdownTableRuns(out)
+	return out
 }
 
 // isMarkdownTableRow 判断是否为 Markdown 管道表格行（表头或数据行）。
@@ -1830,6 +1840,9 @@ func smartContentCompress(content string, maxBytes int) string {
 		bodyBudget = 1
 	}
 
+	// 先把 Markdown 表压成 CSV，再去掉空行/装饰行。表格行是否抽样由 fitToolResultBody
+	// 按预算决定，避免没超预算就把中间行丢掉。
+	body = compactToolResultBody(body)
 	lines := normalizeCompressLines(body)
 	if len(lines) == 0 {
 		return joinToolMetadataAndBody(metaLines, "")
@@ -1845,6 +1858,13 @@ func smartContentCompress(content string, maxBytes int) string {
 	nj := normJoined.String()
 	if len(nj) <= bodyBudget {
 		return joinToolMetadataAndBody(metaLines, nj)
+	}
+	if fitted := fitToolResultBody(nj, bodyBudget); len(fitted) < len(nj) {
+		if len(fitted) <= bodyBudget {
+			return joinToolMetadataAndBody(metaLines, fitted)
+		}
+		// 聚合/抽样后仍超预算时，后续按行取舍基于更短的正文，避免退回未压缩的大表。
+		lines = normalizeCompressLines(fitted)
 	}
 
 	var headers, dataLines, summaryLines, otherLines []string
@@ -2135,7 +2155,8 @@ func genExecutorInput(ctx context.Context, in *planexecute.ExecutionContext) ([]
 1. 只执行当前步骤，不要跳过；若步骤中指定了工具名，必须调用该工具
 2. 充分利用工具获取真实数据，不要编造数据；工具返回 status=empty/error 时如实说明，不得补数
 3. 回答中的具体数字必须来自本轮工具返回（含 [as_of=...] 元数据），不得引用训练记忆或历史对话；但 [as_of=...] 等元数据标记仅供内部判断，严禁写进回答正文
-4. 给出简洁、精准的分析结果`)
+4. 只写本步骤的结论和关键数字，不要粘贴工具返回的原始表格或 CSV
+5. 给出简洁、精准的分析结果`)
 
 	userMsg := schema.UserMessage(fmt.Sprintf("用户问题: %s\n\n当前计划:\n%s\n\n已完成的步骤及结果:\n%s\n【请执行当前步骤】: %s",
 		question, string(planContent), stepsContent.String(), in.Plan.FirstStep()))

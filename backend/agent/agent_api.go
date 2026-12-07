@@ -280,7 +280,7 @@ func (receiver StockAiAgent) ChatWithContext(ctx context.Context, req ChatReques
 		// ============================================================
 		// sysPrompt 组装：静态前缀 + 运行时后缀 两段式（provider 前缀缓存友好）。
 		// 静态前缀（byte 级稳定）：persona/模板 + 全部静态规则段 + 模式段。
-		// 运行时后缀（易变内容）：时间上下文/自进化层/项目指令/用户偏好/会话状态。
+		// 运行时后缀：项目指令 / 用户偏好 / 自我进化文件层在前，时间、大盘、本轮召回、会话标的在后。
 		// 易变内容必须统一放末尾，否则 DeepSeek/Claude/硅基流动等 provider 的
 		// 前缀缓存（命中价约为全价的 1/10）每轮全量失效。
 		// ============================================================
@@ -298,17 +298,17 @@ func (receiver StockAiAgent) ChatWithContext(ctx context.Context, req ChatReques
 		// 不含随后拼接的静态规则与时间上下文，避免哈希随日期/时间漂移。
 		strategyPrompt := sysPrompt
 
-		// ---- 运行时后缀（易变内容），先组装用于回测调用判定，再统一拼到末尾 ----
-		runtimeSections := buildAgentTimeContext()
-		// 注入自进化层：SOUL.md（进化规则）+ MEMORY.md（长期记忆）+ 最近 LEARNINGS + 历史相关经验。
-		// 对标 Hermes Agent 动态 Prompt：运行时按需组装记忆与规则到系统提示词，跨会话生效。
-		// 历史相关经验优先走向量检索（按当前问题语义召回 Top-K），向量库未就绪时降级到文件名扫描。
-		// 文件全部缺失时返回空字符串，不影响主流程。
-		runtimeSections += buildSelfEvolutionPrompt(deepAgentRootDir(), question)
-		// 注入项目级指令文件（.go-stock.md / AGENTS.md，递归向上查找）
-		// 与用户偏好（<exe_dir>/memory/user_profile.md），均可能为空。
-		runtimeSections += loadProjectInstructions("")
-		runtimeSections += loadUserProfile()
+		// ---- 运行时后缀：稳定段在前，易变段在后，保证前缀缓存能盖住文件层 ----
+		// 稳定：项目指令、用户偏好、SOUL/MEMORY/LEARNINGS（与问题、时钟无关）。
+		// 易变：当前时间与大盘、按问题召回。会话标的在后面单独追加。
+		evolution, recall := buildSelfEvolutionParts(deepAgentRootDir(), question)
+		runtimeSections := assembleRuntimeSuffix(
+			loadProjectInstructions(""),
+			loadUserProfile(),
+			evolution,
+			buildAgentTimeContext(),
+			recall,
+		)
 
 		// 推荐记录保存规则（默认开启）：提示词回测调用跳过。
 		// 优先取显式标记 req.IsPromptBacktest（不可伪造）；字符串启发式匹配仅作
@@ -316,7 +316,7 @@ func (receiver StockAiAgent) ChatWithContext(ctx context.Context, req ChatReques
 		// 匹配内容为静态规则段 + 运行时段（不含 RecommendSave 自身），与重组前语义等价
 		//（Contains 判定与段落顺序无关）。
 		staticRulesOnly := strategyPrompt + staticRulesHead + staticRulesCompliance +
-			staticRulesTail + staticRulesParallel + staticRulesRetrieval
+			staticRulesTail + staticRulesParallel + staticRulesRetrieval + staticRulesOutput
 		isBacktest := req.IsPromptBacktest || isPromptBacktestCall(question, staticRulesOnly+runtimeSections)
 		planExecuteMode := stockAiAgent.instance != nil && stockAiAgent.instance.Mode == PlanExecute
 

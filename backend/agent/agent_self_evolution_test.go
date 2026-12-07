@@ -72,3 +72,34 @@ func TestBuildSelfEvolutionPromptWithSeed(t *testing.T) {
 		t.Fatalf("期望 SOUL.md 已自动落盘: %v", err)
 	}
 }
+
+func TestRecallDoesNotChangeStableEvolution(t *testing.T) {
+	dir := t.TempDir()
+	stable := assembleSelfEvolutionPrompt(strings.Repeat("规则\n", 10), 200, "", 100, 0, dir)
+	longRecall := formatRecallSection(strings.Repeat("召回内容。", 800), 120)
+	if !strings.HasPrefix(stable+longRecall, stable) {
+		t.Fatal("召回不应改写稳定段")
+	}
+	if formatRecallSection("", 120) != "" {
+		t.Fatal("空召回不应产生段落")
+	}
+	if strings.Contains(stable, "召回内容") {
+		t.Fatal("稳定段不应含召回正文")
+	}
+	if tok := estimateTokens(longRecall); tok > 150 {
+		t.Fatalf("召回应限制在剩余额度内, tokens=%d", tok)
+	}
+}
+
+func TestAssembleRuntimeSuffixPutsVolatileLast(t *testing.T) {
+	got := assembleRuntimeSuffix("【项目指令】", "【用户偏好】", "【自我进化层】", "【当前环境】", "【历史相关经验】")
+	order := []string{"【项目指令】", "【用户偏好】", "【自我进化层】", "【当前环境】", "【历史相关经验】"}
+	last := -1
+	for _, section := range order {
+		idx := strings.Index(got, section)
+		if idx <= last {
+			t.Fatalf("段落顺序应为稳定段在前、易变段在后: %s", got)
+		}
+		last = idx
+	}
+}

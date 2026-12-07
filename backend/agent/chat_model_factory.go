@@ -57,6 +57,13 @@ func normalizeChatModelBaseURL(base string) string {
 	return strings.TrimSuffix(base, "/chat/completions")
 }
 
+// normalizeGeminiBaseURL 剥离历史预设中的 Gemini OpenAI 兼容路径后缀。
+// 本文件按原生 genai 客户端路由，genai 会把 BaseURL 原样使用并自动拼接 /v1beta，
+// 若保留 /v1beta/openai 会生成 /v1beta/openai/v1beta/models/... 导致 404。
+func normalizeGeminiBaseURL(base string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(base, "/"), "/v1beta/openai")
+}
+
 // normalizeOllamaBaseURL 归一化 Ollama 原生 API 的 BaseURL。
 //
 // Ollama 原生 API 端点固定在根路径（/api/chat、/api/generate），用户可能误填
@@ -333,6 +340,7 @@ func createChatModel(ctx context.Context, aiConfig data.AIConfig) (model.ToolCal
 		return ollama.NewChatModel(ctx, cfg)
 
 	case providerGemini:
+		baseURL = normalizeGeminiBaseURL(baseURL)
 		cc := &genai.ClientConfig{APIKey: aiConfig.ApiKey, HTTPClient: httpClient}
 		if b := baseURL; b != "" {
 			cc.HTTPOptions = genai.HTTPOptions{BaseURL: b}
@@ -354,7 +362,13 @@ func createChatModel(ctx context.Context, aiConfig data.AIConfig) (model.ToolCal
 		if aiConfig.Thinking {
 			gcfg.ThinkingConfig = &genai.ThinkingConfig{IncludeThoughts: true}
 		}
-		return gemini.NewChatModel(ctx, gcfg)
+		gm, err := gemini.NewChatModel(ctx, gcfg)
+		if err != nil {
+			return nil, err
+		}
+		// 原生 API 的 contents 不接受 role=system；eino 组件只转换首条 system，
+		// DeepAgents 的多条 system 消息会触发 400。统一在此规整。
+		return &geminiSystemMessageNormalizer{ToolCallingChatModel: gm}, nil
 
 	case providerDeepSeek:
 		// 视觉模型改走 OpenAI 兼容组件：eino-ext deepseek 专用组件（v0.1.7）不支持下发

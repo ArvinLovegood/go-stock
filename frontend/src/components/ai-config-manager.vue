@@ -141,7 +141,7 @@ const aiPlatformOptions = [
   {label: '腾讯云TokenHub (https://tokenhub.tencentmaas.com/v1)', value: 'https://tokenhub.tencentmaas.com/v1'},
   {label: '腾讯云Token Plan 个人版 (https://tokenhub.tencentmaas.com/plan/v3)', value: 'https://tokenhub.tencentmaas.com/plan/v3'},
   {label: '腾讯云Coding Plan (https://api.lkeap.cloud.tencent.com/coding/v3)', value: 'https://api.lkeap.cloud.tencent.com/coding/v3'},
-  {label: 'Google Gemini (OpenAI兼容 https://generativelanguage.googleapis.com/v1beta/openai/)', value: 'https://generativelanguage.googleapis.com/v1beta/openai/'},
+  {label: 'Google Gemini (原生 https://generativelanguage.googleapis.com)', value: 'https://generativelanguage.googleapis.com'},
   {label: 'ModelScope魔搭 (https://api-inference.modelscope.cn/v1)', value: 'https://api-inference.modelscope.cn/v1'},
   {label: 'Groq (https://api.groq.com/openai/v1)', value: 'https://api.groq.com/openai/v1'},
   {label: 'OpenAI (https://api.openai.com/v1)', value: 'https://api.openai.com/v1'},

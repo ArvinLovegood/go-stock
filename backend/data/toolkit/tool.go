@@ -22,11 +22,18 @@ type ToolFunction struct {
 	Parameters  *FunctionParameters `json:"parameters,omitempty"`
 }
 
+// CompactToolContent 为工具结果做无损压缩（表格/对象数组收成 CSV，其余收成紧凑 JSON）。
+// 由 agent 在启动时注入。未注入时工具结果原样写入。
+var CompactToolContent func(string) string
+
 // AppendToolMessages 统一向 messages 追加一次工具调用的 assistant/tool 两条消息
 func AppendToolMessages(
 	messages *[]map[string]any,
 	currentAIContent, reasoningContent, callID, funcName, funcArgs, toolContent string,
 ) {
+	if CompactToolContent != nil && toolContent != "" {
+		toolContent = CompactToolContent(toolContent)
+	}
 	assistantMsg := map[string]any{
 		"role":    "assistant",
 		"content": currentAIContent,

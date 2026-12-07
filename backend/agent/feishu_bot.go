@@ -532,6 +532,9 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig
 	if sysPrompt == "" {
 		sysPrompt = "你是一个专业的股票分析助手。请通过工具调用获取实时数据，给出专业的分析。如果无法获取实时数据，请根据你的知识给出参考性分析，并明确说明数据可能不是最新的。"
 	}
+	if !strings.Contains(sysPrompt, "【回答篇幅】") {
+		sysPrompt += staticRulesOutput
+	}
 
 	// 构建消息（含当前时间，对齐 NewSummaryStockNewsStreamWithTools 的格式）
 	now := time.Now().Format("2006-01-02 15:04:05")

@@ -264,6 +264,8 @@ func trimToolResult(ctx context.Context, content string, maxTokens int) string {
 		return content
 	}
 	metaLines, body := splitToolMetadataPrefix(content)
+	// 先无损压缩（Markdown 表 → CSV、JSON 去空白）。多数行情表压完即落在预算内，不必再截断。
+	body = compactToolResultBody(body)
 	metaPrefix := joinToolMetadataAndBody(metaLines, "")
 	metaTokens := estimateTokens(metaPrefix)
 	bodyBudgetTokens := maxTokens - metaTokens
@@ -271,21 +273,24 @@ func trimToolResult(ctx context.Context, content string, maxTokens int) string {
 		bodyBudgetTokens = 200
 	}
 	if estimateTokens(body) <= bodyBudgetTokens {
-		return content
-	}
-	// 分层截断：
-	//   - 中度超限（body ≤ 2×预算）：直接走 smartContentCompress 规则压缩，
-	//     结构化数据（表格/JSON）头尾保留损失小，省一次 LLM 摘要调用的延迟与成本；
-	//   - 极度超限（body > 2×预算）：规则压缩丢弃比例过大，优先调 LLM 摘要
-	//     保留关键指标和数字；失败或未配置摘要模型时仍降级到规则压缩。
-	if estimateTokens(body) > 2*bodyBudgetTokens {
-		if summarized := llmSummarizeToolResult(ctx, body); summarized != "" {
-			return joinToolMetadataAndBody(metaLines, summarized)
-		}
+		return joinToolMetadataAndBody(metaLines, body)
 	}
 	maxBodyBytes := int(float64(bodyBudgetTokens) * englishCharsPerToken * 0.8)
 	if maxBodyBytes < 600 {
 		maxBodyBytes = 600
+	}
+	// 表格/序列：按周聚合或等距抽样，保留首尾与数值，不用 LLM 摘要（摘要会丢掉价格序列）。
+	fitted := fitToolResultBody(body, maxBodyBytes)
+	if len(fitted) <= maxBodyBytes || estimateTokens(fitted) <= bodyBudgetTokens {
+		return joinToolMetadataAndBody(metaLines, fitted)
+	}
+	// 非结构化长文本才分层：
+	//   - 中度超限：规则压缩；
+	//   - 极度超限（> 2×预算）且不是 CSV 序列：调 LLM 摘要，失败再降级规则压缩。
+	if estimateTokens(body) > 2*bodyBudgetTokens && len(findCSVBlocks(strings.Split(body, "\n"))) == 0 {
+		if summarized := llmSummarizeToolResult(ctx, body); summarized != "" {
+			return joinToolMetadataAndBody(metaLines, summarized)
+		}
 	}
 	compressedBody := smartContentCompress(body, maxBodyBytes)
 	if !strings.Contains(compressedBody, "已截断") && !strings.Contains(compressedBody, "省略") {

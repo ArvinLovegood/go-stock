@@ -131,4 +131,4 @@ frontend/tmp-tune
 data/settings_backup_*.json
 *.pdf
 docs/*.pdf
-
+/tmp_gocache/*

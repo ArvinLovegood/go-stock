@@ -95,16 +95,16 @@ func TestCollapseLongMarkdownTableRuns(t *testing.T) {
 	}
 	_, _ = b.WriteString("后记\n")
 	content := b.String()
-	norm := normalizeCompressLines(content)
-	if !strings.Contains(strings.Join(norm, "\n"), "省略") {
-		t.Fatalf("normalize should collapse table: lines=%d body=%q", len(norm), strings.Join(norm, "\n"))
-	}
+	// 未超预算时只做无损压缩：Markdown 表变成 CSV，22 行全部保留。
 	out := smartContentCompress(content, 900)
-	if !strings.Contains(out, "省略") || !strings.Contains(out, "markdown") {
-		t.Fatalf("expected long markdown table collapsed: %q", out)
+	if strings.Contains(out, "省略") || strings.Contains(out, "sample=") {
+		t.Fatalf("table fits in budget and must not drop rows: %q", out)
 	}
-	if !strings.Contains(out, "| col | 21 |") {
-		t.Fatalf("expected tail table rows preserved: %q", out)
+	if !strings.Contains(out, "col,00") || !strings.Contains(out, "col,21") {
+		t.Fatalf("expected csv head and tail preserved: %q", out)
+	}
+	if len(out) >= len(content) {
+		t.Fatalf("csv should be smaller than markdown: csv=%d md=%d", len(out), len(content))
 	}
 }
 

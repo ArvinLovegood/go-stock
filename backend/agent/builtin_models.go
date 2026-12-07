@@ -17,7 +17,8 @@ import (
 // （app.go）和运行时 resolveContextWindow/resolveOutputMaxTokens 使用。
 //
 // 数据更新至 2026-12，覆盖 DeepSeek V4/V4.1、GLM-5.3/5.4、GPT-5/5.6/6/6.1/6.2、
-// Claude 5/5.5、Gemini 2.5/3/3.5/3.6/4、Qwen3.8、Kimi K3/K3.1、MiniMax M3/M3.1/M4、
+// Claude 5/5.5、Gemini 2.5/3/3.1/3.5-3.8/4（Argon/Carbon/Hydrogen/Neon）/Omni、
+// Qwen3.8、Kimi K3/K3.1、MiniMax M3/M3.1/M4、
 // 豆包 Seed 2.0/Evolving、腾讯混元 Hy4、讯飞星火 X2.6 等主流模型。
 //
 // 数值口径统一采用十进制（宁小勿大）：
@@ -127,10 +128,50 @@ var builtinContextWindow = map[string]int{
 	"chatglm-turbo":  8000,
 
 	// ---- Gemini 系列（2025-2026）----
-	// Gemini 2.5 Pro 拥有 2M 上下文，是当前最大上下文窗口
-	// Gemini 2.5 Flash / 3 Flash / 3.1 Pro / 3.5 Flash 均为 1M 上下文
-	// Gemini 4 Argon（gemini-4-argon）：统一 1,048,576 窗口，输入/思考/输出共享（长解码单次输出最高约 1M）
-	"gemini-4-argon": 1000000,
+	// 参数来源：Gemini API GET /v1beta/models 实测（2026-12-06），按十进制记 1M=1000000。
+	// 1M 上下文：2.5 Pro/Flash、3 Flash/3.1 Pro/3.1 Flash-Lite、3.5/3.6/3.7/3.8 Flash、
+	// 4 全系（Argon/Carbon/Hydrogen/Neon）与 latest 别名。
+	"gemini-flash-latest":                1000000,
+	"gemini-flash-lite-latest":           1000000,
+	"gemini-pro-latest":                  1000000,
+	"gemini-2.5-pro":                     1000000, // API 实测 1M，旧宣传口径 2M 已过时
+	"gemini-2.5-flash":                   1000000,
+	"gemini-2.5-flash-lite":              1000000,
+	"gemini-3-flash-preview":             1000000,
+	"gemini-3.1-pro-preview":             1000000,
+	"gemini-3.1-pro-preview-customtools": 1000000,
+	"gemini-3.1-flash-lite-preview":      1000000,
+	"gemini-3.1-flash-lite":              1000000,
+	"gemini-3.5-flash":                   1000000,
+	"gemini-3.5-flash-lite":              1000000,
+	"gemini-3.6-flash":                   1000000,
+	"gemini-3.7-flash":                   1000000,
+	"gemini-3.8-flash":                   1000000,
+	"gemini-4-argon":                     1000000,
+	"gemini-4-carbon":                    1000000,
+	"gemini-4-hydrogen":                  1000000,
+	"gemini-4-neon":                      1000000,
+	// 131072 上下文：图像 / Omni / 机器人 / Computer-Use 系列。
+	"gemini-3-pro-image":                      131072,
+	"gemini-3-pro-image-preview":              131072,
+	"gemini-omni-flash-preview":               131072,
+	"gemini-omni-1.1-flash":                   131072,
+	"gemini-omni-1.2-flash":                   131072,
+	"gemini-robotics-er-2-preview":            131072,
+	"gemini-2.5-computer-use-preview-10-2025": 131072,
+	// 65536 上下文：3.1 Flash Image 系列与 Nano Banana。
+	"gemini-3.1-flash-image":         65536,
+	"gemini-3.1-flash-image-preview": 65536,
+	"gemini-3.1-flash-lite-image":    65536,
+	"gemini-nano-banana-2.1":         65536,
+	// 32K / 98K / 8K：旧图像模型、转录与 TTS 系列。
+	"gemini-2.5-flash-image":       32000,
+	"gemini-3.5-transcribe":        98000,
+	"gemini-2.5-flash-preview-tts": 8000,
+	"gemini-2.5-pro-preview-tts":   8000,
+	"gemini-3.1-flash-tts-preview": 8000,
+	"gemini-3.8-flash-tts":         8000,
+	"gemini-3.8-flash-lite-tts":    8000,
 
 	// ---- 豆包（火山方舟 doubao 系列）----
 	// Doubao-Seed-Evolving：Seed 最新 Coding & Agent 模型，1M 上下文，最大输出 256K
@@ -245,10 +286,11 @@ var builtinContextWindowPrefix = map[string]int{
 	"glm-4.7":              200000,  // GLM-4.7 系列
 	"glm-4":                128000,
 	"chatglm":              8000,
-	"gemini-2.5-pro":       2000000, // Gemini 2.5 Pro：2M
+	"gemini-2.5-pro":       1000000, // API 实测 1M（原 2M 为过时宣传口径）
 	"gemini-2.5":           1000000, // Gemini 2.5 Flash 等
-	"gemini-4":             1000000, // Gemini 4 Argon（统一 1M 窗口）
-	"gemini-3":             1000000, // Gemini 3 系列（含 3.5/3.6 Flash）
+	"gemini-4":             1000000, // Gemini 4 Argon/Carbon/Hydrogen/Neon：统一 1M 窗口
+	"gemini-3":             1000000, // Gemini 3 系列（含 3.1/3.5-3.8 Flash）
+	"gemini-omni":          131072,  // Omni 系列（1.1/1.2 Flash）
 	"gemini-1.5":           1000000,
 	"gemini-2":             1000000,
 	"moonshot-v1":          8000,
@@ -376,6 +418,50 @@ var builtinMaxOutput = map[string]int{
 	"glm-4.7-flashx": 128000,
 	"chatglm-turbo":  4000,
 
+	// ---- Gemini 系列（2026-12-06 API /v1beta/models 实测输出上限）----
+	// 64K 输出：主流 Flash/Pro/Omni 及 Gemini 4 Hydrogen/Neon。
+	"gemini-flash-latest":                     65536,
+	"gemini-flash-lite-latest":                65536,
+	"gemini-pro-latest":                       65536,
+	"gemini-2.5-pro":                          65536,
+	"gemini-2.5-flash":                        65536,
+	"gemini-2.5-flash-lite":                   65536,
+	"gemini-3-flash-preview":                  65536,
+	"gemini-3.1-pro-preview":                  65536,
+	"gemini-3.1-pro-preview-customtools":      65536,
+	"gemini-3.1-flash-lite-preview":           65536,
+	"gemini-3.1-flash-lite":                   65536,
+	"gemini-3.5-flash":                        65536,
+	"gemini-3.5-flash-lite":                   65536,
+	"gemini-3.6-flash":                        65536,
+	"gemini-3.7-flash":                        65536,
+	"gemini-3.8-flash":                        65536,
+	"gemini-4-hydrogen":                       65536,
+	"gemini-4-neon":                           65536,
+	"gemini-3.1-flash-image":                  65536,
+	"gemini-3.1-flash-image-preview":          65536,
+	"gemini-3.1-flash-lite-image":             65536,
+	"gemini-nano-banana-2.1":                  65536,
+	"gemini-omni-flash-preview":               65536,
+	"gemini-omni-1.1-flash":                   65536,
+	"gemini-omni-1.2-flash":                   65536,
+	"gemini-robotics-er-2-preview":            65536,
+	"gemini-2.5-computer-use-preview-10-2025": 65536,
+	// 32K 输出：Gemini 4 Argon/Carbon 实测仅 32768（此前误填 128000 会导致 400），
+	// 图像与转录模型同为 32K。
+	"gemini-4-argon":             32768,
+	"gemini-4-carbon":            32768,
+	"gemini-3-pro-image":         32768,
+	"gemini-3-pro-image-preview": 32768,
+	"gemini-2.5-flash-image":     32768,
+	"gemini-3.5-transcribe":      32768,
+	// 16K 输出：TTS 模型。
+	"gemini-2.5-flash-preview-tts": 16384,
+	"gemini-2.5-pro-preview-tts":   16384,
+	"gemini-3.1-flash-tts-preview": 16384,
+	"gemini-3.8-flash-tts":         16384,
+	"gemini-3.8-flash-lite-tts":    16384,
+
 	// ---- Moonshot ----
 	"kimi-k3.1-pro": 131072, // 与 K3 同口径：官方默认 max_completion_tokens（默认值，非绝对上限）
 	"kimi-k3":       131072, // 官方默认 max_completion_tokens（默认值，非绝对上限；官方允许最高 1048576）
@@ -485,10 +571,11 @@ var builtinMaxOutputPrefix = map[string]int{
 	"glm-4.7":              128000, // GLM-4.7 系列：128K 输出
 	"glm-4":                4000,
 	"chatglm":              4000,
-	"gemini-2.5-pro":       64000, // Gemini 2.5 Pro：64K 输出
-	"gemini-2.5":           64000,
-	"gemini-4":             128000, // Gemini 4 Argon：输入/思考/输出共享 1M 窗口（长解码理论最高约 1M，保守记 128K）
-	"gemini-3":             64000,  // Gemini 3 系列（含 3.5/3.6 Flash）
+	"gemini-2.5-pro":       65536, // Gemini 2.5 Pro：API 实测 64K 输出
+	"gemini-2.5":           65536,
+	"gemini-4":             32768, // Gemini 4 Argon/Carbon 实测 32K；Hydrogen/Neon 由精确表覆盖 64K
+	"gemini-3":             65536, // Gemini 3/3.1/3.5-3.8 Flash 实测 64K；图像模型由精确表覆盖 32K
+	"gemini-omni":          65536, // Omni 系列：131072 上下文 / 65536 输出
 	"gemini-1.5":           8000,
 	"gemini-2":             8000,
 	"moonshot-v1":          8000,
@@ -545,6 +632,8 @@ func GetBuiltinModelContextWindow(modelName string) int {
 		return 0
 	}
 	lower := strings.ToLower(modelName)
+	// 兼容直接复制 Gemini API 返回的模型名（形如 models/gemini-4-neon）。
+	lower = strings.TrimPrefix(lower, "models/")
 	if v, ok := builtinContextWindow[lower]; ok {
 		return v
 	}
@@ -563,6 +652,8 @@ func GetBuiltinModelMaxOutput(modelName string) int {
 		return 0
 	}
 	lower := strings.ToLower(modelName)
+	// 兼容直接复制 Gemini API 返回的模型名（形如 models/gemini-4-neon）。
+	lower = strings.TrimPrefix(lower, "models/")
 	if v, ok := builtinMaxOutput[lower]; ok {
 		return v
 	}

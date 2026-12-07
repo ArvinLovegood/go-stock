@@ -82,6 +82,16 @@ const staticRulesRetrieval = `
 - 实时数据以工具返回的 [as_of=时间戳] 为准，背景知识注明来源知识库/文档
 - 引用历史经验时标注"历史经验"前缀，避免与实时数据混淆让用户误判时效`
 
+// 回答篇幅：压的是模型自己再写一遍的内容。规则本身保持很短，否则每轮系统提示都在多花钱。
+const staticRulesOutput = `
+
+【回答篇幅】
+- 发起工具调用的那一轮只输出 tool_call，不要写「我来查询」「数据如下」等铺垫
+- 最终回答只保留结论和支撑它的关键数字（最新值、区间、极值、变化）。用户没要完整明细时，不要把工具返回的 CSV、Markdown 表或 JSON 逐行贴回
+- 不要复述问题，不要交代调用了哪个工具、重试了几次
+- 工具结果里的 [as_of=]、[tool=]、[status=]、# n=、agg= 等标记只供你判断，严禁出现在回答正文
+- 推理放在思考里，不要写进用户可见正文。除推荐记录兜底要求的最后一行 JSON 外，不要另附 JSON`
+
 // 推荐记录保存规则段（默认开启）。配合 auto_recommend_saver.go 使用：
 //   - 工具保存为主路径（对用户不可见、字段最全），模型调用 Create/BatchCreateAiRecommendStocks；
 //   - 回复尾部的 JSON 契约为兜底路径，收尾由 autoSaveRecommendRecords 解析入库；
@@ -118,7 +128,7 @@ const staticRulesThinking = `
 2. 判断需要哪些数据（行情、财务、新闻、宏观？）
 3. 制定工具调用顺序（先查什么，后查什么）
 4. 预判可能的风险（数据缺失、市场异常、参数错误）
-然后再调用工具和输出回答。`
+然后再调用工具和输出回答。上述推理不要写进用户可见正文。`
 
 // 预拼接的完整静态规则串（head + compliance），减少运行时字符串拼接。
 var (
@@ -153,14 +163,14 @@ func getStaticHeadPrompt() (string, int) {
 	return staticHeadPrompt, staticHeadTokens
 }
 
-// getStaticTailPrompt 返回"错误恢复 + 并行引导 + 检索规范"三段拼接及其 token 数。
+// getStaticTailPrompt 返回"错误恢复 + 并行引导 + 检索规范 + 回答篇幅"拼接及其 token 数。
 func getStaticTailPrompt() (string, int) {
 	if noSysPromptCache {
-		s := staticRulesTail + staticRulesParallel + staticRulesRetrieval
+		s := staticRulesTail + staticRulesParallel + staticRulesRetrieval + staticRulesOutput
 		return s, estimateTokens(s)
 	}
 	staticTailOnce.Do(func() {
-		staticTailPrompt = staticRulesTail + staticRulesParallel + staticRulesRetrieval
+		staticTailPrompt = staticRulesTail + staticRulesParallel + staticRulesRetrieval + staticRulesOutput
 		staticTailTokens = estimateTokens(staticTailPrompt)
 	})
 	return staticTailPrompt, staticTailTokens
@@ -193,7 +203,7 @@ func getStaticThinkingPrompt() (string, int) {
 // assembleStaticSysPromptPrefix 组装 sysPrompt 的静态前缀（byte 级稳定段）。
 //
 // 组成（按序）：persona/模板 + 强制规则 + 合规边界 + 错误恢复 + 并行引导 + 检索规范
-// + 推荐保存规则（回测调用除外）+ 任务规划段（PlanExecute 模式）+ 思考要求段（thinking 开启）。
+// + 回答篇幅 + 推荐保存规则（回测调用除外）+ 任务规划段（PlanExecute 模式）+ 思考要求段（thinking 开启）。
 // 全部输入均为进程级常量或缓存值，与时间/用户问题无关——相同参数下两次调用结果 byte 相同，
 // 这正是 provider 前缀缓存（DeepSeek/Claude/硅基流动等，命中价约 1/10）能够命中的前提。
 // 易变内容（时间上下文/自进化层/项目指令/用户偏好/会话状态）由调用方统一追加到前缀之后。
@@ -205,6 +215,7 @@ func assembleStaticSysPromptPrefix(strategyPrompt string, isBacktest, planExecut
 	prefix += staticRulesTail
 	prefix += staticRulesParallel
 	prefix += staticRulesRetrieval
+	prefix += staticRulesOutput
 	if !isBacktest {
 		prefix += staticRulesRecommendSave
 	}

@@ -21,7 +21,7 @@ func TestSystemPromptSnapshot(t *testing.T) {
 	// 必备规则段齐全
 	for _, section := range []string{
 		"【强制规则】", "【合规边界】", "【错误恢复策略】", "【工具选择优先级】",
-		"【并行工具调用】", "【检索结果引用规范】", "【推荐记录保存",
+		"【并行工具调用】", "【检索结果引用规范】", "【回答篇幅】", "【推荐记录保存",
 	} {
 		if !strings.Contains(prefix1, section) {
 			t.Errorf("静态前缀缺少规则段 %q", section)

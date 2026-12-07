@@ -311,6 +311,9 @@ func TestStaticRulesConstNonEmpty(t *testing.T) {
 	if staticRulesRetrieval == "" {
 		t.Error("staticRulesRetrieval should not be empty")
 	}
+	if staticRulesOutput == "" {
+		t.Error("staticRulesOutput should not be empty")
+	}
 	if staticRulesPlanExecute == "" {
 		t.Error("staticRulesPlanExecute should not be empty")
 	}
@@ -335,6 +338,12 @@ func TestStaticRulesContainKeywords(t *testing.T) {
 	}
 	if !strings.Contains(staticRulesRetrieval, "【检索结果引用规范】") {
 		t.Error("staticRulesRetrieval should contain 【检索结果引用规范】")
+	}
+	if !strings.Contains(staticRulesOutput, "【回答篇幅】") {
+		t.Error("staticRulesOutput should contain 【回答篇幅】")
+	}
+	if tail, _ := getStaticTailPrompt(); !strings.Contains(tail, "【回答篇幅】") {
+		t.Error("tail prompt should contain 【回答篇幅】")
 	}
 	if !strings.Contains(staticRulesPlanExecute, "【任务规划要求】") {
 		t.Error("staticRulesPlanExecute should contain 【任务规划要求】")

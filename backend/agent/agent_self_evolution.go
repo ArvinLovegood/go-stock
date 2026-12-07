@@ -50,9 +50,8 @@ const (
 	recallMaxQuestions = 5
 
 	// selfEvolutionMaxTokens 自进化层注入系统提示词的总预算（token 估算）。
-	// SOUL/MEMORY/LEARNINGS/recall 按行数上限最坏可注入 4000+ tokens，
-	// 超预算时按 SOUL 减半 → MEMORY 减半 → LEARNINGS 减条 → recall 减条
-	// 的顺序渐进截断（SOUL 体积最大先压缩，recall 最贴合当前问题最后动）。
+	// 先把 SOUL/MEMORY/LEARNINGS 收到预算内（减半顺序固定，与本轮召回无关），
+	// 召回只占用剩下的额度，避免不同问题把稳定文件层裁成不同字节。
 	selfEvolutionMaxTokens = 2500
 )
 
@@ -116,9 +115,9 @@ func seedSoulIfMissing(rootDir string) {
 //
 // question 参数：当前用户问题，用于向量检索语义匹配；为空时跳过向量检索，直接走文件名扫描。
 //
-// 预算封顶：全部段按行数上限最坏可注入 4000+ tokens，超过 selfEvolutionMaxTokens
-// 时按 SOUL 减半 → MEMORY 减半 → LEARNINGS 减条 → recall 关闭 的顺序渐进截断
-// （SOUL 体积最大先压缩，recall 最贴合当前问题最后动），每轮保证系统提示词可预期。
+// 预算封顶：SOUL / MEMORY / LEARNINGS 先按 selfEvolutionMaxTokens 收束，且截断不看本轮召回。
+// 召回只使用剩余额度，避免「召回一长就把 SOUL 改短」导致同一份文件在不同问题上字节不同，
+// 从而打穿前缀缓存。返回值是稳定段 + 召回段，供仍需要整段文本的调用方使用。
 func buildSelfEvolutionPrompt(rootDir, question string) string {
 	defer func() {
 		if r := recover(); r != nil {
@@ -136,16 +135,27 @@ func buildSelfEvolutionPrompt(rootDir, question string) string {
 	// SOUL.md 不存在时先落盘内置种子（幂等，不覆盖用户自定义），再读取。
 	seedSoulIfMissing(rootDir)
 
+	stable, recall := buildSelfEvolutionParts(rootDir, question)
+	return stable + recall
+}
+
+// buildSelfEvolutionParts 把自进化层拆成稳定段和本轮召回。
+// 稳定段只依赖文件，相同文件内容下逐字相同；召回按问题变化，调用方应把它放在时间等易变段之后。
+func buildSelfEvolutionParts(rootDir, question string) (stable, recall string) {
+	if rootDir == "" {
+		rootDir = deepAgentRootDir()
+	}
+	if rootDir == "" || rootDir == "." {
+		return "", ""
+	}
+	seedSoulIfMissing(rootDir)
+
 	soul := loadSoul(rootDir)
 	memory := loadMemory(rootDir)
-	recall := loadLastSessionRecallCached(rootDir, question)
-
-	// 预算封顶：超限时渐进截断（SOUL 减半 → MEMORY 减半 → LEARNINGS 减条 → recall 关闭）
 	soulLines, memoryLines := maxSoulLines, maxMemoryLines
 	learnCount := maxRecentLearnings
-	recallEnabled := true
-	text := assembleSelfEvolutionPrompt(soul, soulLines, memory, memoryLines, learnCount, rootDir, recall, recallEnabled)
-	for estimateTokens(text) > selfEvolutionMaxTokens {
+	stable = assembleSelfEvolutionPrompt(soul, soulLines, memory, memoryLines, learnCount, rootDir)
+	for estimateTokens(stable) > selfEvolutionMaxTokens {
 		switch {
 		case soulLines > 40:
 			soulLines /= 2
@@ -153,20 +163,19 @@ func buildSelfEvolutionPrompt(rootDir, question string) string {
 			memoryLines /= 2
 		case learnCount > 1:
 			learnCount--
-		case recallEnabled:
-			recallEnabled = false
 		default:
-			// 全部截断到底仍超预算（极端场景）：保留当前内容返回
-			return text
+			return stable, ""
 		}
-		text = assembleSelfEvolutionPrompt(soul, soulLines, memory, memoryLines, learnCount, rootDir, recall, recallEnabled)
+		stable = assembleSelfEvolutionPrompt(soul, soulLines, memory, memoryLines, learnCount, rootDir)
 	}
-	return text
+	leftover := selfEvolutionMaxTokens - estimateTokens(stable)
+	recall = formatRecallSection(loadLastSessionRecallCached(rootDir, question), leftover)
+	return stable, recall
 }
 
-// assembleSelfEvolutionPrompt 按当前截断参数拼装自进化层文本。
-// soul/memory/recall 为已加载的原文，learnings 按条数动态读取（mtime 缓存，零成本）。
-func assembleSelfEvolutionPrompt(soul string, soulLines int, memory string, memoryLines int, learnCount int, rootDir string, recall string, recallEnabled bool) string {
+// assembleSelfEvolutionPrompt 拼装不随问题变化的自进化层（SOUL / MEMORY / LEARNINGS）。
+// learnings 按条数动态读取（mtime 缓存，零成本）。本轮召回不在这里，避免改变稳定前缀。
+func assembleSelfEvolutionPrompt(soul string, soulLines int, memory string, memoryLines int, learnCount int, rootDir string) string {
 	var sb strings.Builder
 	sb.WriteString("\n\n【自我进化层】\n")
 	hasContent := false
@@ -194,13 +203,6 @@ func assembleSelfEvolutionPrompt(soul string, soulLines int, memory string, memo
 		}
 	}
 
-	if recallEnabled && recall != "" {
-		sb.WriteString("## 历史相关经验\n")
-		sb.WriteString(recall)
-		sb.WriteString("\n")
-		hasContent = true
-	}
-
 	if !hasContent {
 		return ""
 	}
@@ -208,6 +210,43 @@ func assembleSelfEvolutionPrompt(soul string, soulLines int, memory string, memo
 	sb.WriteString("\n---\n")
 	sb.WriteString("**自进化约束**：以上规则与记忆必须在下一次行为中调用；不确定→查证（L1/L2/L3）；任务完成后会自动内省；新会话已回顾上次教训。\n")
 	return sb.String()
+}
+
+// formatRecallSection 把本轮召回收进剩余 token 额度。额度不够时整段省略，不回头改稳定段。
+func formatRecallSection(raw string, maxTokens int) string {
+	body := truncateToTokens(raw, maxTokens)
+	if body == "" {
+		return ""
+	}
+	return "\n\n【历史相关经验】\n" + body + "\n"
+}
+
+// truncateToTokens 按 token 估算截断，保留结尾标记。估算已在额度内时原样返回。
+func truncateToTokens(s string, maxTokens int) string {
+	s = strings.TrimSpace(s)
+	if s == "" || maxTokens <= 0 {
+		return ""
+	}
+	if estimateTokens(s) <= maxTokens {
+		return s
+	}
+	const marker = "\n... (已截断)"
+	runes := []rune(s)
+	lo, hi := 0, len(runes)
+	best := 0
+	for lo <= hi {
+		mid := (lo + hi) / 2
+		if estimateTokens(string(runes[:mid])+marker) <= maxTokens {
+			best = mid
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	if best == 0 {
+		return ""
+	}
+	return string(runes[:best]) + marker
 }
 
 // loadLastSessionRecallCached loadLastSessionRecall 的单条 TTL 缓存包装：
