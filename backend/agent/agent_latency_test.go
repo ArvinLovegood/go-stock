@@ -18,6 +18,23 @@ import (
 	"github.com/samber/lo"
 )
 
+// 本文件是「真实大模型延迟基准」而非单元测试：会读取本机已安装实例的数据库
+// （installedDB 指向 D:/go-stock/data/stock.db）并向真实模型服务发起请求，
+// 单次运行数分钟。因此默认不执行，CI 一律跳过。
+//
+// 本地手动开启：
+//
+//	GOSTOCK_RUN_LATENCY=1 go test -run TestDeepAgentsScreeningQuestion -v ./backend/agent/
+func requireLatencyEnv(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("跳过真实模型延迟基准（CI 以 -short 运行）")
+	}
+	if os.Getenv("GOSTOCK_RUN_LATENCY") != "1" {
+		t.Skip("跳过真实模型延迟基准：需设置 GOSTOCK_RUN_LATENCY=1，且本机已安装实例存在可用 AI 配置")
+	}
+}
+
 // TestDeepAgentsLatency 分段测量 DeepAgents 模式响应延迟，定位"等太久"的瓶颈。
 //
 // 阶段：
@@ -30,6 +47,7 @@ import (
 //
 // 需要真实网络与 SQLite：go test 时须绕过沙箱运行。
 func TestDeepAgentsLatency(t *testing.T) {
+	requireLatencyEnv(t)
 	db.Init("../../data/stock.db")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second)
@@ -137,6 +155,7 @@ func TestDeepAgentsLatency(t *testing.T) {
 // 同时度量 splitStaticAndDynamicTools 分流后的常驻/动态分布——常驻部分才是每轮
 // 固定注入模型的 schema 开销（P1 优化的直接指标）。
 func TestDeepAgentsToolTokens(t *testing.T) {
+	requireLatencyEnv(t)
 	db.Init("../../data/stock.db")
 
 	allTools := getToolsByQuestion("分析一下贵州茅台的最新行情和资金流向", mcpInjectContext{}, true)
@@ -184,6 +203,7 @@ func TestDeepAgentsToolTokens(t *testing.T) {
 
 // TestDeepAgentsRealQuestion 用真实股票问题复现生产耗时：逐事件输出时间线。
 func TestDeepAgentsRealQuestion(t *testing.T) {
+	requireLatencyEnv(t)
 	db.Init("../../data/stock.db")
 
 	question := "分析一下贵州茅台(600519)的最新行情，包括资金流向和最近的消息面"
@@ -335,6 +355,7 @@ const installedDB = `D:/go-stock/data/stock.db`
 
 // TestDumpAIConfigs 临时用：列出安装版库中全部 AI 配置（掩码 ApiKey），确认平台与模型。
 func TestDumpAIConfigs(t *testing.T) {
+	requireLatencyEnv(t)
 	db.Init(installedDB)
 	aiConfigs := data.GetSettingConfig().AiConfigs
 	for i, c := range aiConfigs {
@@ -352,6 +373,7 @@ func TestDumpAIConfigs(t *testing.T) {
 // 基线参照（硅基流动 zai-org/GLM-5.2，P1-P3 修复后实测）：
 // 问候语 TTFT≈1.4s / 真实问题总耗时≈28s（其中大头为 GLM-5.2 生成 3-6k 字报告）。
 func TestDeepAgentsModelSwap(t *testing.T) {
+	requireLatencyEnv(t)
 	db.Init(installedDB)
 
 	aiConfigs := data.GetSettingConfig().AiConfigs
@@ -425,6 +447,7 @@ func truncForTestRight(s string, n int) string {
 // 逐事件时间线：工具调用时刻、静默间隔（>5s 预警）、思维链、总耗时。
 // 默认 thinking=off；SCREENING_THINKING=on 时复现前端「深度思考」开启场景。
 func TestDeepAgentsScreeningQuestion(t *testing.T) {
+	requireLatencyEnv(t)
 	db.Init(installedDB)
 
 	question := "周线多头（收 > MA5w > MA10w）+ 本期上涨 + 年内位置 < 72% + 年内涨幅 < 55% + 近5日日均成交额 ≥ 0.8 亿。推荐几只潜力股给我"

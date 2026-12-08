@@ -18,16 +18,31 @@ import (
 	"github.com/go-resty/resty/v2"
 )
 
+// 根包测试约定：
+//   - 数据库由 main_test.go 的 TestMain 统一初始化到临时目录，用例内不要再调用 db.Init；
+//   - 联网探针 / 需要 GUI 的探针一律加 testing.Short() 守卫，CI 用 `go test -short` 保证结果确定；
+//   - 本地需要跑这些探针时用 `go test -run TestXxx .`（不加 -short）即可。
+
+// skipIfShort 统一标记「不适合放进 CI 闸门」的调试型用例。
+func skipIfShort(t *testing.T, reason string) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("跳过调试型用例（-short）: " + reason)
+	}
+}
+
 // @Author spark
 // @Date 2025/2/24 9:35
 // @Desc
 // -----------------------------------------------------------------------------------
 func TestIsHKTradingTime(t *testing.T) {
+	skipIfShort(t, "isHKTradingDay 会请求东方财富 K 线接口判断港股节假日")
 	f := IsHKTradingTime(time.Now())
 	t.Log(f)
 }
 
 func TestIsUSTradingTime(t *testing.T) {
+	skipIfShort(t, "checkUSHolidayAPI 依赖 fincalapi.com 外部接口")
 
 	date := time.Now()
 	hour, minute, _ := date.Clock()
@@ -37,24 +52,25 @@ func TestIsUSTradingTime(t *testing.T) {
 }
 
 func TestCheckStockBaseInfo(t *testing.T) {
-	db.Init("./data/stock.db")
+	skipIfShort(t, "CheckStockBaseInfo 需联网拉取股票基础信息")
 	NewApp().CheckStockBaseInfo(context.Background())
 }
 
 func TestJson(t *testing.T) {
-	db.Init("./data/stock.db")
-
+	skipIfShort(t, "调试用序列化验证，无断言")
 	jsonStr := "{\n\t\t\"id\" : 3334,\n\t\t\"created_at\" : \"2025-02-28 16:49:31.8342514+08:00\",\n\t\t\"updated_at\" : \"2025-02-28 16:49:31.8342514+08:00\",\n\t\t\"deleted_at\" : null,\n\t\t\"code\" : \"PUK.US\",\n\t\t\"name\" : \"英国保诚集团\",\n\t\t\"full_name\" : \"\",\n\t\t\"e_name\" : \"\",\n\t\t\"exchange\" : \"NASDAQ\",\n\t\t\"type\" : \"stock\",\n\t\t\"is_del\" : 0,\n\t\t\"bk_name\" : null,\n\t\t\"bk_code\" : null\n\t}"
 
 	v := &models.StockInfoUS{}
 	json.Unmarshal([]byte(jsonStr), v)
 	logger.SugaredLogger.Infof("v:%+v", v)
 
+	// 写入 TestMain 提供的临时库，不再触碰用户真实 stock.db
 	db.Dao.Model(v).Updates(v)
-
 }
 
 func TestUpdateCheck(t *testing.T) {
+	skipIfShort(t, "请求 GitHub Releases API")
+
 	releaseVersion := &models.GitHubReleaseVersion{}
 	_, err := resty.New().R().
 		SetResult(releaseVersion).
@@ -70,6 +86,8 @@ func TestUpdateCheck(t *testing.T) {
 }
 
 func TestGetScreenResolution(t *testing.T) {
+	skipIfShort(t, "需要真实桌面环境，CI 无 GUI")
+
 	x, y, w, h, err := getScreenResolution()
 	if err != nil {
 		logger.SugaredLogger.Errorf("get screen resolution error:%s", err.Error())
@@ -80,22 +98,22 @@ func TestGetScreenResolution(t *testing.T) {
 }
 
 func TestCheckUpdate(t *testing.T) {
-	db.Init("./data/stock.db")
+	skipIfShort(t, "CheckUpdate 需联网请求 GitHub / 赞助信息接口")
 	NewApp().CheckUpdate(1)
 }
 
 func TestGetAiRecommendStocksList(t *testing.T) {
-	db.Init("./data/stock.db")
-
 	str := "{\"startDate\": \"2026-03-20 00:00:00\", \"endDate\": \"2026-03-27 23:59:59\", \"page\": 1, \"pageSize\": 5000}"
 	query := &models.AiRecommendStocksQuery{}
 	json.Unmarshal([]byte(str), query)
 
 	pageData, err := stockapi.NewAiRecommendStocksService().GetAiRecommendStocksList(query)
-	logger.SugaredLogger.Infof("pageData:%+v", pageData.List)
-	if err != nil {
+	// 出错或返回 nil 时先兜底再取字段，否则 pageData.List 会空指针 panic
+	if err != nil || pageData == nil {
+		logger.SugaredLogger.Warnf("GetAiRecommendStocksList 返回异常: err=%v", err)
 		pageData = &models.AiRecommendStocksPageData{}
 	}
+	logger.SugaredLogger.Infof("pageData:%+v", pageData.List)
 	var dataExport []models.AiRecommendStocksMdExport
 	for _, v := range pageData.List {
 		dataExport = append(dataExport, v.ToMdExportStruct())
@@ -105,7 +123,8 @@ func TestGetAiRecommendStocksList(t *testing.T) {
 }
 
 func TestSummaryStockNews(t *testing.T) {
-	db.Init("./data/stock.db")
+	skipIfShort(t, "需要真实大模型配置与联网调用")
+
 	question := "分析今日的市场行情走势是否和券商的观点一致"
 	app := NewApp()
 	msgs := llmapi.NewDeepSeekOpenAi(app.ctx, 0).NewSummaryStockNewsStreamWithTools(question, nil, app.AiTools, true, nil, nil)
@@ -119,17 +138,20 @@ func TestSummaryStockNews(t *testing.T) {
 }
 
 func TestCalculateNextRunTime(t *testing.T) {
-	db.Init("./data/stock.db")
 	t.Log(NewApp().CalculateNextRunTime("0 0 0 * * ?"))
 }
 
 func TestFetchAiModels(t *testing.T) {
+	skipIfShort(t, "需联网请求模型列表接口")
+
 	app := NewApp()
 	models := app.FetchAiModels("https://ark.cn-beijing.volces.com/api/v3", "", "")
 	t.Log(models)
 
 }
 func TestGetLatestTradingDay(t *testing.T) {
+	skipIfShort(t, "GetLatestTradingDay 需联网获取交易日历")
+
 	app := NewApp()
 	date := app.GetLatestTradingDay()
 	t.Log(date)

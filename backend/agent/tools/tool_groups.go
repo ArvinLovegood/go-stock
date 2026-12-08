@@ -51,6 +51,9 @@ var toolGroupMap = map[string]ToolGroup{
 	"GetStockRZRQInfo":        GroupStockAnalysis,
 	"GetStockConceptInfo":     GroupStockAnalysis,
 
+	// 批量实时股价：个股行情的基础能力，与 GetStockInfo 同属个股分析组
+	"QueryStockPriceInfo": GroupStockAnalysis,
+
 	"QueryEvent": GroupStockAnalysis,
 
 	"QueryBasicInfo": GroupStockAnalysis,
@@ -157,6 +160,8 @@ var toolGroupMap = map[string]ToolGroup{
 	"GetFuturesPosition":       GroupMoneyFlow,
 	"GetTdxTickData":           GroupMoneyFlow,
 
+	// 本地快讯库检索：与 SearchNews / GetNewsListData 同族的资讯检索能力
+	"QueryMarketNews":             GroupNewsResearch,
 	"QueryStockNewsTool":          GroupNewsResearch,
 	"GetNewsListData":             GroupNewsResearch,
 	"GetStockResearchReport":      GroupNewsResearch,

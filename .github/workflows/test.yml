@@ -1,0 +1,51 @@
+name: Test
+
+# 测试闸门。两种用法：
+#   1) 独立触发：dev/master/refactor 分支推送与 PR 时提前报警，避免问题堆到发版前；
+#   2) 被复用：main.yml 的发布流程以 workflow_call 调用，tag 构建前必须通过。
+#
+# 为什么跑在 windows-latest：本项目包 main 依赖 Wails/WebView2，Linux runner 需要
+# libgtk-3-dev + libwebkit2gtk 才能编译，Windows 与开发环境一致且无需额外依赖。
+#
+# 为什么用 -short：根包里保留了一批人工调试探针（联网 / 需要 GUI）与速率敏感的
+# 下载调度用例，它们在 testing.Short() 下自行跳过，保证闸门结果确定、不误报。
+# 完整用例本地执行：go test -count=1 ./...
+
+on:
+  push:
+    branches:
+      - dev
+      - master
+      - 'refactor/**'
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  vet-and-test:
+    name: Vet & Test
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      # 项目已统一使用纯 Go 的 modernc.org/sqlite（mattn 用 stub 顶替），
+      # 关掉 cgo 可让 CI 不依赖 MinGW，同时顺带守住「纯 Go 构建」这条底线。
+      CGO_ENABLED: '0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache: true
+
+      - name: go vet
+        shell: bash
+        run: go vet ./...
+
+      - name: go test (-short)
+        shell: bash
+        run: go test -short -count=1 -timeout 10m ./...

@@ -20,7 +20,15 @@ permissions:
   contents: write
 
 jobs:
+  # 发布闸门：tag 推送后先跑 vet + 单测，不通过则整个构建矩阵不启动。
+  # 具体步骤复用 .github/workflows/test.yml（与分支/PR 触发的是同一份定义）。
+  test:
+    name: Vet & Test
+    uses: ./.github/workflows/test.yml
+
   build:
+    name: Build ${{ matrix.build.name }}
+    needs: test
     strategy:
     # Failure in one platform build won't impact the others
       fail-fast: false
