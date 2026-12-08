@@ -44,6 +44,11 @@ type AgentTurnTrace struct {
 	// CacheWriteTokens 累计缓存写入 token（Usage.PromptTokenDetails.CacheWriteTokens），
 	// 部分提供商（如 Claude）对缓存写入单独计费。
 	CacheWriteTokens int
+	// FinishReasons 按出现顺序记录每次模型响应回传的 finish_reason（空值忽略）。
+	// 为空表示提供商全程没有回传结束标记，此时无法据此判断回复是否被截断。
+	FinishReasons []string
+	// StreamErrors 非 io.EOF 的流接收错误次数（连接重置、超时、SSE 半截）。
+	StreamErrors int
 }
 
 func NewAgentTurnTrace(ctx context.Context, question string) (context.Context, *AgentTurnTrace) {
@@ -75,6 +80,47 @@ func AgentTurnTraceFromContext(ctx context.Context) *AgentTurnTrace {
 	}
 	trace, _ := ctx.Value(agentTurnTraceKey{}).(*AgentTurnTrace)
 	return trace
+}
+
+// RecordFinishReason 记录一次模型响应回传的 finish_reason（空值忽略，并发安全）。
+func (t *AgentTurnTrace) RecordFinishReason(reason string) {
+	if t == nil || reason == "" {
+		return
+	}
+	t.mu.Lock()
+	t.FinishReasons = append(t.FinishReasons, reason)
+	t.mu.Unlock()
+}
+
+// LastFinishReason 返回最近一次记录的 finish_reason，没有记录时返回空串。
+func (t *AgentTurnTrace) LastFinishReason() string {
+	if t == nil {
+		return ""
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if n := len(t.FinishReasons); n > 0 {
+		return t.FinishReasons[n-1]
+	}
+	return ""
+}
+
+// RecordStreamError 记录一次流接收错误，并把最近一次 finish_reason 一并打进日志。
+// 只有把「断了」和「有没有结束标记」放在同一行，才能事后区分网络掐断与输出预算耗尽。
+func (t *AgentTurnTrace) RecordStreamError(err error) {
+	if t == nil || err == nil {
+		return
+	}
+	t.mu.Lock()
+	t.StreamErrors++
+	count := t.StreamErrors
+	last := ""
+	if n := len(t.FinishReasons); n > 0 {
+		last = t.FinishReasons[n-1]
+	}
+	t.mu.Unlock()
+	logger.SugaredLogger.Warnf("agent stream recv error: err=%v last_finish=%q stream_errors=%d question=%q",
+		err, last, count, truncateForLog(t.Question, 80))
 }
 
 func (t *AgentTurnTrace) RecordToolCall(name, status, args string) {
@@ -130,6 +176,12 @@ func (t *AgentTurnTrace) LogSummary(mode string) {
 	outTokens := t.OutputTokens
 	cachedTokens := t.CachedTokens
 	cacheWriteTokens := t.CacheWriteTokens
+	lastFinish := ""
+	if n := len(t.FinishReasons); n > 0 {
+		lastFinish = t.FinishReasons[n-1]
+	}
+	finishCount := len(t.FinishReasons)
+	streamErrors := t.StreamErrors
 	// 调用次数多（>10）时逐条明细过长，改用按工具聚合的统计；少量调用保留逐条明细。
 	var toolDesc string
 	if toolCalls > 10 {
@@ -139,7 +191,7 @@ func (t *AgentTurnTrace) LogSummary(mode string) {
 	}
 	t.mu.Unlock()
 	logger.SugaredLogger.Infof(
-		"agent turn trace: mode=%s question=%q duration=%s tools=%d tokens(in=%d/out=%d/cached=%d/cache_write=%d/total=%d cached_pct=%d%%) [%s]",
+		"agent turn trace: mode=%s question=%q duration=%s tools=%d tokens(in=%d/out=%d/cached=%d/cache_write=%d/total=%d cached_pct=%d%%) finish=%q finish_count=%d stream_errors=%d [%s]",
 		mode,
 		truncateForLog(t.Question, 80),
 		duration.Round(time.Millisecond),
@@ -150,6 +202,9 @@ func (t *AgentTurnTrace) LogSummary(mode string) {
 		cacheWriteTokens,
 		inTokens+outTokens,
 		cachedPct(inTokens, cachedTokens),
+		lastFinish,
+		finishCount,
+		streamErrors,
 		toolDesc,
 	)
 }

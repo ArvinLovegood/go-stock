@@ -831,6 +831,9 @@ func runReact(ctx context.Context, stockAiAgent *StockAiAgent, messages []*schem
 				}
 				router.flushEOF()
 				logger.SugaredLogger.Errorf("failed to recv: %v", err)
+				if trace := AgentTurnTraceFromContext(ctx); trace != nil {
+					trace.RecordStreamError(err)
+				}
 				ch <- &schema.Message{
 					Role:    schema.Assistant,
 					Content: fmt.Sprintf("❌ 接收消息失败：%v", err),
@@ -860,6 +863,9 @@ func runReact(ctx context.Context, stockAiAgent *StockAiAgent, messages []*schem
 				}
 				if msg.ResponseMeta != nil && msg.ResponseMeta.FinishReason != "" {
 					srLastFinishReason = msg.ResponseMeta.FinishReason
+					if trace := AgentTurnTraceFromContext(ctx); trace != nil {
+						trace.RecordFinishReason(msg.ResponseMeta.FinishReason)
+					}
 					router.onFinishReason(msg.ResponseMeta.FinishReason)
 				}
 				// 累计 token 用量到 turnTrace
@@ -948,6 +954,60 @@ func runPlanExecuteWithFallback(ctx context.Context, stockAiAgent *StockAiAgent,
 	}
 }
 
+// continuationPrompt 截断续跑时追加的指令。
+const continuationPrompt = "上面的回答在输出中途被截断了（网络中断或输出长度限制）。请接续未完成的部分继续输出剩余内容：不要重复已经写过的部分，不要道歉，也不要重新开始分析；如果还需要数据可以继续调用工具，最后给出完整结论。"
+
+// continueAdkRun 在上一次运行疑似被截断时再跑一轮，把结论补完。
+//
+// 续写内容先写入临时 builder，确认有内容后才拼到 fullResponse：失败时不会在
+// 正文里留下多余分隔空行。内容仍通过 ch 流式发给前端，用户能看到补全过程。
+// ctx 已取消（用户点了停止）时直接返回，不做续跑。
+func continueAdkRun(ctx context.Context, runner *adk.Runner, messages []*schema.Message, partial string, ch chan *schema.Message, fullResponse *strings.Builder) adkRunOutcome {
+	var run adkRunOutcome
+	if ctx.Err() != nil {
+		return run
+	}
+
+	contMessages := make([]*schema.Message, 0, len(messages)+2)
+	contMessages = append(contMessages, messages...)
+	contMessages = append(contMessages,
+		&schema.Message{Role: schema.Assistant, Content: partial},
+		&schema.Message{Role: schema.User, Content: continuationPrompt},
+	)
+
+	var cont strings.Builder
+	iter := runner.Run(ctx, contMessages)
+	for {
+		event, ok := iter.Next()
+		if !ok {
+			break
+		}
+		if event == nil {
+			continue
+		}
+		if event.Err != nil {
+			// 续跑失败不影响已有内容：只记日志，正文按原样保留。
+			logger.SugaredLogger.Errorf("adk continuation failed: %v", event.Err)
+			break
+		}
+		if event.Output == nil || event.Output.MessageOutput == nil {
+			continue
+		}
+		mv := event.Output.MessageOutput
+		if mv.IsStreaming && mv.MessageStream != nil {
+			run.merge(processAdkMessageStream(ctx, mv.MessageStream, mv.Role, mv.ToolName, ch, &cont))
+		} else if mv.Message != nil {
+			run.merge(processAdkMessage(ctx, mv.Message, mv.Role, mv.ToolName, ch, &cont))
+		}
+	}
+
+	if cont.Len() > 0 {
+		fullResponse.WriteString("\n\n")
+		fullResponse.WriteString(cont.String())
+	}
+	return run
+}
+
 // runDeepAgents 运行 DeepAgents 模式。
 // DeepAgents 返回 adk.ResumableAgent，与 PlanExecute 走相同的 adk.NewRunner + iter.Next()
 // 事件流机制，因此复用 processAdkMessage/processAdkMessageStream/handleAdkMessage 事件处理逻辑。
@@ -985,6 +1045,10 @@ func runDeepAgents(ctx context.Context, stockAiAgent *StockAiAgent, messages []*
 
 	var fullResponse strings.Builder
 	lastPhase := ""
+	// run 汇总本轮所有模型调用的结束状态，收尾时据此判断回复是否被截断
+	var run adkRunOutcome
+	// aborted 表示已经因错误/取消给了用户明确提示，不再做截断续跑
+	aborted := false
 
 	for {
 		event, ok := iter.Next()
@@ -997,6 +1061,7 @@ func runDeepAgents(ctx context.Context, stockAiAgent *StockAiAgent, messages []*
 
 		if event.Err != nil {
 			logger.SugaredLogger.Errorf("deepagents event error: %v", event.Err)
+			aborted = true
 
 			// 用户主动中止（停止按钮，或同一会话新请求抢占上一个 run）时 ctx 被取消：
 			// 这不是执行失败，与 tryPlanExecute 保持一致给出中性提示，避免把「已停止」
@@ -1052,14 +1117,44 @@ func runDeepAgents(ctx context.Context, stockAiAgent *StockAiAgent, messages []*
 			}
 
 			if mv.IsStreaming && mv.MessageStream != nil {
-				processAdkMessageStream(ctx, mv.MessageStream, mv.Role, mv.ToolName, ch, &fullResponse)
+				run.merge(processAdkMessageStream(ctx, mv.MessageStream, mv.Role, mv.ToolName, ch, &fullResponse))
 			} else if mv.Message != nil {
-				processAdkMessage(ctx, mv.Message, mv.Role, mv.ToolName, ch, &fullResponse)
+				run.merge(processAdkMessage(ctx, mv.Message, mv.Role, mv.ToolName, ch, &fullResponse))
 			}
 		}
 	}
 
 	if fullResponse.Len() != 0 {
+		// 收尾保护：流被掐断 / 输出预算耗尽 / 全程没有结束标记时，直接归档会让
+		// 用户和下一轮 AI 都把半截正文当成完整分析（「执行到一半就结束」即如此）。
+		// 先提示用户，再续跑一次把结论补完；续跑失败也保留原文，绝不丢内容。
+		if !aborted && run.looksTruncated() {
+			reason := run.truncationReason()
+			logger.SugaredLogger.Warnf("deepagents reply looks truncated (%s): written=%d finish=%q stream_errors=%d, continuing once",
+				reason, fullResponse.Len(), run.FinishReason, run.StreamErrors)
+			safeSend(ch, &schema.Message{
+				Role:             schema.Assistant,
+				Content:          "",
+				ReasoningContent: fmt.Sprintf("[STEP]⚠️ %s，正在续跑补全结论…\n", reason),
+			})
+			cont := continueAdkRun(ctx, runner, messages, fullResponse.String(), ch, &fullResponse)
+			if cont.ContentBytes > 0 {
+				logger.SugaredLogger.Infof("deepagents continuation appended %d bytes (finish=%q)", cont.ContentBytes, cont.FinishReason)
+				safeSend(ch, &schema.Message{
+					Role:             schema.Assistant,
+					Content:          "",
+					ReasoningContent: "[STEP]✅ 已续写补全，分析完成。\n",
+				})
+			} else {
+				logger.SugaredLogger.Warnf("deepagents continuation produced no content; keep partial reply")
+				safeSend(ch, &schema.Message{
+					Role:             schema.Assistant,
+					Content:          "",
+					ReasoningContent: "[STEP]⚠️ 续跑未产生新内容，已保留现有分析。\n",
+				})
+			}
+		}
+
 		final := fullResponse.String()
 		// 推荐记录自动保存（默认开启，异步执行避免行情拉取阻塞收尾）：见 auto_recommend_saver.go
 		go autoSaveRecommendRecords(ctx, question, final)
@@ -1117,6 +1212,9 @@ func tryPlanExecute(ctx context.Context, stockAiAgent *StockAiAgent, messages []
 	var fullResponse strings.Builder
 	stepCount := 0
 	lastPhase := ""
+	// run 汇总本轮所有模型调用的结束状态；aborted 表示已给用户明确错误提示
+	var run adkRunOutcome
+	aborted := false
 
 	for {
 		event, ok := iter.Next()
@@ -1129,6 +1227,7 @@ func tryPlanExecute(ctx context.Context, stockAiAgent *StockAiAgent, messages []
 
 		if event.Err != nil {
 			logger.SugaredLogger.Errorf("agent event error: %v", event.Err)
+			aborted = true
 
 			// context 已超时或被取消：降级到 React 只会复用同一失效 context 立即失败
 			// （表现为误导性的"❌ React Agent 调用失败：context deadline exceeded"），
@@ -1227,14 +1326,42 @@ func tryPlanExecute(ctx context.Context, stockAiAgent *StockAiAgent, messages []
 			}
 
 			if mv.IsStreaming && mv.MessageStream != nil {
-				processAdkMessageStream(ctx, mv.MessageStream, mv.Role, mv.ToolName, ch, &fullResponse)
+				run.merge(processAdkMessageStream(ctx, mv.MessageStream, mv.Role, mv.ToolName, ch, &fullResponse))
 			} else if mv.Message != nil {
-				processAdkMessage(ctx, mv.Message, mv.Role, mv.ToolName, ch, &fullResponse)
+				run.merge(processAdkMessage(ctx, mv.Message, mv.Role, mv.ToolName, ch, &fullResponse))
 			}
 		}
 	}
 
 	if fullResponse.Len() != 0 {
+		// 收尾保护（与 runDeepAgents 同一策略）：截断时先提示再续跑一次，失败保留原文。
+		if !aborted && run.looksTruncated() {
+			reason := run.truncationReason()
+			logger.SugaredLogger.Warnf("plan-execute reply looks truncated (%s): written=%d finish=%q stream_errors=%d, continuing once",
+				reason, fullResponse.Len(), run.FinishReason, run.StreamErrors)
+			safeSend(ch, &schema.Message{
+				Role:             schema.Assistant,
+				Content:          "",
+				ReasoningContent: fmt.Sprintf("[STEP]⚠️ %s，正在续跑补全结论…\n", reason),
+			})
+			cont := continueAdkRun(ctx, runner, messages, fullResponse.String(), ch, &fullResponse)
+			if cont.ContentBytes > 0 {
+				logger.SugaredLogger.Infof("plan-execute continuation appended %d bytes (finish=%q)", cont.ContentBytes, cont.FinishReason)
+				safeSend(ch, &schema.Message{
+					Role:             schema.Assistant,
+					Content:          "",
+					ReasoningContent: "[STEP]✅ 已续写补全，分析完成。\n",
+				})
+			} else {
+				logger.SugaredLogger.Warnf("plan-execute continuation produced no content; keep partial reply")
+				safeSend(ch, &schema.Message{
+					Role:             schema.Assistant,
+					Content:          "",
+					ReasoningContent: "[STEP]⚠️ 续跑未产生新内容，已保留现有分析。\n",
+				})
+			}
+		}
+
 		final := fullResponse.String()
 		// 推荐记录自动保存（默认开启，异步执行避免行情拉取阻塞收尾）：见 auto_recommend_saver.go
 		go autoSaveRecommendRecords(ctx, question, final)
@@ -1470,6 +1597,9 @@ func runReactWithAgent(ctx context.Context, reactAgent *react.Agent, messages []
 				}
 				router.flushEOF()
 				logger.SugaredLogger.Errorf("failed to recv: %v", err)
+				if trace := AgentTurnTraceFromContext(ctx); trace != nil {
+					trace.RecordStreamError(err)
+				}
 				safeSend(ch, &schema.Message{
 					Role:    schema.Assistant,
 					Content: fmt.Sprintf("❌ 接收消息失败：%v", err),
@@ -1489,6 +1619,9 @@ func runReactWithAgent(ctx context.Context, reactAgent *react.Agent, messages []
 					router.onToolResult()
 				}
 				if msg.ResponseMeta != nil && msg.ResponseMeta.FinishReason != "" {
+					if trace := AgentTurnTraceFromContext(ctx); trace != nil {
+						trace.RecordFinishReason(msg.ResponseMeta.FinishReason)
+					}
 					router.onFinishReason(msg.ResponseMeta.FinishReason)
 				}
 			}
@@ -1664,7 +1797,32 @@ func processMessageFuture(msgFuture react.MessageFuture, ch chan *schema.Message
 	}
 }
 
-func processAdkMessageStream(ctx context.Context, sr *schema.StreamReader[*schema.Message], role schema.RoleType, toolName string, ch chan *schema.Message, fullResponse *strings.Builder) {
+// adkMessageOutcome 汇总一条 adk 输出流（或单条非流式消息）的处理结果。
+//
+// 存在的理由：sr.Recv() 的错误此前一律被静默 break，导致「流被掐断」与「模型正常收尾」
+// 在日志里完全同形——「正文只写一半却记为 complete」这类故障正是这样被隐藏的。
+type adkMessageOutcome struct {
+	Chunks       int
+	ContentBytes int
+	// FinishReason 最后见到的非空 finish_reason（可能为空：部分中转不回传）
+	FinishReason string
+	SawFinish    bool
+	// Err 非 io.EOF 的接收错误；nil 表示流正常结束
+	Err error
+}
+
+// recvEnd 归一化 sr.Recv() 的结束原因：io.EOF 表示流正常结束（返回 nil），
+// 其余（连接重置、超时、SSE 半截）原样返回，供上层判断是否被截断。
+func recvEnd(err error) error {
+	if err == nil || errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
+func processAdkMessageStream(ctx context.Context, sr *schema.StreamReader[*schema.Message], role schema.RoleType, toolName string, ch chan *schema.Message, fullResponse *strings.Builder) adkMessageOutcome {
+	var out adkMessageOutcome
+
 	// 工具结果流聚合：流式工具（如 execute）的输出按行推送，每个分片都是一条
 	// Tool 消息；若逐条转发，前端会刷出大量 "✅ xxx 返回结果（N字）" 中间步骤。
 	// 此处聚合整条流，结束后只发送一条汇总（总字数），不再逐步上报中间结果。
@@ -1674,6 +1832,14 @@ func processAdkMessageStream(ctx context.Context, sr *schema.StreamReader[*schem
 		for {
 			msg, err := sr.Recv()
 			if err != nil {
+				out.Err = recvEnd(err)
+				if out.Err != nil {
+					if trace := AgentTurnTraceFromContext(ctx); trace != nil {
+						trace.RecordStreamError(out.Err)
+					}
+					logger.SugaredLogger.Warnf("adk tool stream interrupted: tool=%s bytes=%d err=%v",
+						toolName, totalLen, out.Err)
+				}
 				break
 			}
 			if msg == nil {
@@ -1685,7 +1851,12 @@ func processAdkMessageStream(ctx context.Context, sr *schema.StreamReader[*schem
 					preview.WriteString(msg.Content)
 				}
 			}
+			if msg.ResponseMeta != nil && msg.ResponseMeta.FinishReason != "" {
+				out.FinishReason = msg.ResponseMeta.FinishReason
+				out.SawFinish = true
+			}
 		}
+		out.ContentBytes = totalLen
 		if totalLen > 0 {
 			safeSend(ch, &schema.Message{
 				Role:             schema.Assistant,
@@ -1695,23 +1866,123 @@ func processAdkMessageStream(ctx context.Context, sr *schema.StreamReader[*schem
 			fmt.Printf("\n[ToolResult] %s:\n%s\n", toolName, truncateString(preview.String(), 300))
 		}
 		logger.SugaredLogger.Debugf("processAdkMessageStream tool result aggregated: tool=%s total_len=%d", toolName, totalLen)
-		return
+		return out
 	}
 
 	for {
 		msg, err := sr.Recv()
 		if err != nil {
+			out.Err = recvEnd(err)
+			if out.Err != nil {
+				if trace := AgentTurnTraceFromContext(ctx); trace != nil {
+					trace.RecordStreamError(out.Err)
+				}
+				// 已收分片数 + 已写正文字节数 + 最后 finish_reason 打在同一行：
+				// 这三个数才能区分「网络掐断」与「输出预算耗尽」。
+				logger.SugaredLogger.Warnf("adk stream interrupted: role=%s tool=%s chunks=%d content_bytes=%d written=%d last_finish=%q err=%v",
+					role, toolName, out.Chunks, out.ContentBytes, fullResponse.Len(), out.FinishReason, out.Err)
+			} else {
+				logger.SugaredLogger.Debugf("adk stream closed: role=%s tool=%s chunks=%d content_bytes=%d last_finish=%q",
+					role, toolName, out.Chunks, out.ContentBytes, out.FinishReason)
+			}
 			break
 		}
 		if msg == nil {
 			continue
 		}
+		out.Chunks++
+		if msg.Content != "" {
+			out.ContentBytes += len(msg.Content)
+		}
+		if msg.ResponseMeta != nil && msg.ResponseMeta.FinishReason != "" {
+			out.FinishReason = msg.ResponseMeta.FinishReason
+			out.SawFinish = true
+			if trace := AgentTurnTraceFromContext(ctx); trace != nil {
+				trace.RecordFinishReason(msg.ResponseMeta.FinishReason)
+			}
+		}
 		handleAdkMessage(ctx, msg, role, toolName, ch, fullResponse)
+	}
+	return out
+}
+
+func processAdkMessage(ctx context.Context, msg *schema.Message, role schema.RoleType, toolName string, ch chan *schema.Message, fullResponse *strings.Builder) adkMessageOutcome {
+	var out adkMessageOutcome
+	if msg == nil {
+		return out
+	}
+	out.Chunks = 1
+	out.ContentBytes = len(msg.Content)
+	if msg.ResponseMeta != nil && msg.ResponseMeta.FinishReason != "" {
+		out.FinishReason = msg.ResponseMeta.FinishReason
+		out.SawFinish = true
+		if trace := AgentTurnTraceFromContext(ctx); trace != nil {
+			trace.RecordFinishReason(msg.ResponseMeta.FinishReason)
+		}
+	}
+	handleAdkMessage(ctx, msg, role, toolName, ch, fullResponse)
+	return out
+}
+
+// adkRunOutcome 汇总一次 agent 运行内所有模型调用（多轮工具循环）的结束状态。
+type adkRunOutcome struct {
+	Streams      int
+	ContentBytes int
+	FinishReason string
+	SawFinish    bool
+	StreamErrors int
+	// Err 最后一次流接收错误（非 io.EOF），用于区分网络中断与正常收尾
+	Err error
+}
+
+func (o *adkRunOutcome) merge(m adkMessageOutcome) {
+	if m.Chunks == 0 && m.ContentBytes == 0 && m.Err == nil && !m.SawFinish {
+		return
+	}
+	o.Streams++
+	o.ContentBytes += m.ContentBytes
+	if m.SawFinish {
+		o.SawFinish = true
+		o.FinishReason = m.FinishReason
+	}
+	if m.Err != nil {
+		o.StreamErrors++
+		o.Err = m.Err
 	}
 }
 
-func processAdkMessage(ctx context.Context, msg *schema.Message, role schema.RoleType, toolName string, ch chan *schema.Message, fullResponse *strings.Builder) {
-	handleAdkMessage(ctx, msg, role, toolName, ch, fullResponse)
+// looksTruncated 判断本次运行是否「像被截断」而不是正常收尾。
+//
+// 三级信号，按可信度从高到低：
+//   - 流接收错误（连接重置/超时/SSE 半截）：最硬的证据，直接判定中断；
+//   - finish_reason=length/max_tokens：输出预算耗尽，正文必然不完整；
+//   - 全程没有收到任何 finish_reason：无法证明正常收尾（合规的 OpenAI 兼容接口
+//     在终轮会回 stop），按可疑处理。
+//
+// 有正文才判：没有正文时交给上层原有逻辑（报错提示/空回复处理）。
+func (o adkRunOutcome) looksTruncated() bool { return o.truncationReason() != "" }
+
+// truncationReason 返回截断原因的简短描述，未判定为截断时返回空串。
+func (o adkRunOutcome) truncationReason() string {
+	if o.ContentBytes == 0 {
+		return ""
+	}
+	if o.Err != nil {
+		return fmt.Sprintf("流式输出中断：%v", o.Err)
+	}
+	switch o.FinishReason {
+	case "length", "max_tokens":
+		return "模型输出达到长度上限（finish_reason=" + o.FinishReason + "）"
+	case "tool_calls":
+		// 最后一轮停在工具调用上：模型还要继续干活，却没有后续助手回复
+		return "模型在工具调用后未收尾（finish_reason=tool_calls）"
+	case "stop":
+		return ""
+	}
+	if !o.SawFinish {
+		return "未收到结束标记（finish_reason 缺失）"
+	}
+	return ""
 }
 
 func handleAdkMessage(ctx context.Context, msg *schema.Message, role schema.RoleType, toolName string, ch chan *schema.Message, fullResponse *strings.Builder) {
