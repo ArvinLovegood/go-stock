@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"go-stock/backend/agent/compact"
 	"strings"
 	"time"
 
@@ -204,7 +205,7 @@ func buildToolResultSummaryMsg(toolName, result string, elapsed time.Duration) s
 	}
 	preview := strings.TrimSpace(result)
 	// 去除元数据前缀
-	if meta, body := splitToolMetadataPrefix(preview); len(meta) > 0 {
+	if meta, body := compact.SplitMetadataPrefix(preview); len(meta) > 0 {
 		preview = strings.TrimSpace(body)
 	}
 	// 压缩到单行并清理 markdown 语法字符，避免污染前端思考区渲染

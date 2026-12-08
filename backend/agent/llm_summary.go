@@ -48,7 +48,7 @@ var llmSummaryTimeout = 30 * time.Second
 //
 // 触发条件：工具结果正文 > 4000 token（由 trimToolResult 判断）。
 // 摘要要求：保留具体数字与关键指标，500 字以内。
-// 失败处理：返回空字符串，调用方降级到 smartContentCompress 规则压缩。
+// 失败处理：返回空字符串，调用方降级到 compact.CompressText 规则压缩。
 //
 // 入参 content 为已分离元数据前缀的正文。
 func llmSummarizeToolResult(ctx context.Context, content string) string {

@@ -4,6 +4,7 @@ package agent
 
 import (
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,12 +23,18 @@ const (
 	testUsrTemplateContent = "# 任务：超短线自适应精选（v7·模式自动选择）\n请按情绪周期与封单质量打分，输出候选标的与置信度。"
 )
 
-// setupTemplateBacktestDB 用内存库替换全局 db.Dao，并在测试结束后恢复。
+// templateBacktestDBSeq 给每个用例实例一个独立的内存库名。
+// 只用 t.Name() 不够：同一进程内 -count=N 重跑同名用例会落在同一个共享缓存库上，
+// 固定 ID 的种子数据第二次插入直接 UNIQUE 冲突（这就是此前 -count>=2 必挂的原因）。
+var templateBacktestDBSeq atomic.Uint64
+
+// setupTemplateBacktestDB 用一次性内存库替换全局 db.Dao，测试结束后恢复并关库。
 func setupTemplateBacktestDB(t *testing.T) {
 	t.Helper()
+	dsn := fmt.Sprintf("file:template_backtest_user_%s_%d?mode=memory&cache=shared", t.Name(), templateBacktestDBSeq.Add(1))
 	gdb, err := gorm.Open(sqlite.New(sqlite.Config{
 		DriverName: "sqlite",
-		DSN:        fmt.Sprintf("file:template_backtest_user_%s?mode=memory&cache=shared", t.Name()),
+		DSN:        dsn,
 	}), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("打开内存库失败: %v", err)
@@ -46,6 +53,10 @@ func setupTemplateBacktestDB(t *testing.T) {
 		promptTemplateListCache.Lock()
 		promptTemplateListCache.items, promptTemplateListCache.loadedAt = oldItems, oldAt
 		promptTemplateListCache.Unlock()
+		// 关掉连接池，共享缓存的内存库随之释放，不给下一轮留残局。
+		if sqlDB, err := gdb.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
 	})
 }
 
