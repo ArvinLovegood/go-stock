@@ -978,7 +978,7 @@ onUnmounted(() => {
         </n-grid-item>
         <n-grid-item>
           <n-form-item label="价格">
-            <n-input-number v-model:value="formData.Price" :precision="2" :min="0" style="width: 100%" />
+            <n-input-number v-model:value="formData.Price" :precision="2" style="width: 100%" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item>
@@ -1068,7 +1068,7 @@ onUnmounted(() => {
         </n-grid-item>
         <n-grid-item>
           <n-form-item label="价格">
-            <n-input-number v-model:value="formData.Price" :precision="2" :min="0" style="width: 100%" />
+            <n-input-number v-model:value="formData.Price" :precision="2" style="width: 100%" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item>

@@ -425,7 +425,13 @@ func createChatModel(ctx context.Context, aiConfig data.AIConfig) (model.ToolCal
 		} else {
 			cfg.MaxTokens = outputMaxTokens
 		}
-		return einoopenai.NewChatModel(ctx, cfg)
+		cm, err := einoopenai.NewChatModel(ctx, cfg)
+		if err != nil {
+			return nil, err
+		}
+		// OpenAI 兼容中转（如 Cockpit Tools）常把请求转成 strict function calling，
+		// 对参数 schema 顶层做严格校验；这里统一清洗，规避 Invalid Schema 报错（issue #196）。
+		return &openAIToolSchemaNormalizer{ToolCallingChatModel: cm}, nil
 	}
 }
 

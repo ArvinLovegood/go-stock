@@ -105,7 +105,11 @@ type Settings struct {
 	EnablePushNews         bool   `json:"enablePushNews"`
 	EnableOnlyPushRedNews  bool   `json:"enableOnlyPushRedNews"`
 	SponsorCode            string `json:"sponsorCode"`
-	HttpProxy              string `json:"httpProxy"`
+	// FinCalApiKey fincalapi.com 美股休市检测接口的 API Key（可选）。
+	// 该服务自 2026-06-20 起要求鉴权，无 Key 请求返回 401/403，会导致休市判断静默失效。
+	// 留空时保持旧的无鉴权请求行为（兼容自建/免费源），仅记录告警。
+	FinCalApiKey string `json:"finCalApiKey" gorm:"column:fin_cal_api_key"`
+	HttpProxy    string `json:"httpProxy"`
 	HttpProxyEnabled       bool   `json:"httpProxyEnabled"`
 	// HttpProxyMode 全局 HttpProxy 的作用范围：overseas=仅国外站点与数据走代理（默认，
 	// 国内数据源保持直连）；global=所有请求走代理（旧行为）。空值按 overseas 处理。
@@ -496,6 +500,7 @@ func UpdateConfig(s *SettingConfig) string {
 			"enable_push_news":              s.EnablePushNews,
 			"enable_only_push_red_news":     s.EnableOnlyPushRedNews,
 			"sponsor_code":                  s.SponsorCode,
+			"fin_cal_api_key":               s.FinCalApiKey,
 			"http_proxy":                    s.HttpProxy,
 			"http_proxy_enabled":            s.HttpProxyEnabled,
 			"http_proxy_mode":               s.HttpProxyMode,

@@ -166,6 +166,7 @@ const formValue = ref({
   tdxUnusualNotify: false,
   enableOnlyPushRedNews: false,
   sponsorCode: "",
+  finCalApiKey: "",
   httpProxy:"",
   httpProxyEnabled:false,
   binanceProxy:"",
@@ -343,6 +344,7 @@ onMounted(() => {
     formValue.value.tdxUnusualNotify = res.tdxUnusualNotify === true
     formValue.value.enableOnlyPushRedNews = res.enableOnlyPushRedNews
     formValue.value.sponsorCode = res.sponsorCode
+    formValue.value.finCalApiKey = res.finCalApiKey || ""
     formValue.value.httpProxy=res.httpProxy;
     formValue.value.httpProxyEnabled=res.httpProxyEnabled;
     formValue.value.httpProxyMode=res.httpProxyMode || "overseas";
@@ -540,6 +542,7 @@ function saveConfig() {
     tdxUnusualNotify: formValue.value.tdxUnusualNotify,
     enableOnlyPushRedNews: formValue.value.enableOnlyPushRedNews,
     sponsorCode: formValue.value.sponsorCode,
+    finCalApiKey: formValue.value.finCalApiKey,
     httpProxy:formValue.value.httpProxy,
     httpProxyEnabled:formValue.value.httpProxyEnabled,
     httpProxyMode:formValue.value.httpProxyMode || "overseas",
@@ -854,6 +857,7 @@ function importConfig() {
       formValue.value.tdxUnusualNotify = config.tdxUnusualNotify === true
       formValue.value.enableOnlyPushRedNews = config.enableOnlyPushRedNews
       formValue.value.sponsorCode = config.sponsorCode
+      formValue.value.finCalApiKey = config.finCalApiKey || ""
       formValue.value.httpProxy=config.httpProxy
       formValue.value.httpProxyEnabled=config.httpProxyEnabled
       formValue.value.httpProxyMode=config.httpProxyMode || "overseas"
@@ -1125,6 +1129,19 @@ function deletePrompt(ID) {
                   </n-gradient-text>
                 </template>
               </n-tooltip>
+            </n-form-item-gi>
+
+            <n-form-item-gi :span="24" path="finCalApiKey" label="FinCal API Key（美股休市检测，可选）：">
+              <n-input-group>
+                <n-input type="password" show-password-on="click" placeholder="fincalapi.com 的 API Key，留空则休市检测不可用"
+                         v-model:value="formValue.finCalApiKey" clearable />
+              </n-input-group>
+              <template #help>
+                <span style="font-size:12px;opacity:.75">
+                  用于判断美股当天是否休市。该服务自 2026-06-20 起需鉴权，未填写时休市检测将失效（美股按交易日处理）。
+                  <a href="https://fincalapi.com/auth.html" target="_blank" style="color:#63e2b7">免费申请 Key</a>
+                </span>
+              </template>
             </n-form-item-gi>
 
             <n-form-item-gi :span="24" path="sponsorCode" class="sponsor-code-item">

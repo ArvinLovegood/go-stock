@@ -3336,6 +3336,7 @@ export namespace data {
 	    enablePushNews: boolean;
 	    enableOnlyPushRedNews: boolean;
 	    sponsorCode: string;
+	    finCalApiKey: string;
 	    httpProxy: string;
 	    httpProxyEnabled: boolean;
 	    httpProxyMode: string;
@@ -3458,6 +3459,7 @@ export namespace data {
 	        this.enablePushNews = source["enablePushNews"];
 	        this.enableOnlyPushRedNews = source["enableOnlyPushRedNews"];
 	        this.sponsorCode = source["sponsorCode"];
+	        this.finCalApiKey = source["finCalApiKey"];
 	        this.httpProxy = source["httpProxy"];
 	        this.httpProxyEnabled = source["httpProxyEnabled"];
 	        this.httpProxyMode = source["httpProxyMode"];

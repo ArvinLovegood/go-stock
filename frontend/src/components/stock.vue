@@ -4235,7 +4235,7 @@ watch([tdxAmountFilter, filteredTdxTransactionList], () => {
       <n-grid :cols="2" :x-gap="12">
         <n-gi>
           <n-form-item label="股票成本" path="costPrice">
-            <n-input-number v-model:value="formModel.costPrice" min="0" clearable placeholder="请输入股票成本" style="width: 100%">
+            <n-input-number v-model:value="formModel.costPrice" clearable placeholder="请输入股票成本（支持负数，如送股除权后的负成本）" style="width: 100%">
               <template #suffix>
                 {{ formModel.code.indexOf("hk") >= 0 ? "HK$" : "¥" }}
               </template>
