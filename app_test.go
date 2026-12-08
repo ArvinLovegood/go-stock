@@ -163,7 +163,8 @@ func TestGetLatestTradingDay(t *testing.T) {
 // runtime "concurrent map writes" fatal；修复后应通过 -race 检测。
 // 运行：go test -race -run TestSponsorInfoRace -count=1 .
 func TestSponsorInfoRace(t *testing.T) {
-	app := &App{}
+	// 必须走 NewApp：服务通过 app 反向引用访问共享状态，零值 App 不可用
+	app := NewApp()
 	raw := []byte(`{"vipLevel":2,"expireDate":"2027-12-31","winDownUrl":"https://example.com/go-stock.exe","macDownUrl":"https://example.com/go-stock.zip","linuxDownUrl":"https://example.com/go-stock"}`)
 
 	var wg sync.WaitGroup
