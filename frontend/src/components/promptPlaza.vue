@@ -594,7 +594,13 @@ async function showCreateModal() {
   createModal.category = ''
   createModal.tags = ''
   createModal.isPublic = true
-  createModal.vipOnly = !!(currentUser.value && currentUser.value.vipLevel > 0 && currentUser.value.vipExpireAt && new Date(currentUser.value.vipExpireAt) > new Date())
+  // VIP 专属预勾选走统一判定（本地赞助码为硬门槛），与全站口径一致
+  try {
+    const vipInfo = await getEffectiveVip()
+    createModal.vipOnly = !!(vipInfo && vipInfo.active && (Number(vipInfo.vipLevel) || 0) > 0)
+  } catch (e) {
+    createModal.vipOnly = false
+  }
   createModal.show = true
 }
 

@@ -12,6 +12,7 @@ import {
   PromptPlazaRequest
 } from "../../wailsjs/go/main/App";
 import { EventsEmit } from "../../wailsjs/runtime";
+import { getEffectiveVip } from '../utils/vipStatus'
 import {NButton, NInput, NTag, NText, NSwitch, useMessage, useNotification,useDialog, NModal, NCard, NForm, NFormItem, NSpace, NPopover, NTable, NTooltip, NStatistic, NGrid, NGridItem, NDivider, NGradientText, NAlert, NSelect} from "naive-ui";
 import * as echarts from 'echarts';
 import { MdEditor, MdPreview } from 'md-editor-v3'
@@ -314,17 +315,11 @@ function deletePromptTemplate(id) {
 }
 
 async function checkUserIsVip() {
-  const token = localStorage.getItem('promptPlazaToken')
-  if (!token) return false
+  // 统一走 VIP helper：本地赞助码为硬门槛，服务端账号 VIP 不再单独放行，
+  // 与全站其余门控点口径一致（避免"没填赞助码却能设 VIP 专属提示词"）。
   try {
-    // 走 Go 后端代理，避免浏览器直连广场接口被跨域/ATS 拦截（与提示词广场页保持一致）
-    const resp = await PromptPlazaRequest('GET', promptPlazaApiBase.value, '/user/me', null, '', token)
-    if (resp.code === 0 && resp.data) {
-      const user = resp.data
-      if (user.vipLevel > 0 && user.vipExpireAt) {
-        return new Date(user.vipExpireAt) > new Date()
-      }
-    }
+    const r = await getEffectiveVip()
+    return !!r?.active && (Number(r?.vipLevel) || 0) > 0
   } catch (e) { /* ignore */ }
   return false
 }

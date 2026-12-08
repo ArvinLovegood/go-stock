@@ -7,10 +7,14 @@
  * - 广场服务端已有权威校验：POST /user/vip 由服务端解密赞助码（客户端提交值仅作参考），
  *   GET /user/me 返回服务端裁定的 vipLevel / vipExpireAt。客户端不持有服务端私钥，无法伪造。
  *
- * 判定优先级（对应 product 决策「联网强校验 + 断网回退本地」）：
- *   1. 有广场 token 且 /user/me 返回有效 VIP（vipLevel>0 且未过期）→ 采用服务端结果（强校验生效）
- *   2. 服务端明确返回 vipLevel=0 → 回退本地（兼容「已登录但未同步赞助码」的用户，source=local-unsynced）
- *   3. 无 token / 网络失败 / 接口报错 / 超时 → 回退本地离线结果（source=local）
+ * 判定优先级（2026-12-07 修订：本地赞助码为第一道硬门槛）：
+ *   0. 先做本地校验；本地无有效赞助码（未填/解密失败/过期）→ 直接判非 VIP，
+ *      不再用服务端账号状态放行。原因：服务端账号 VIP 与本地赞助码是两套独立来源，
+ *      账号可能因历史同步/试用等带有 VIP，但用户当前并未持有/填写赞助码，
+ *      仅凭账号状态放行会出现「没填赞助码却能用 VIP」。
+ *   1. 本地赞助码有效 + 有广场 token + /user/me 返回有效 VIP → 采用服务端结果（强校验，防篡改）
+ *   2. 本地赞助码有效 + 服务端明确 vipLevel=0 → 回退本地（source=local-unsynced）
+ *   3. 本地赞助码有效 + 无 token / 网络失败 / 接口报错 / 超时 → 回退本地离线结果（source=local）
  *
  * 防改系统时间的局限：
  * - 若服务端响应含 active 字段，直接信任服务端判定（真防改时间）。
@@ -69,9 +73,14 @@ function parseExpireAt(value) {
  * 返回 { active, reason }。
  */
 function evaluateServerVip(data) {
-  // 服务端显式给出 active（最权威，不受本地时间影响）
-  if (typeof data.active === 'boolean') {
-    return data.active
+  // 服务端显式给出权威判定（最权威，不受本地时间影响）。
+  // 注意：服务端 /user/me 实际返回的是 isVip（不是 active），两处都要认，
+  // 否则会退化成「只用本地时间比对 vipExpireAt」，改系统时间仍可绕过。
+  const serverActive = typeof data.isVip === 'boolean'
+    ? data.isVip
+    : (typeof data.active === 'boolean' ? data.active : null)
+  if (serverActive !== null) {
+    return serverActive
       ? { active: true, reason: '' }
       : { active: false, reason: '服务端判定 VIP 未生效或已到期' }
   }
@@ -152,6 +161,15 @@ export async function getEffectiveVip() {
   inflight = (async () => {
     let timerHandle = null
     try {
+      // 第一道硬门槛：本地赞助码必须有效。本地无有效赞助码时直接判非 VIP，
+      // 绝不用服务端账号 VIP 放行（账号 VIP 与本地赞助码是两套独立来源）。
+      const local = await safeLocalVip('local')
+      if (!local.active || (Number(local.vipLevel) || 0) <= 0) {
+        // 附上本地原因，便于「关于页」解释为何没生效（如"未配置赞助码"）
+        return { ...local, reason: local.reason || '本地未配置有效赞助码' }
+      }
+
+      // 本地赞助码有效后才做联网强校验（防篡改本地时间/状态）。
       // 硬超时：联网失败不应拖垮门控点；超时后必须清理定时器，避免频繁门控调用累积悬挂 timer
       const timer = new Promise((_, reject) => {
         timerHandle = setTimeout(() => reject(new Error('VIP 联网校验超时')), VIP_ONLINE_TIMEOUT_MS)
@@ -159,21 +177,16 @@ export async function getEffectiveVip() {
       const server = await Promise.race([queryServerVip(), timer])
       if (server && !server.noServerVip) {
         // /user/me 不返回赞助起止时间等展示字段，用本地解密结果补齐（仅展示用，判定仍以服务端为准）
-        try {
-          const local = await GetEffectiveSponsorVip()
-          return {
-            ...server,
-            user: server.user || String(local?.user ?? ''),
-            startTime: server.startTime || String(local?.startTime ?? ''),
-            endTime: server.endTime || String(local?.endTime ?? ''),
-            authTime: server.authTime || String(local?.authTime ?? '')
-          }
-        } catch (_) {
-          return server
+        return {
+          ...server,
+          user: server.user || local.user,
+          startTime: server.startTime || local.startTime,
+          endTime: server.endTime || local.endTime,
+          authTime: server.authTime || local.authTime
         }
       }
-      // 无 token / 服务端无记录 / 异常 → 回退本地
-      return await safeLocalVip(server?.noServerVip ? 'local-unsynced' : 'local')
+      // 无 token / 服务端无记录 / 异常 → 回退本地（本地赞助码已验证有效）
+      return { ...local, source: server?.noServerVip ? 'local-unsynced' : 'local' }
     } catch (_) {
       return await safeLocalVip('local')
     } finally {
