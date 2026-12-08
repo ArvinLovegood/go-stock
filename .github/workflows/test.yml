@@ -36,6 +36,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          # 与 main.yml 的 Wails 构建保持一致，避免两套流程使用不同 Node 版本
+          node-version: '22.22.2'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # main.go 使用 go:embed frontend/dist；frontend/dist 被 .gitignore 忽略，
+      # 因此 Go 校验前必须先生成前端产物，否则 go vet/go test 加载根包就会失败。
+      - name: Install frontend dependencies
+        working-directory: frontend
+        shell: bash
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        shell: bash
+        run: npm run build
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
