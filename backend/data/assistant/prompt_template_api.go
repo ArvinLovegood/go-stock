@@ -4,12 +4,26 @@ package assistant
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"strings"
 
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
 )
+
+// OnPromptTemplateChanged 在模板新增/更新/删除后触发，参数是受影响的模板 ID。
+//
+// 由上层（agent 包）注册缓存失效逻辑：agent 侧对模板内容做了 5 分钟 TTL 缓存，
+// 外部（本地 API、MCP、桌面端编辑）改完模板若不失效缓存，AI 会继续用旧提示词。
+// 用钩子而不是让本包依赖 agent，避免形成反向依赖。
+var OnPromptTemplateChanged func(id int)
+
+func notifyPromptTemplateChanged(id int) {
+	if OnPromptTemplateChanged != nil && id > 0 {
+		OnPromptTemplateChanged(id)
+	}
+}
 
 type PromptTemplateApi struct {
 }
@@ -88,17 +102,18 @@ func (t PromptTemplateApi) AddPrompt(template models.PromptTemplate) string {
 	var tmp models.PromptTemplate
 	db.Dao.Model(&models.PromptTemplate{}).Where("id=?", template.ID).First(&tmp)
 	if tmp.ID == 0 {
-		err := db.Dao.Model(&models.PromptTemplate{}).Create(&models.PromptTemplate{
+		created := &models.PromptTemplate{
 			Content: template.Content,
 			Name:    template.Name,
 			Type:    template.Type,
 			Version: 1,
-		}).Error
+		}
+		err := db.Dao.Model(&models.PromptTemplate{}).Create(created).Error
 		if err != nil {
 			return "添加失败"
-		} else {
-			return "添加成功"
 		}
+		notifyPromptTemplateChanged(created.ID)
+		return "添加成功"
 	} else {
 		// 版本号：内容变更才自增（存量记录 Version 可能为 0，视为 1 起算）。
 		// 用 map 更新以避免 gorm 忽略零值（struct updates 会跳过空串/0）。
@@ -120,9 +135,9 @@ func (t PromptTemplateApi) AddPrompt(template models.PromptTemplate) string {
 		err := db.Dao.Model(&models.PromptTemplate{}).Where("id=?", template.ID).Updates(updates).Error
 		if err != nil {
 			return "更新失败"
-		} else {
-			return "更新成功"
 		}
+		notifyPromptTemplateChanged(template.ID)
+		return "更新成功"
 	}
 }
 
@@ -134,10 +149,87 @@ func (t PromptTemplateApi) DelPrompt(Id uint) string {
 		if err != nil {
 			return "删除失败"
 		} else {
+			notifyPromptTemplateChanged(int(template.ID))
 			return "删除成功"
 		}
 	}
 	return "模板信息不存在"
+}
+
+// GetPromptTemplateRecord 按 ID 读取完整记录，不存在时返回 nil。
+// 与 GetPromptTemplateByID（只返回正文并打 Info 日志）相比，本方法用于需要
+// 名称/类型/版本/时间戳的结构化场景（本地 API、MCP）。
+func (t PromptTemplateApi) GetPromptTemplateRecord(id int) *models.PromptTemplate {
+	if id <= 0 {
+		return nil
+	}
+	var prompt models.PromptTemplate
+	if err := db.Dao.First(&prompt, id).Error; err != nil {
+		return nil
+	}
+	return &prompt
+}
+
+// SavePromptTemplate 新建或更新模板，返回落库后的完整记录。
+//
+//   - ID 为 0：新建，Version 从 1 开始，Name 必填；
+//   - ID > 0：更新，只有 Content 变化才让 Version 自增；Name/Type 传空表示保持不变。
+//
+// 与 AddPrompt 的差异只在于返回结构化结果（含新 ID 与版本），供本地 API 使用；
+// AddPrompt 的中文返回串语义保持不变。
+func (t PromptTemplateApi) SavePromptTemplate(template models.PromptTemplate) (*models.PromptTemplate, error) {
+	name := strings.TrimSpace(template.Name)
+
+	if template.ID == 0 {
+		if name == "" {
+			return nil, fmt.Errorf("模板名称不能为空")
+		}
+		rec := models.PromptTemplate{
+			Name:    name,
+			Content: template.Content,
+			Type:    strings.TrimSpace(template.Type),
+			Version: 1,
+		}
+		if err := db.Dao.Create(&rec).Error; err != nil {
+			return nil, err
+		}
+		notifyPromptTemplateChanged(rec.ID)
+		return &rec, nil
+	}
+
+	var cur models.PromptTemplate
+	if err := db.Dao.First(&cur, template.ID).Error; err != nil {
+		return nil, fmt.Errorf("模板 %d 不存在或已删除", template.ID)
+	}
+
+	version := cur.Version
+	if version <= 0 {
+		version = 1
+	}
+	updates := map[string]any{}
+	if template.Content != cur.Content {
+		version++
+		updates["content"] = template.Content
+		updates["version"] = version
+	}
+	if name != "" && name != cur.Name {
+		updates["name"] = name
+	}
+	if typ := strings.TrimSpace(template.Type); typ != "" && typ != cur.Type {
+		updates["type"] = typ
+	}
+	if len(updates) > 0 {
+		if err := db.Dao.Model(&models.PromptTemplate{}).Where("id = ?", template.ID).Updates(updates).Error; err != nil {
+			return nil, err
+		}
+	}
+	notifyPromptTemplateChanged(template.ID)
+
+	var out models.PromptTemplate
+	if err := db.Dao.First(&out, template.ID).Error; err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (t PromptTemplateApi) GetPromptTemplateByID(id int) string {

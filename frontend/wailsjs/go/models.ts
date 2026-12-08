@@ -5227,6 +5227,138 @@ export namespace lo {
 
 }
 
+export namespace localapi {
+	
+	export class DomainStatus {
+	    key: string;
+	    name: string;
+	    desc: string;
+	    toolCount: number;
+	    enabledToolCount: number;
+	    enabled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DomainStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.name = source["name"];
+	        this.desc = source["desc"];
+	        this.toolCount = source["toolCount"];
+	        this.enabledToolCount = source["enabledToolCount"];
+	        this.enabled = source["enabled"];
+	    }
+	}
+	export class ToolInfo {
+	    name: string;
+	    title: string;
+	    description: string;
+	    mutating: boolean;
+	    tier: string;
+	    domain: string;
+	    riskNote?: string;
+	    enabled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ToolInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.title = source["title"];
+	        this.description = source["description"];
+	        this.mutating = source["mutating"];
+	        this.tier = source["tier"];
+	        this.domain = source["domain"];
+	        this.riskNote = source["riskNote"];
+	        this.enabled = source["enabled"];
+	    }
+	}
+	export class Status {
+	    running: boolean;
+	    enabled: boolean;
+	    writeEnabled: boolean;
+	    configEnabled: boolean;
+	    configWriteEnabled: boolean;
+	    envLocked: boolean;
+	    envLockedReason: string;
+	    dangerEnabled: boolean;
+	    dangerToggle: string;
+	    addr: string;
+	    baseUrl: string;
+	    mcpUrl: string;
+	    token: string;
+	    statePath: string;
+	    configPath: string;
+	    version: string;
+	    // Go type: time
+	    startedAt: any;
+	    uptime: string;
+	    toolCount: number;
+	    writeToolCount: number;
+	    dangerToolCount: number;
+	    tools: ToolInfo[];
+	    domains: DomainStatus[];
+	    disabledDomains: string[];
+	    lastError: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.running = source["running"];
+	        this.enabled = source["enabled"];
+	        this.writeEnabled = source["writeEnabled"];
+	        this.configEnabled = source["configEnabled"];
+	        this.configWriteEnabled = source["configWriteEnabled"];
+	        this.envLocked = source["envLocked"];
+	        this.envLockedReason = source["envLockedReason"];
+	        this.dangerEnabled = source["dangerEnabled"];
+	        this.dangerToggle = source["dangerToggle"];
+	        this.addr = source["addr"];
+	        this.baseUrl = source["baseUrl"];
+	        this.mcpUrl = source["mcpUrl"];
+	        this.token = source["token"];
+	        this.statePath = source["statePath"];
+	        this.configPath = source["configPath"];
+	        this.version = source["version"];
+	        this.startedAt = this.convertValues(source["startedAt"], null);
+	        this.uptime = source["uptime"];
+	        this.toolCount = source["toolCount"];
+	        this.writeToolCount = source["writeToolCount"];
+	        this.dangerToolCount = source["dangerToolCount"];
+	        this.tools = this.convertValues(source["tools"], ToolInfo);
+	        this.domains = this.convertValues(source["domains"], DomainStatus);
+	        this.disabledDomains = source["disabledDomains"];
+	        this.lastError = source["lastError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace main {
 	
 	export class AiModelInfo {

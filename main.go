@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	assistantweb "go-stock/ai-assistant-web"
+	"go-stock/backend/agent"
 	"go-stock/backend/apppath"
 	"go-stock/backend/data"
 	"go-stock/backend/data/sponsor"
 	"go-stock/backend/db"
+	"go-stock/backend/localapi"
 	log "go-stock/backend/logger"
 	"go-stock/backend/machineid"
 	"go-stock/backend/models"
@@ -118,6 +120,21 @@ func main() {
 	sponsor.SponsorDecryptKeyHex = BuildKey
 	markdownapi.SetAppIcon(icon)
 	db.Init("")
+	// 本地接口（REST + MCP）：把桌面端 AI 能调用的一整套工具（行情/K线/资金流/
+	// 龙虎榜/选股/研报公告/宏观/AI 分析……）以 REST 与 MCP 两种形式开放给本机程序。
+	// 工具源就是 agent 的静态工具快照，agent 新增工具后这里自动跟上；
+	// 工具构造要读数据库里的 Key 配置，因此必须在 db.Init 之后注入。
+	localapi.SetToolSource(agent.BuiltinToolsForBridge)
+	// 启停与写权限可在「设置 → 本地接口」里管理，配置持久化到 local-api-config.json。
+	// 只监听回环地址，启动失败只记日志，不影响桌面端主流程（设置页可重试开启）。
+	if _, err := localapi.Start(Version); err != nil {
+		log.SugaredLogger.Errorf("本地接口启动失败（不影响主程序，可在设置页重试）: %v", err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = localapi.Shutdown(ctx)
+	}()
 	go func() {
 		AutoMigrate()
 		data.InitAnalyzeSentiment()

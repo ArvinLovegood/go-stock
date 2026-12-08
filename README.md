@@ -86,6 +86,10 @@
 - [go-stock 使用手册（完整功能）](docs/go-stock使用手册.md)
 - 专题文档：[后台买卖点信号监控](docs/后台买卖点信号监控.md) | [合约行情功能说明](docs/合约行情功能说明.md) | [OKX 自动交易参数详解](docs/OKX自动交易设置参数详解.md) | [2026.10-11 新增功能说明](docs/2026.10-11新增功能说明.md) | [2026.11 新功能说明](docs/2026.11新功能介绍与使用说明.md) | [Agent 常驻选股工具](docs/Agent常驻选股工具使用说明.md)
 
+### 🔌 本地接口（REST + MCP）
+启动后在本机 `127.0.0.1:32168` 提供接口，同时支持 REST 与 MCP Streamable HTTP，可把 go-stock 作为连接器接入 WorkBuddy 等 MCP 客户端。仅回环访问、token 鉴权；默认暴露**与桌面端 AI 相同的整套工具**（行情/K线/资金流、龙虎榜、涨停梯队、选股器、研报公告、宏观、AI 深度分析与历史报告，共 170+ 个），agent 新增工具后自动跟进。工具按三级授权：只读默认可用，修改本地数据随「允许写入」开关生效，真实资金下单/写文件/MCP 服务管理等高危能力需 `GO_STOCK_LOCAL_API_DANGEROUS=1` 显式开启。还可选「业务域订阅」——按用途只保留需要的域（如行情+选股+AI），把其余工具从 REST 与 MCP 清单里整个摘掉，减轻客户端上下文压力。开关、地址、token、域订阅与工具权限都在「设置 → 本地接口」里管理，即时生效。
+详见：[本地接口文档](docs/local-api.md)
+
 ### 📦 立即体验
 [//]: # (- 安装版：[go-stock-amd64-installer.exe]&#40;https://github.com/ArvinLovegood/go-stock/releases&#41;)
 - 绿色版：[go-stock-windows-amd64.exe](https://github.com/ArvinLovegood/go-stock/releases)
