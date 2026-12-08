@@ -169,6 +169,7 @@ const (
 	chunkConnsPerSource = 2            // 每源并发连接数（多连接可叠加镜像带宽）
 	chunkRetry        = 2               // 分片额外重试余量（超过源数+余量判定整体失败）
 	probeTimeout      = 10 * time.Second
+	probeAttempts     = 2               // Range 已确认但没测到速度时的重试次数（共用同一超时预算）
 	probeBytes        = 1024 * 1024     // 探测/测速拉取字节数（无测速提示时）
 	// probeSpeedRatio 探测阶段只剔除接近死亡的源：镜像测速是突发速度且波动极大，
 	// 严格的比例筛选会导致快源被误杀（慢源突发额度可能恰好覆盖探测请求）
@@ -216,13 +217,42 @@ func chunkedClient() *http.Client {
 	}}
 }
 
-// probeSource 探测源是否支持 Range 并获取速度：请求 bytes=0-(probeBytes-1)，
-// 统计实际接收字节数与耗时。已有测速提示（Speed>0）时仅做 1 字节 Range 探测，
-// 速度直接采用提示值，省去重复下载。返回 (文件总大小, 速度 bytes/s, 是否支持 Range)。
+// probeSource 探测源是否支持 Range 并获取速度。
+//
+// 返回 (文件总大小, 速度 bytes/s, 是否支持 Range)：
+//   - 「是否支持 Range」只由 206 + 有效 Content-Range 决定，测速失败不再影响这个结论；
+//   - speed<=0 表示「确认支持 Range，但这次没测出速度」，调用方应按未知速度保留该源，
+//     而不是当作不支持剔除。
+//
+// 为什么要把两者解耦：镜像偶发空响应/瞬时断流时会读到 0 字节，旧实现据此判定
+// 「不支持 Range」直接丢弃该源，导致更新器在所有镜像同时抽风时静默退化成单流
+// （没有报错、没有提示，只是变慢）。这里加一次重试，仍测不到就按未知速度返回。
 func probeSource(ctx context.Context, client *http.Client, src DownloadSource) (int64, float64, bool) {
 	pctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(pctx, http.MethodGet, src.URL, nil)
+
+	var total int64
+	for attempt := 1; attempt <= probeAttempts; attempt++ {
+		t, speed, ok := probeSourceOnce(pctx, client, src)
+		if !ok {
+			if total > 0 {
+				// 前一次已确认支持 Range，这次失败只当测速失败，不下「不支持」的结论。
+				return total, 0, true
+			}
+			return 0, 0, false
+		}
+		total = t
+		if speed > 0 {
+			return total, speed, true
+		}
+	}
+	return total, 0, total > 0
+}
+
+// probeSourceOnce 单次探测：请求 bytes=0-(probeBytes-1)，统计实际接收字节数与耗时。
+// 已有测速提示（Speed>0）时仅做 1 字节 Range 探测，速度直接采用提示值。
+func probeSourceOnce(ctx context.Context, client *http.Client, src DownloadSource) (int64, float64, bool) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src.URL, nil)
 	if err != nil {
 		return 0, 0, false
 	}
@@ -266,7 +296,8 @@ func probeSource(ctx context.Context, client *http.Client, src DownloadSource) (
 	}
 	elapsed := time.Since(start).Seconds()
 	if downloaded <= 0 || elapsed <= 0 {
-		return total, 0, false
+		// Range 已确认（206 + total），只是没读到数据：返回未知速度，交给重试。
+		return total, 0, true
 	}
 	return total, float64(downloaded) / elapsed, true
 }
@@ -486,7 +517,12 @@ func DownloadChunked(ctx context.Context, sources []DownloadSource, tmpPath stri
 	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].speed > candidates[j].speed })
 	var supported []DownloadSource
 	for _, p := range candidates {
-		if p.speed >= fastest*probeSpeedRatio && p.speed >= probeMinSpeed {
+		switch {
+		case p.speed <= 0:
+			// 支持 Range 但没测到速度：保留（排序后已在队尾），
+			// 剔除会让并发退化成少量源甚至单流，而它分片测速后可能并不慢。
+			supported = append(supported, p.src)
+		case p.speed >= fastest*probeSpeedRatio && p.speed >= probeMinSpeed:
 			supported = append(supported, p.src)
 		}
 	}

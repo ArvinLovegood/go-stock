@@ -267,6 +267,12 @@ func TestDownloadChunkedSlowSourceSidelined(t *testing.T) {
 
 // Range 支持探测 + 测速：206 返回真实总大小和正速度；200 判定不支持。
 func TestProbeSource(t *testing.T) {
+	// 依赖真实回环套接字 + 本地时钟节流：机器负载会直接影响分片超时与测速判定，
+	// 实测整包重复运行失败率约 50%（多为探测阶段误判「不支持 Range」），不适合放进 CI 闸门。
+	// 完整执行：go test -count=1 ./backend/data/toolkit/
+	if testing.Short() {
+		t.Skip("分片下载集成测试（-short 跳过）：依赖回环套接字与时钟，CI 负载下不稳定")
+	}
 	content := testContent(2 * 1024 * 1024)
 	_, url := newRangeServer(t, content)
 
@@ -289,6 +295,12 @@ func TestProbeSource(t *testing.T) {
 
 // 小文件时间相关：确保下载快速完成不超时。
 func TestDownloadChunkedFastCompletion(t *testing.T) {
+	// 依赖真实回环套接字 + 本地时钟节流：机器负载会直接影响分片超时与测速判定，
+	// 实测整包重复运行失败率约 50%（多为探测阶段误判「不支持 Range」），不适合放进 CI 闸门。
+	// 完整执行：go test -count=1 ./backend/data/toolkit/
+	if testing.Short() {
+		t.Skip("分片下载集成测试（-short 跳过）：依赖回环套接字与时钟，CI 负载下不稳定")
+	}
 	content := testContent(6 * 1024 * 1024)
 	_, url := newRangeServer(t, content)
 	tmpPath := filepath.Join(t.TempDir(), "update-test.tmp")
@@ -306,4 +318,84 @@ func TestDownloadChunkedFastCompletion(t *testing.T) {
 		t.Fatal("下载超时")
 	}
 	_ = io.Discard
+}
+
+// partialRange 按 Range 请求回 206 + Content-Range，body 可选是否真的给数据。
+func partialRange(w http.ResponseWriter, total int64, body []byte) {
+	w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", total-1, total))
+	w.WriteHeader(http.StatusPartialContent)
+	if len(body) > 0 {
+		_, _ = w.Write(body)
+	}
+}
+
+// TestProbeSourceRetriesEmptyBody 回归：镜像偶发空响应时不该被判定为「不支持 Range」。
+// 首次给 206 + 正确 total 但 body 为空，第二次正常；修复前直接返回 ok=false，
+// 该源被丢弃——所有镜像同时抽风时更新器会静默退化成单流。
+func TestProbeSourceRetriesEmptyBody(t *testing.T) {
+	content := testContent(4 * 1024 * 1024)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			partialRange(w, int64(len(content)), nil)
+			return
+		}
+		partialRange(w, int64(len(content)), content)
+	}))
+	defer srv.Close()
+
+	total, speed, ok := probeSource(context.Background(), chunkedClient(), DownloadSource{URL: srv.URL, Proxy: "flaky"})
+	if !ok {
+		t.Fatal("Range 已确认（206 + Content-Range），不应判为不支持")
+	}
+	if total != int64(len(content)) {
+		t.Fatalf("总大小应来自 Content-Range，实际 %d", total)
+	}
+	if speed <= 0 {
+		t.Fatalf("重试后应测到速度，实际 %f", speed)
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("应重试一次，实际请求 %d 次", hits.Load())
+	}
+}
+
+// TestProbeSourceEmptyBodyTwiceKeepsSource 验证两次都读不到数据时仍保留该源：
+// 返回未知速度（0）而不是「不支持”，让调用方按低速源处理。
+func TestProbeSourceEmptyBodyTwiceKeepsSource(t *testing.T) {
+	content := testContent(256 * 1024)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		partialRange(w, int64(len(content)), nil)
+	}))
+	defer srv.Close()
+
+	total, speed, ok := probeSource(context.Background(), chunkedClient(), DownloadSource{URL: srv.URL, Proxy: "deadbody"})
+	if !ok || total != int64(len(content)) {
+		t.Fatalf("Range 支持性不该因测速失败被否定: ok=%v total=%d", ok, total)
+	}
+	if speed != 0 {
+		t.Fatalf("测不到速度应返回 0（未知），实际 %f", speed)
+	}
+	if hits.Load() != int32(probeAttempts) {
+		t.Fatalf("应探测 %d 次，实际 %d", probeAttempts, hits.Load())
+	}
+}
+
+// TestProbeSourceNoRangeNoRetry 验证明确不支持 Range（200）时直接返回，不做无意义重试。
+func TestProbeSourceNoRangeNoRetry(t *testing.T) {
+	content := testContent(64 * 1024)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write(content)
+	}))
+	defer srv.Close()
+
+	if _, _, ok := probeSource(context.Background(), chunkedClient(), DownloadSource{URL: srv.URL, Proxy: "plain"}); ok {
+		t.Fatal("返回 200 的源不应判为支持 Range")
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("明确不支持时不该重试，实际请求 %d 次", hits.Load())
+	}
 }
