@@ -41,7 +41,7 @@ import { buySellPointsValues, temaTurnPointsValues, hullTurnPointsValues, BUY_SE
 import { runOkxTrendScan, scanOneTrend } from './okxTrendScanner'
 import { extractOHLCV } from './bars'
 import { BUY_SELL_SCORE_OPTIONS, CN_TZ, DAILY_LIKE_KLT, DEFAULT_ADJUST, INTERVALS } from './constants'
-import { chartTimeToUtcMs } from './time'
+import { chartTimeToUtcMs, correctAshareLunchBarMs } from './time'
 import { getEffectiveVip } from '../../utils/vipStatus'
 import { priceDecimalsFor } from './format'
 import { claimAlertToneOnce, playBuySellAlertTone, playTemaConfirmAlertTone, primeAlertAudio, primeAlertSpeech, speakAlertText } from './alertSound'
@@ -127,6 +127,16 @@ export const SIGNAL_INTERVAL_OPTIONS = INTERVALS.filter((it) => it.limit >= MIN_
 /** 加密标的代码：ok:=OKX、bn:=币安、bt:=Bitget 前缀 */
 export function isCryptoCode(code) {
   return /^(ok|bn|bt):/i.test(String(code || '').trim())
+}
+
+/** A股 6 位代码（含 sh/sz/bj 前缀与 .SH/.SZ/.BJ 后缀）。港美股、指数别名、加密合约不算。 */
+export function isAshareCode(code) {
+  const raw = String(code || '').trim()
+  if (!raw || isCryptoCode(raw)) return false
+  const upper = raw.toUpperCase()
+  if (/\.(HK|US|CSI)$/.test(upper) || /^(HK|GB_)/.test(upper) || /^100\.[A-Z]/.test(upper)) return false
+  const digits = upper.replace(/^(SH|SZ|BJ)/, '').replace(/\.(SH|SZ|BJ)$/, '')
+  return /^\d{6}$/.test(digits)
 }
 
 /**
@@ -276,27 +286,30 @@ function withTimeout(promise, ms, label) {
   return Promise.race([promise, timeout]).finally(() => { if (timer) clearTimeout(timer) })
 }
 
-/** 信号所在 K 线时间的可读形式（yyyy-MM-dd HH:mm，东八区）。与筛选框的日期格式保持一致 */
-export function formatSignalTime(t) {
-  const ms = chartTimeToUtcMs(t)
+/**
+ * 信号所在 K 线的可读时间（东八区）。
+ * 日K及以上只显示交易日：数据源会把纯日期钉在 12:00、通达信日K钉在 15:00，带上时分会像未来或盘中某一刻。
+ * A股分钟线把被标成 13:00 的上午收盘棒显示成 11:30。
+ * klt/code 缺省时保持「日期+时分」旧口径。
+ */
+export function formatSignalTime(t, klt, code) {
+  let ms = chartTimeToUtcMs(t)
   if (!Number.isFinite(ms)) return ''
-  // Intl 的 zh-CN 用 “/” 分隔（2026/09/17），换成 “-” 才能和 NDatePicker 的 yyyy-MM-dd 对上
-  return new Intl.DateTimeFormat('zh-CN', {
+  const daily = DAILY_LIKE_KLT.has(String(klt ?? ''))
+  if (!daily && klt != null && klt !== '' && isAshareCode(code)) ms = correctAshareLunchBarMs(ms)
+  const opts = {
     timeZone: CN_TZ,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
     hour12: false,
-  }).format(new Date(ms)).replace(/\//g, '-')
+    ...(daily ? {} : { hour: '2-digit', minute: '2-digit' }),
+  }
+  // Intl 的 zh-CN 用 “/” 分隔（2026/09/17），换成 “-” 才能和 NDatePicker 的 yyyy-MM-dd 对上
+  return new Intl.DateTimeFormat('zh-CN', opts).format(new Date(ms)).replace(/\//g, '-')
 }
 
-/**
- * 触发时间（墙钟 epoch 毫秒）的可读形式（yyyy-MM-dd HH:mm，东八区）。
- * 信号展示统一用触发时间：通达信分钟线跨午休边界会把上午收盘棒标成 13:00，
- * K 线时间仅作参考（tooltip 里看），不作为信号时间。
- */
+/** 触发时间（墙钟 epoch 毫秒）的可读形式（yyyy-MM-dd HH:mm，东八区）。 */
 export function formatSignalTriggerTime(ms) {
   const n = Number(ms)
   if (!Number.isFinite(n) || n <= 0) return ''
@@ -887,6 +900,17 @@ export function createSignalMonitor(opts: MonitorOptions) {
     return null
   }
 
+  /**
+   * 只把最新一根和前一根上的新信号推出去。
+   * 簇起点落在更早的 K 线上时，是历史重算或换数据源后时间戳前移，不是此刻可执行的信号。
+   */
+  const SIGNAL_PUSH_MAX_LAG = 1
+  function withinPushWindow(times, item) {
+    const i = item && item.i
+    if (typeof i !== 'number' || i < 0) return false
+    return times.length - 1 - i <= SIGNAL_PUSH_MAX_LAG
+  }
+
   /** 计算单只票在指定周期上的信号并返回「新增」信号（无新增返回空数组） */
   function detectEntry(entry, rows, klt) {
     const minScore = state.minScore
@@ -963,6 +987,7 @@ export function createSignalMonitor(opts: MonitorOptions) {
         const prev = st[baseField]
         st[baseField] = time
         if (fresh || time == null || prev == null || time <= prev) return
+        if (!withinPushWindow(times, item)) return
         if (trendBlocked({ ...item, kind })) return
         out.push({
           id: `${entry.code}|${klt}|bs|${kind}|${time}`,
@@ -998,6 +1023,7 @@ export function createSignalMonitor(opts: MonitorOptions) {
         const prev = st[baseField]
         st[baseField] = time
         if (fresh || time == null || prev == null || time <= prev) return
+        if (!withinPushWindow(times, item)) return
         out.push({
           id: `${entry.code}|${klt}|tema|${kind}|${time}`,
           code: entry.code,
@@ -1029,6 +1055,7 @@ export function createSignalMonitor(opts: MonitorOptions) {
         const prev = st[baseField]
         st[baseField] = time
         if (fresh || time == null || prev == null || time <= prev) return
+        if (!withinPushWindow(times, item)) return
         out.push({
           id: `${entry.code}|${klt}|hull|${kind}|${time}`,
           code: entry.code,
@@ -1266,7 +1293,8 @@ export function createSignalMonitor(opts: MonitorOptions) {
       if (s.family === 'hull') return s.kind === 'buy' ? 'H确买点' : 'H确卖点'
       return s.kind === 'buy' ? '买点' : '卖点'
     }
-    const kltLabel = (SIGNAL_INTERVAL_OPTIONS.find((it) => it.klt === state.klt) || {}).label || '日K'
+    const kltLabelOf = (klt) => (INTERVALS.find((it) => it.klt === klt) || {}).label || '日K'
+    const barTimeOf = (s) => formatSignalTime(s.time, s.klt, s.code)
     if (signals.length === 1) {
       const s = signals[0]
       // any/all 组合模式下 score 语义是「窗口内命中路由数」而非共振强度，文案区分避免误读
@@ -1279,24 +1307,23 @@ export function createSignalMonitor(opts: MonitorOptions) {
       const detailText = s.detail ? `\n- **命中信号**: ${s.detail}` : ''
       const priceText = s.price != null ? `\n- **信号价格**: ${s.price.toFixed(priceDecimalsFor(s.price))}` : ''
       const title = `【${labelOf(s)}】${s.name}`
-      const trig = formatSignalTriggerTime(s.at) || formatSignalTime(s.time)
-      const content = `## ${labelOf(s)} · ${s.name}\n\n- **代码**: ${s.code}\n- **周期**: ${kltLabel}\n- **触发时间**: ${trig}\n- **信号K线**: ${formatSignalTime(s.time)}${priceText}${scoreText}${detailText}\n\n⚠️ 共振信号只是概率优势，请结合仓位与止损执行`
+      const trig = formatSignalTriggerTime(s.at) || barTimeOf(s)
+      const content = `## ${labelOf(s)} · ${s.name}\n\n- **代码**: ${s.code}\n- **周期**: ${kltLabelOf(s.klt)}\n- **触发时间**: ${trig}\n- **信号K线**: ${barTimeOf(s)}${priceText}${scoreText}${detailText}\n\n⚠️ 共振信号只是概率优势，请结合仓位与止损执行`
       const plain = `${s.name}(${s.code}) ${labelOf(s)} ${trig}${s.price != null ? ` 价格 ${s.price.toFixed(priceDecimalsFor(s.price))}` : ''}`
       return { title, content, plain }
     }
     const lines = signals.map(
-      (s) => `- **${s.name}**（${s.code}）${labelOf(s)} · ${formatSignalTriggerTime(s.at) || formatSignalTime(s.time)}${s.price != null ? ` · ${s.price.toFixed(priceDecimalsFor(s.price))}` : ''}`,
+      (s) => `- **${s.name}**（${s.code}）${labelOf(s)} · ${kltLabelOf(s.klt)} · 触发 ${formatSignalTriggerTime(s.at) || '—'} · K线 ${barTimeOf(s)}${s.price != null ? ` · ${s.price.toFixed(priceDecimalsFor(s.price))}` : ''}`,
     )
     const title = `【买卖点信号】${signals.length} 条`
-    const content = `## 后台监控信号（${kltLabel}）\n\n${lines.join('\n')}\n\n⚠️ 共振信号只是概率优势，请结合仓位与止损执行`
+    const content = `## 后台监控信号\n\n${lines.join('\n')}\n\n⚠️ 共振信号只是概率优势，请结合仓位与止损执行`
     const plain = signals.map((s) => `${s.name}(${s.code}) ${labelOf(s)}`).join('；')
     return { title, content, plain }
   }
 
   async function dispatchSignals(hit) {
     hit.sort((a, b) => a.time - b.time)
-    // at = 触发墙钟时间（与 K 线时间区分）：落库、通知文案、面板展示统一用它。
-    // 通达信分钟线跨午休会把上午收盘棒标成 13:00，展示 K 线时间会显得「时间不对」。
+    // at = 触发墙钟时间。信号K线另用 K 线时间，展示时再按周期修正（日K只留日期、A股分钟线 13:00→11:30）。
     const now = Date.now()
     for (const s of hit) s.at = now
     // 落库（SQLite）：不阻塞提醒流程；同一根 K 线重复上报由唯一索引兜住

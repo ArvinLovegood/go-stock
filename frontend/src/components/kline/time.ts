@@ -59,6 +59,18 @@ export function chartTimeToUtcMs(time) {
   return NaN
 }
 
+/**
+ * A股分钟线午休错位：通达信把上午收盘棒（真实 11:30）标成 13:00。
+ * 13:00 不是 1/5/15/30/60 分钟任何一根的合法收盘标签（下午第一根从 13:01/13:05/13:15/13:30/14:00 起），
+ * 因此看到整点 13:00 就回拨 90 分钟。日K及以上、加密与港美股不要调用。
+ */
+export function correctAshareLunchBarMs(ms) {
+  if (!Number.isFinite(ms)) return ms
+  const d = new Date(ms + 8 * 3600 * 1000)
+  if (d.getUTCHours() === 13 && d.getUTCMinutes() === 0) return ms - 90 * 60 * 1000
+  return ms
+}
+
 export function formatTickTime(time, tickMarkType) {
   const ms = chartTimeToUtcMs(time)
   if (!Number.isFinite(ms)) return null

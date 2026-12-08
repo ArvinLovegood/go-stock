@@ -1072,7 +1072,7 @@ function openSignalKline(row) {
   modalDataRef.stockCode = row.code
   modalDataRef.stockName = row.name
   modalDataRef.remarks = ''
-  modalDataRef.content = `${row.kind === 'buy' ? '买点' : '卖点'}信号 · 强度 ${Math.round((score / BUY_SELL_MAX_SCORE) * 100)}%（${score}/${BUY_SELL_MAX_SCORE} 路）· ${formatSignalTime(row.time)}`
+  modalDataRef.content = `${row.kind === 'buy' ? '买点' : '卖点'}信号 · 强度 ${Math.round((score / BUY_SELL_MAX_SCORE) * 100)}%（${score}/${BUY_SELL_MAX_SCORE} 路）· ${formatSignalTime(row.time, row.klt, row.code)}`
   modalDataRef.riskRemarks = (row.reasons || []).join('、')
   modalDataRef.modelName = ''
   modalDataRef.systemPrompt = ''
@@ -1124,7 +1124,7 @@ const signalColumns = [
       ]
     }
   },
-  { title: '信号时间', key: 'time', width: 140, render: (row) => formatSignalTime(row.time) },
+  { title: '信号时间', key: 'time', width: 140, render: (row) => formatSignalTime(row.time, row.klt, row.code) },
   { title: '信号价', key: 'price', width: 80, render: (row) => row.price != null ? row.price.toFixed(2) : '-' },
   {
     // 最新价：主行为最新价，副行为当日涨跌幅（A股习惯红涨绿跌）

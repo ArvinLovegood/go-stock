@@ -1126,13 +1126,13 @@ onBeforeUnmount(() => {
                     <NTooltip trigger="hover" :z-index="10002">
                       <template #trigger>
                         <NText depth="3" style="font-size: 12px;">
-                          {{ formatSignalTriggerTime(s.at) || formatSignalTime(s.time) }}
+                          {{ formatSignalTriggerTime(s.at) || formatSignalTime(s.time, s.klt, s.code) }}
                           <span v-if="s.price != null"> · {{ s.price.toFixed(priceDecimalsFor(s.price)) }}</span>
                           <span v-if="s.score != null"> · {{ Math.round((s.score / BUY_SELL_MAX_SCORE) * 100) }}%</span>
                         </NText>
                       </template>
                       触发时间：{{ formatSignalTriggerTime(s.at) || '—' }}
-                      <br>信号K线：{{ formatSignalTime(s.time) }}
+                      <br>信号K线：{{ formatSignalTime(s.time, s.klt, s.code) }}
                     </NTooltip>
                     <NButton
                       size="tiny"
