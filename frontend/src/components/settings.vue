@@ -113,6 +113,7 @@ function handlePlazaLogout() {
 }
 
 const formRef = ref(null)
+const settingsTab = ref('basic')
 const formValue = ref({
   ID: 1,
   tushareToken: '',
@@ -1160,215 +1161,117 @@ function deletePrompt(ID) {
 </script>
 
 <template>
-  <n-flex class="settings-page" justify="left" style="text-align: left; --wails-draggable:no-drag">
+  <n-flex class="settings-page" vertical style="text-align: left; --wails-draggable:no-drag">
     <n-form ref="formRef" class="settings-form" :model="formValue" :label-placement="'top'" :label-align="'left'">
-      <n-space vertical size="large" style="width: 100%;">
-        <n-card :title="() => h(NTag, { type: 'primary', bordered: false }, () => '基础设置')" size="small">
-          <n-grid :cols="24" :x-gap="24" style="text-align: left">
-<!--            <n-form-item-gi :span="10" label="Tushare Token：" path="tushareToken">
-              <n-input type="text" placeholder="Tushare api token" v-model:value="formValue.tushareToken" clearable/>
-            </n-form-item-gi>-->
-            <n-form-item-gi :span="4" label="启动时更新基础信息：" path="updateBasicInfoOnStart">
-              <n-switch v-model:value="formValue.updateBasicInfoOnStart"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="4" label="数据刷新间隔：" path="refreshInterval">
-              <n-input-number v-model:value="formValue.refreshInterval" placeholder="请输入数据刷新间隔(秒)">
+      <n-tabs class="settings-tabs" type="line" animated v-model:value="settingsTab">
+        <n-tab-pane name="basic" tab="基础设置" display-directive="show">
+          <n-grid :cols="24" :x-gap="20" :y-gap="4" style="text-align: left">
+            <n-gi :span="24">
+              <n-divider title-placement="left">常规</n-divider>
+            </n-gi>
+            <n-gi :span="24">
+              <div class="basic-switches">
+                <div class="basic-switch-row">
+                  <span>启动时更新基础信息</span>
+                  <n-switch v-model:value="formValue.updateBasicInfoOnStart"/>
+                </div>
+                <div class="basic-switch-row">
+                  <span>暗黑主题</span>
+                  <n-switch v-model:value="formValue.darkTheme"/>
+                </div>
+                <div class="basic-switch-row">
+                  <span>指数基金</span>
+                  <n-switch v-model:value="formValue.enableFund"/>
+                </div>
+                <div v-if="!isCustomBuild" class="basic-switch-row">
+                  <span>合约行情</span>
+                  <n-switch v-model:value="formValue.enableContracts"/>
+                </div>
+              </div>
+            </n-gi>
+            <n-form-item-gi :span="6" label="数据刷新间隔" path="refreshInterval">
+              <n-input-number v-model:value="formValue.refreshInterval" placeholder="间隔" style="width: 100%">
                 <template #suffix>秒</template>
               </n-input-number>
             </n-form-item-gi>
-            <n-form-item-gi :span="6" label="暗黑主题：" path="darkTheme">
-              <n-switch v-model:value="formValue.darkTheme"/>
+            <n-form-item-gi :span="8" path="updateChannel">
+              <template #label>
+                更新通道
+                <HelpTip :lines="['Release（稳定版）：仅接收正式发布版本，稳定性最高', 'Pre-release（预发布版）：包含预发布版本，可提前体验新功能', 'Dev（开发版）：包含所有可用版本，获取最新开发进度']"/>
+              </template>
+              <n-select v-model:value="formValue.updateChannel" :options="updateChannelOptions"/>
             </n-form-item-gi>
-            <n-form-item-gi :span="8" label="更新通道：" path="updateChannel">
-              <n-select v-model:value="formValue.updateChannel" :options="updateChannelOptions" />
-              <n-tooltip placement="top">
-                <template #trigger>
-                  <n-icon color="#0e7a0d" size="20">
-                    <HelpCircleFilledIcon />
-                  </n-icon>
-                </template>
-                <template #default>
-                  <n-gradient-text :type="'warning'">
-                  <div style="max-width: 400px;text-align: left">
-                    更新通道说明：<br>
-                    <b>Release（稳定版）</b>：仅接收正式发布版本，稳定性最高<br>
-                    <b>Pre-release（预发布版）</b>：包含预发布版本，可提前体验新功能<br>
-                    <b>Dev（开发版）</b>：包含所有可用版本，获取最新开发进度
-                  </div>
-                  </n-gradient-text>
-                </template>
-              </n-tooltip>
-            </n-form-item-gi>
-            <n-form-item-gi :span="10" label="浏览器安装路径：" path="browserPath">
+            <n-form-item-gi :span="10" label="浏览器安装路径" path="browserPath">
               <n-input type="text" placeholder="浏览器安装路径" v-model:value="formValue.browserPath" clearable/>
             </n-form-item-gi>
-           <n-form-item-gi :span="3" label="指数基金：" path="enableFund">
-              <n-switch v-model:value="formValue.enableFund"/>
-            </n-form-item-gi>
-            <n-form-item-gi v-if="!isCustomBuild" :span="3" label="合约行情：" path="enableContracts">
-              <n-switch v-model:value="formValue.enableContracts"/>
-            </n-form-item-gi>
-            <!--      <n-form-item-gi :span="3" label="AI智能体：" path="enableAgent">
-                   <n-switch v-model:value="formValue.enableAgent"/>
-                 </n-form-item-gi>-->
-            <n-form-item-gi :span="11" label="东财唯一标识：" path="qgqpBId">
-              <n-input type="text" placeholder="东财唯一标识" v-model:value="formValue.qgqpBId" clearable/>
-              <n-tooltip placement="top">
-                <template #trigger>
-                  <n-icon color="#0e7a0d" size="20">
-                    <HelpCircleFilledIcon />
-                  </n-icon>
-                </template>
-                <template #default>
-                  <n-gradient-text :type="'warning'">
-                  <div style="max-width: 400px;text-align: left">
-                    获取方法：<br>
-                    打开浏览器,访问东财网站，<br>
-                    按F12打开开发人员工具-》网络面板，<br>
-                    随便点开一个请求，复制请求cookie中qgqp_b_id对应的值。
-                  </div>
-                  </n-gradient-text>
-                </template>
-              </n-tooltip>
-            </n-form-item-gi>
 
-            <n-form-item-gi :span="11" label="问财API密钥：" path="iwencaiApiKey">
-              <n-input type="password" placeholder="同花顺问财开放平台API Key" v-model:value="formValue.iwencaiApiKey" clearable show-password-on="click"/>
-              <n-tooltip placement="top">
-                <template #trigger>
-                  <n-icon color="#0e7a0d" size="20">
-                    <HelpCircleFilledIcon />
-                  </n-icon>
-                </template>
-                <template #default>
-                  <n-gradient-text :type="'warning'">
-                  <div style="max-width: 400px;text-align: left">
-                    获取方法：<br>
-                    访问同花顺问财开放平台：<br>
-                    <a href="https://open.iwencai.com" target="_blank" style="color: #63e2b7">https://www.iwencai.com/skillhub</a><br>
-                    注册并登录后，在控制台获取API Key。<br>
-                    配置后可使用问财智能选股、行情查询、研报搜索等功能。
-                  </div>
-                  </n-gradient-text>
-                </template>
-              </n-tooltip>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="11" label="东财AI密钥：" path="emApiKey">
-              <n-input type="password" placeholder="东方财富AI SaaS API Key" v-model:value="formValue.emApiKey" clearable show-password-on="click"/>
-              <n-tooltip placement="top">
-                <template #trigger>
-                  <n-icon color="#0e7a0d" size="20">
-                    <HelpCircleFilledIcon />
-                  </n-icon>
-                </template>
-                <template #default>
-                  <n-gradient-text :type="'warning'">
-                  <div style="max-width: 400px;text-align: left">
-                    获取方法：<br>
-                    访问东方财富妙想AI平台获取API Key。
-                    https://ai.eastmoney.com/mxClaw<br>
-                    配置后可使用个股业绩点评功能。
-                  </div>
-                  </n-gradient-text>
-                </template>
-              </n-tooltip>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="11" label="DeepSeek搜索密钥：" path="deepSeekSearchApiKey">
-              <n-input type="password" placeholder="DeepSeek API Key（api.deepseek.com）" v-model:value="formValue.deepSeekSearchApiKey" clearable show-password-on="click"/>
-              <n-tooltip placement="top">
-                <template #trigger>
-                  <n-icon color="#0e7a0d" size="20">
-                    <HelpCircleFilledIcon />
-                  </n-icon>
-                </template>
-                <template #default>
-                  <n-gradient-text :type="'warning'">
-                  <div style="max-width: 400px;text-align: left">
-                    获取方法：<br>
-                    访问 DeepSeek 开放平台创建 API Key：<br>
-                    <a href="https://platform.deepseek.com" target="_blank" style="color: #63e2b7">https://platform.deepseek.com</a><br>
-                    配置后 AI 助手可联网搜索实时资讯、抓取网页正文（WebSearch/WebFetch 工具）。<br>
-                    按成功请求次数计费（无结果不计费），仅 AI 需要时才会调用。
-                  </div>
-                  </n-gradient-text>
-                </template>
-              </n-tooltip>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="24" path="finCalApiKey" label="FinCal API Key（美股休市检测，可选）：">
-              <n-input-group>
-                <n-input type="password" show-password-on="click" placeholder="fincalapi.com 的 API Key，留空则休市检测不可用"
-                         v-model:value="formValue.finCalApiKey" clearable />
-              </n-input-group>
-              <template #help>
-                <span style="font-size:12px;opacity:.75">
-                  用于判断美股当天是否休市。该服务自 2026-06-20 起需鉴权，未填写时休市检测将失效（美股按交易日处理）。
-                  <a href="https://fincalapi.com/auth.html" target="_blank" style="color:#63e2b7">免费申请 Key</a>
-                </span>
+            <n-gi :span="24">
+              <n-divider title-placement="left">数据源</n-divider>
+            </n-gi>
+            <n-form-item-gi :span="12" path="qgqpBId">
+              <template #label>
+                东财唯一标识
+                <HelpTip :lines="['打开浏览器访问东财网站', '按 F12 打开开发人员工具，切到网络面板', '随便点开一个请求，复制 cookie 中 qgqp_b_id 的值']"/>
               </template>
+              <n-input type="text" placeholder="qgqp_b_id" v-model:value="formValue.qgqpBId" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="12" path="iwencaiApiKey">
+              <template #label>
+                问财 API 密钥
+                <HelpTip :lines="['访问同花顺问财开放平台 https://www.iwencai.com/skillhub', '注册并登录后，在控制台获取 API Key', '配置后可使用问财智能选股、行情查询、研报搜索']"/>
+              </template>
+              <n-input type="password" placeholder="同花顺问财开放平台 API Key" v-model:value="formValue.iwencaiApiKey" clearable show-password-on="click"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="12" path="emApiKey">
+              <template #label>
+                东财 AI 密钥
+                <HelpTip :lines="['访问东方财富妙想 AI 平台获取 API Key', 'https://ai.eastmoney.com/mxClaw', '配置后可使用个股业绩点评']"/>
+              </template>
+              <n-input type="password" placeholder="东方财富 AI SaaS API Key" v-model:value="formValue.emApiKey" clearable show-password-on="click"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="12" path="deepSeekSearchApiKey">
+              <template #label>
+                DeepSeek 搜索密钥
+                <HelpTip :lines="['在 https://platform.deepseek.com 创建 API Key', '配置后 AI 助手可联网搜索、抓取网页正文', '按成功请求次数计费，仅 AI 需要时才会调用']"/>
+              </template>
+              <n-input type="password" placeholder="api.deepseek.com 的 API Key" v-model:value="formValue.deepSeekSearchApiKey" clearable show-password-on="click"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="12" path="finCalApiKey">
+              <template #label>
+                FinCal API Key
+                <HelpTip :lines="['用于判断美股当天是否休市，可选', '该服务自 2026-06-20 起需鉴权，未填写时休市检测失效', '免费申请：https://fincalapi.com/auth.html']"/>
+              </template>
+              <n-input type="password" show-password-on="click" placeholder="留空则美股休市检测不可用"
+                       v-model:value="formValue.finCalApiKey" clearable/>
             </n-form-item-gi>
 
-            <n-form-item-gi :span="24" path="sponsorCode" class="sponsor-code-item">
+            <n-gi :span="24">
+              <n-divider title-placement="left">社区账号</n-divider>
+            </n-gi>
+            <n-gi :span="12">
               <div class="sponsor-code-box">
                 <div class="sponsor-code-label">
-                  <n-tag type="warning" size="small" :bordered="false" round>👑 VIP</n-tag>
+                  <n-tag type="warning" size="small" :bordered="false" round>VIP</n-tag>
                   <span class="sponsor-code-label-text">赞助码</span>
-                  <span class="sponsor-code-label-sub">填写后激活 VIP 高级功能</span>
+                  <HelpTip :lines="['联系作者获取赞助码，激活 VIP 功能', '享受更多高级功能和优先支持']"/>
                 </div>
                 <n-input-group>
-                  <n-input size="large" :show-count="true" class="sponsor-code-input"
-                           placeholder="💎 联系作者QQ或微信获取赞助码，激活VIP功能"
-                           v-model:value="formValue.sponsorCode">
-                  </n-input>
-                  <n-button size="large" type="warning" strong
-                            @click="CheckSponsorCode(formValue.sponsorCode).then((res) => {message.warning(res.msg)})">立即验证
+                  <n-input :show-count="true" class="sponsor-code-input"
+                           placeholder="填写后激活 VIP 高级功能"
+                           v-model:value="formValue.sponsorCode"/>
+                  <n-button type="warning" strong
+                            @click="CheckSponsorCode(formValue.sponsorCode).then((res) => {message.warning(res.msg)})">验证
                   </n-button>
-                  <n-popover trigger="hover" placement="top">
-                    <template #trigger>
-                      <n-icon color="#f0a020" size="22">
-                        <HelpCircleFilledIcon />
-                      </n-icon>
-                    </template>
-                    <n-gradient-text :type="'warning'">
-                      <div style="max-width: 400px;text-align: left">
-                        赞助码获取方式：<br>
-                        联系作者获取赞助码，激活VIP功能<br>
-                        享受更多高级功能和优先支持
-                      </div>
-                    </n-gradient-text>
-                  </n-popover>
                 </n-input-group>
               </div>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="11" label="提示词广场地址：" path="promptPlazaApiBase">
-              <n-select v-model:value="formValue.promptPlazaApiBase" :options="promptPlazaApiBaseOptions" />
-              <n-tooltip placement="top">
-                <template #trigger>
-                  <n-icon color="#0e7a0d" size="20">
-                    <HelpCircleFilledIcon />
-                  </n-icon>
-                </template>
-                <template #default>
-                  <n-gradient-text :type="'warning'">
-                  <div style="max-width: 400px;text-align: left">
-                    提示词广场服务接口地址（可选不同域名，保存后生效；选中地址不可用时自动回退备用域名）
-                  </div>
-                  </n-gradient-text>
-                </template>
-              </n-tooltip>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="24" class="plaza-account-item">
+            </n-gi>
+            <n-gi :span="12">
               <div class="plaza-account-box">
                 <div class="plaza-account-label">
-                  <n-tag type="info" size="small" :bordered="false" round>👤 账号</n-tag>
+                  <n-tag type="info" size="small" :bordered="false" round>账号</n-tag>
                   <span class="plaza-account-label-text">登录 / 注册</span>
-                  <span class="plaza-account-label-sub">与「提示词广场」共用同一账号，登录后可同步 VIP、分享与订阅提示词、技能</span>
+                  <span class="plaza-account-label-sub">同步 VIP、分享与订阅提示词、技能</span>
                 </div>
-                <!-- 已登录：账号信息与退出入口 -->
                 <n-flex v-if="plazaToken" align="center" :size="10" style="flex-wrap: wrap">
                   <n-text strong style="font-size: 14px">{{ plazaUser?.nickname || plazaUser?.username || '已登录' }}</n-text>
                   <n-tag v-if="plazaUser?.vipLevel > 0" type="warning" size="small" :bordered="false" round>VIP{{ plazaUser.vipLevel }}</n-tag>
@@ -1376,250 +1279,318 @@ function deletePrompt(ID) {
                   <n-button size="small" quaternary :loading="plazaUserLoading" @click="fetchPlazaUser">刷新</n-button>
                   <n-button size="small" type="error" ghost @click="handlePlazaLogout">退出登录</n-button>
                 </n-flex>
-                <!-- 未登录：登录 / 注册入口 -->
                 <n-flex v-else align="center" :size="10" style="flex-wrap: wrap">
                   <n-button type="primary" @click="openPlazaAuth('login')">登录</n-button>
                   <n-button @click="openPlazaAuth('register')">注册</n-button>
-                  <n-text depth="3" style="font-size: 12px">注册需邮箱验证码；忘记密码可通过绑定邮箱找回</n-text>
+                  <n-text depth="3" style="font-size: 12px">注册需邮箱验证码，忘记密码可通过绑定邮箱找回</n-text>
                 </n-flex>
+                <n-form-item path="promptPlazaApiBase" :show-feedback="false" style="margin-top: 12px">
+                  <template #label>
+                    提示词广场地址
+                    <HelpTip :lines="['可选不同域名，保存后生效', '选中地址不可用时自动回退备用域名']"/>
+                  </template>
+                  <n-select v-model:value="formValue.promptPlazaApiBase" :options="promptPlazaApiBaseOptions"/>
+                </n-form-item>
               </div>
-            </n-form-item-gi>
+            </n-gi>
           </n-grid>
-        </n-card>
+        </n-tab-pane>
 
-        <n-card :title="() => h(NTag, { type: 'primary', bordered: false }, () => '通知设置')" size="small">
-          <n-grid :cols="24" :x-gap="24" style="text-align: left">
-            <n-form-item-gi :span="3" label="钉钉推送：" path="dingPush.enable">
-              <n-switch v-model:value="formValue.dingPush.enable"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="3" label="飞书推送：" path="feishuPush.enable">
-              <n-switch v-model:value="formValue.feishuPush.enable"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="3" label="本地推送：" path="localPush.enable">
-              <n-switch v-model:value="formValue.localPush.enable"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="3" label="弹幕功能：" path="enableDanmu">
-              <n-switch v-model:value="formValue.enableDanmu"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="3" label="显示滚动快讯：" path="enableNews">
-              <n-switch v-model:value="formValue.enableNews"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="3" label="市场资讯提醒：" path="enablePushNews">
-              <n-switch v-model:value="formValue.enablePushNews"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="5" label="通达信异动通知：" path="tdxUnusualNotify"
-                            title="沪深A股盘中异动每30秒合并为软件内提醒，每次展示前8条及总数；首次读取只建立基线，不推送历史异动">
-              <n-switch v-model:value="formValue.tdxUnusualNotify"/>
-            </n-form-item-gi>
-            <n-form-item-gi v-if="formValue.enablePushNews" :span="4" label="只提醒红字或关注个股的新闻：" path="enableOnlyPushRedNews">
-              <n-switch v-model:value="formValue.enableOnlyPushRedNews"/>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="22" v-if="formValue.dingPush.enable" label="钉钉机器人接口地址："
-                            path="dingPush.dingRobot">
-              <n-input placeholder="请输入钉钉机器人接口地址" v-model:value="formValue.dingPush.dingRobot"/>
-              <n-button type="primary" @click="sendTestNotice">发送测试通知</n-button>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="22" v-if="formValue.feishuPush.enable" label="飞书机器人接口地址："
-                            path="feishuPush.feishuRobot">
-              <n-input placeholder="请输入飞书自定义机器人 Webhook 地址（https://open.feishu.cn/open-apis/bot/v2/hook/...）"
-                       v-model:value="formValue.feishuPush.feishuRobot"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="22" v-if="formValue.feishuPush.enable" label="飞书签名校验 Secret："
-                            path="feishuPush.feishuSecret">
-              <n-input type="password" show-password-on="click"
-                       placeholder="可选：填写机器人安全设置的签名校验 Secret，留空则不签名"
-                       v-model:value="formValue.feishuPush.feishuSecret"/>
-              <n-button type="primary" @click="sendFeishuTestNotice">发送测试通知</n-button>
-            </n-form-item-gi>
-            <n-form-item-gi :span="8" v-if="formValue.feishuPush.enable" label="推送 @ 对象："
-                            path="feishuPush.atMode"
-                            title="all=@所有人（默认）；users=@指定成员（需填 open_id）；none=不@任何人。群里未开放@所有人或指定了无效成员时会自动去掉@标记重试发送">
-              <n-select v-model:value="formValue.feishuPush.atMode"
-                        :options="[
-                          {label: '@所有人（默认）', value: 'all'},
-                          {label: '@指定成员', value: 'users'},
-                          {label: '不 @ 任何人', value: 'none'}
-                        ]"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="14" v-if="formValue.feishuPush.enable && formValue.feishuPush.atMode === 'users'"
-                            label="被 @ 成员 open_id：" path="feishuPush.atUsers">
-              <n-input placeholder="填写群成员的 open_id（ou_xxx），多个用逗号、空格或换行分隔；仅对群成员生效"
-                       v-model:value="formValue.feishuPush.atUsers"/>
-            </n-form-item-gi>
-
-          </n-grid>
-        </n-card>
-
-        <n-card :title="() => h(NTag, { type: 'info', bordered: false }, () => '飞书应用机器人（AI对话）')" size="small">
-          <n-grid :cols="24" :x-gap="24" style="text-align: left">
-            <n-form-item-gi :span="24" label="启用飞书应用机器人" path="feishuBot.enable">
-              <n-switch v-model:value="formValue.feishuBot.enable"/>
-              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
-                通过长连接接收飞书用户消息，由 AI Agent 自动回复（与上方自定义机器人推送完全独立）
-              </n-text>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="12" v-if="formValue.feishuBot.enable" label="App ID"
-                            path="feishuBot.appId">
-              <n-input placeholder="飞书应用 App ID（cli_xxx）" v-model:value="formValue.feishuBot.appId"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="12" v-if="formValue.feishuBot.enable" label="App Secret"
-                            path="feishuBot.appSecret">
-              <n-input type="password" show-password-on="click"
-                       placeholder="飞书应用 App Secret" v-model:value="formValue.feishuBot.appSecret"/>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="AI 配置"
-                            path="feishuBot.aiConfigId">
-              <n-select v-model:value="formValue.feishuBot.aiConfigId"
-                        :options="aiConfigOptions()"
-                        filterable
-                        placeholder="选择上方 AI 模型服务配置"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="系统提示词"
-                            path="feishuBot.sysPromptId">
-              <n-select v-model:value="formValue.feishuBot.sysPromptId"
-                        :options="promptTemplateOptions()"
-                        filterable
-                        placeholder="选择系统提示词模板（可选）"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="Agent 模式"
-                            path="feishuBot.agentMode">
-              <n-select v-model:value="formValue.feishuBot.agentMode"
-                        :options="agentModeOptions()"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="回答形式"
-                            path="feishuBot.replyMode">
-              <n-select v-model:value="formValue.feishuBot.replyMode"
-                        :options="[
-                          {label: '智能自动（推荐）', value: 'auto'},
-                          {label: '始终图片', value: 'image'},
-                          {label: 'Markdown 卡片', value: 'card'}
-                        ]"/>
-              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
-                自动按内容长短/表格选择；图片失败会自动降级为卡片
-              </n-text>
-            </n-form-item-gi>
-            <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="语音识别模型"
-                            path="feishuBot.asrConfigId">
-              <n-select v-model:value="formValue.feishuBot.asrConfigId"
-                        :options="aiConfigOptions()"
-                        clearable
-                        placeholder="不选则复用上方 AI 模型配置"/>
-              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
-                语音消息需 OpenAI 兼容转录模型（如 whisper-1）
-              </n-text>
-            </n-form-item-gi>
-            <n-form-item-gi :span="6" v-if="formValue.feishuBot.enable" label="响应 @所有人"
-                            path="feishuBot.allowMentionAll">
-              <n-switch v-model:value="formValue.feishuBot.allowMentionAll"/>
-              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
-                默认关闭，仅显式 @机器人 才回复
-              </n-text>
-            </n-form-item-gi>
-            <n-form-item-gi :span="6" v-if="formValue.feishuBot.enable" label="启用工具调用"
-                            path="feishuBot.enableTools">
-              <n-switch v-model:value="formValue.feishuBot.enableTools"/>
-              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
-                关闭后走单轮对话（不调用工具）
-              </n-text>
-            </n-form-item-gi>
-            <n-form-item-gi :span="6" v-if="formValue.feishuBot.enable" label="深度思考"
-                            path="feishuBot.thinking">
-              <n-switch v-model:value="formValue.feishuBot.thinking"/>
-              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
-                推理模型启用后输出思考过程
-              </n-text>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="6" v-if="formValue.feishuBot.enable" label="多轮记忆"
-                            path="feishuBot.memoryEnable">
-              <n-switch v-model:value="formValue.feishuBot.memoryEnable"/>
-              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
-                开启后携带最近一轮对话上下文
-              </n-text>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="24" v-if="formValue.feishuBot.enable">
-              <n-space>
-                <n-button type="primary" @click="startFeishuBot">启动机器人</n-button>
-                <n-button type="warning" @click="stopFeishuBot">停止机器人</n-button>
-                <n-button @click="refreshFeishuBotStatus">查询状态</n-button>
-                <n-tag :type="formValue.feishuBot.status === 'running' ? 'success' : 'default'">
-                  {{ formValue.feishuBot.status === 'running' ? '运行中' : '已停止' }}
-                </n-tag>
-              </n-space>
-            </n-form-item-gi>
-
-            <n-form-item-gi :span="24" v-if="formValue.feishuBot.enable">
-              <n-gradient-text type="info">
-                <div style="font-size: 12px; line-height: 1.6;">
-                  配置步骤：<br>
-                  1. 在飞书开放平台创建企业自建应用，获取 App ID 和 App Secret<br>
-                  2. 启用「机器人」能力，添加事件订阅 im.message.receive_v1<br>
-                  3. 事件订阅页选择「使用长连接接收事件」（无需公网 IP）<br>
-                  4. 应用需发布并通过审核；权限需添加「获取用户发给机器人的单聊消息」「获取群组中所有消息」或「获取用户在群组中@机器人的消息」，收发图片/语音还需「获取消息中的资源文件」<br>
-                  5. 单聊直接回复；群聊需 @机器人才会回复；多轮对话记忆按 sessionID 自动隔离<br>
-                  6. 图片需在 AI 模型服务配置中开启「支持视觉理解」；语音需选择 OpenAI 兼容转录模型（接口：/v1/audio/transcriptions）<br>
-                  文档：https://open.feishu.cn/document/server-side-sdk/golang-sdk-guide/handle-events
+        <n-tab-pane name="notify" tab="消息通知" display-directive="show">
+          <n-grid :cols="24" :x-gap="20" :y-gap="4" style="text-align: left">
+            <n-gi :span="24">
+              <n-divider title-placement="left">提醒开关</n-divider>
+            </n-gi>
+            <n-gi :span="24">
+              <div class="basic-switches">
+                <div class="basic-switch-row">
+                  <span>钉钉推送</span>
+                  <n-switch v-model:value="formValue.dingPush.enable"/>
                 </div>
-              </n-gradient-text>
-            </n-form-item-gi>
+                <div class="basic-switch-row">
+                  <span>飞书推送</span>
+                  <n-switch v-model:value="formValue.feishuPush.enable"/>
+                </div>
+                <div class="basic-switch-row">
+                  <span>本地推送</span>
+                  <n-switch v-model:value="formValue.localPush.enable"/>
+                </div>
+                <div class="basic-switch-row">
+                  <span>弹幕功能</span>
+                  <n-switch v-model:value="formValue.enableDanmu"/>
+                </div>
+                <div class="basic-switch-row">
+                  <span>滚动快讯</span>
+                  <n-switch v-model:value="formValue.enableNews"/>
+                </div>
+                <div class="basic-switch-row">
+                  <span>市场资讯提醒</span>
+                  <n-switch v-model:value="formValue.enablePushNews"/>
+                </div>
+                <div class="basic-switch-row">
+                  <span>
+                    通达信异动
+                    <HelpTip :lines="['沪深 A 股盘中异动每 30 秒合并为软件内提醒', '每次展示前 8 条及总数', '首次读取只建立基线，不推送历史异动']"/>
+                  </span>
+                  <n-switch v-model:value="formValue.tdxUnusualNotify"/>
+                </div>
+                <div v-if="formValue.enablePushNews" class="basic-switch-row">
+                  <span>只提醒红字或关注个股</span>
+                  <n-switch v-model:value="formValue.enableOnlyPushRedNews"/>
+                </div>
+              </div>
+            </n-gi>
+
+            <template v-if="formValue.dingPush.enable">
+              <n-gi :span="24">
+                <n-divider title-placement="left">钉钉推送</n-divider>
+              </n-gi>
+              <n-form-item-gi :span="24" label="机器人接口地址" path="dingPush.dingRobot">
+                <n-input-group>
+                  <n-input placeholder="请输入钉钉机器人接口地址" v-model:value="formValue.dingPush.dingRobot"/>
+                  <n-button type="primary" @click="sendTestNotice">发送测试</n-button>
+                </n-input-group>
+              </n-form-item-gi>
+            </template>
+
+            <template v-if="formValue.feishuPush.enable">
+              <n-gi :span="24">
+                <n-divider title-placement="left">飞书推送</n-divider>
+              </n-gi>
+              <n-form-item-gi :span="12" label="机器人 Webhook" path="feishuPush.feishuRobot">
+                <n-input placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+                         v-model:value="formValue.feishuPush.feishuRobot"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" label="签名校验 Secret" path="feishuPush.feishuSecret">
+                <n-input-group>
+                  <n-input type="password" show-password-on="click"
+                           placeholder="可选，留空则不签名"
+                           v-model:value="formValue.feishuPush.feishuSecret"/>
+                  <n-button type="primary" @click="sendFeishuTestNotice">发送测试</n-button>
+                </n-input-group>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" path="feishuPush.atMode">
+                <template #label>
+                  推送 @ 对象
+                  <HelpTip :lines="['all：@所有人（默认）', 'users：@指定成员，需填 open_id', 'none：不 @ 任何人', '群里未开放 @所有人或成员无效时，会自动去掉 @ 标记后重试']"/>
+                </template>
+                <n-select v-model:value="formValue.feishuPush.atMode"
+                          :options="[
+                            {label: '@所有人（默认）', value: 'all'},
+                            {label: '@指定成员', value: 'users'},
+                            {label: '不 @ 任何人', value: 'none'}
+                          ]"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" v-if="formValue.feishuPush.atMode === 'users'"
+                              label="被 @ 成员 open_id" path="feishuPush.atUsers">
+                <n-input placeholder="ou_xxx，多个用逗号、空格或换行分隔"
+                         v-model:value="formValue.feishuPush.atUsers"/>
+              </n-form-item-gi>
+            </template>
+
+            <n-gi :span="24">
+              <n-divider title-placement="left">飞书应用机器人</n-divider>
+            </n-gi>
+            <n-gi :span="24">
+              <div class="basic-switches">
+                <div class="basic-switch-row">
+                  <span>
+                    启用应用机器人
+                    <HelpTip :lines="['通过长连接接收飞书用户消息，由 AI Agent 自动回复', '与上方自定义机器人推送完全独立']"/>
+                  </span>
+                  <n-switch v-model:value="formValue.feishuBot.enable"/>
+                </div>
+              </div>
+            </n-gi>
+
+            <template v-if="formValue.feishuBot.enable">
+              <n-form-item-gi :span="12" label="App ID" path="feishuBot.appId">
+                <n-input placeholder="飞书应用 App ID（cli_xxx）" v-model:value="formValue.feishuBot.appId"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" label="App Secret" path="feishuBot.appSecret">
+                <n-input type="password" show-password-on="click"
+                         placeholder="飞书应用 App Secret" v-model:value="formValue.feishuBot.appSecret"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" label="AI 配置" path="feishuBot.aiConfigId">
+                <n-select v-model:value="formValue.feishuBot.aiConfigId"
+                          :options="aiConfigOptions()"
+                          filterable
+                          placeholder="选择 AI 模型服务配置"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" label="系统提示词" path="feishuBot.sysPromptId">
+                <n-select v-model:value="formValue.feishuBot.sysPromptId"
+                          :options="promptTemplateOptions()"
+                          filterable
+                          placeholder="选择系统提示词模板（可选）"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" label="Agent 模式" path="feishuBot.agentMode">
+                <n-select v-model:value="formValue.feishuBot.agentMode" :options="agentModeOptions()"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" path="feishuBot.replyMode">
+                <template #label>
+                  回答形式
+                  <HelpTip :lines="['自动按内容长短和表格选择', '图片失败会自动降级为卡片']"/>
+                </template>
+                <n-select v-model:value="formValue.feishuBot.replyMode"
+                          :options="[
+                            {label: '智能自动（推荐）', value: 'auto'},
+                            {label: '始终图片', value: 'image'},
+                            {label: 'Markdown 卡片', value: 'card'}
+                          ]"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" path="feishuBot.asrConfigId">
+                <template #label>
+                  语音识别模型
+                  <HelpTip :lines="['不选则复用上方 AI 模型配置', '语音消息需 OpenAI 兼容转录模型（如 whisper-1）']"/>
+                </template>
+                <n-select v-model:value="formValue.feishuBot.asrConfigId"
+                          :options="aiConfigOptions()"
+                          clearable
+                          placeholder="不选则复用 AI 模型配置"/>
+              </n-form-item-gi>
+              <n-gi :span="24">
+                <div class="basic-switches">
+                  <div class="basic-switch-row">
+                    <span>响应 @所有人<HelpTip :lines="['默认关闭，仅显式 @机器人 才回复']"/></span>
+                    <n-switch v-model:value="formValue.feishuBot.allowMentionAll"/>
+                  </div>
+                  <div class="basic-switch-row">
+                    <span>启用工具调用<HelpTip :lines="['关闭后走单轮对话，不调用工具']"/></span>
+                    <n-switch v-model:value="formValue.feishuBot.enableTools"/>
+                  </div>
+                  <div class="basic-switch-row">
+                    <span>深度思考<HelpTip :lines="['推理模型启用后输出思考过程']"/></span>
+                    <n-switch v-model:value="formValue.feishuBot.thinking"/>
+                  </div>
+                  <div class="basic-switch-row">
+                    <span>多轮记忆<HelpTip :lines="['开启后携带最近一轮对话上下文']"/></span>
+                    <n-switch v-model:value="formValue.feishuBot.memoryEnable"/>
+                  </div>
+                </div>
+              </n-gi>
+              <n-gi :span="24">
+                <n-space align="center" style="margin: 8px 0 4px">
+                  <n-button type="primary" @click="startFeishuBot">启动机器人</n-button>
+                  <n-button type="warning" @click="stopFeishuBot">停止机器人</n-button>
+                  <n-button @click="refreshFeishuBotStatus">查询状态</n-button>
+                  <n-tag :type="formValue.feishuBot.status === 'running' ? 'success' : 'default'">
+                    {{ formValue.feishuBot.status === 'running' ? '运行中' : '已停止' }}
+                  </n-tag>
+                </n-space>
+              </n-gi>
+              <n-gi :span="24">
+                <n-collapse>
+                  <n-collapse-item title="配置步骤" name="feishu-bot-help">
+                    <div class="settings-note">
+                      1. 在飞书开放平台创建企业自建应用，获取 App ID 和 App Secret<br>
+                      2. 启用「机器人」能力，添加事件订阅 im.message.receive_v1<br>
+                      3. 事件订阅页选择「使用长连接接收事件」（无需公网 IP）<br>
+                      4. 应用需发布并通过审核；权限需添加「获取用户发给机器人的单聊消息」「获取群组中所有消息」或「获取用户在群组中@机器人的消息」，收发图片/语音还需「获取消息中的资源文件」<br>
+                      5. 单聊直接回复；群聊需 @机器人才会回复；多轮对话记忆按 sessionID 自动隔离<br>
+                      6. 图片需在 AI 模型服务配置中开启「支持视觉理解」；语音需选择 OpenAI 兼容转录模型（接口：/v1/audio/transcriptions）<br>
+                      文档：https://open.feishu.cn/document/server-side-sdk/golang-sdk-guide/handle-events
+                    </div>
+                  </n-collapse-item>
+                </n-collapse>
+              </n-gi>
+            </template>
           </n-grid>
-        </n-card>
+        </n-tab-pane>
 
-        <n-card :title="() => h(NTag, { type: 'primary', bordered: false }, () => 'AI设置')" size="small">
-          <n-grid :cols="24" :x-gap="24" style="text-align: left;">
-            <n-form-item-gi :span="24" label="AI诊股：" path="openAI.enable">
-              <n-switch v-model:value="formValue.openAI.enable"/>
+        <n-tab-pane name="ai" tab="AI配置" display-directive="show">
+          <n-grid :cols="24" :x-gap="20" :y-gap="4" style="text-align: left">
+            <n-gi :span="24">
+              <n-divider title-placement="left">诊股与采集</n-divider>
+            </n-gi>
+            <n-gi :span="24">
+              <div class="basic-switches">
+                <div class="basic-switch-row">
+                  <span>AI 诊股</span>
+                  <n-switch v-model:value="formValue.openAI.enable"/>
+                </div>
+                <div class="basic-switch-row">
+                  <span>爬虫 HTTP 代理</span>
+                  <n-switch v-model:value="formValue.httpProxyEnabled"/>
+                </div>
+              </div>
+            </n-gi>
+            <n-form-item-gi :span="8" v-if="formValue.openAI.enable" path="openAI.crawlTimeOut">
+              <template #label>
+                资讯采集超时
+                <HelpTip :lines="['资讯采集超时时间，单位秒']"/>
+              </template>
+              <n-input-number :min="30" :step="1" v-model:value="formValue.openAI.crawlTimeOut" style="width: 100%">
+                <template #suffix>秒</template>
+              </n-input-number>
             </n-form-item-gi>
-
-            <n-form-item-gi :span="6" v-if="formValue.openAI.enable" label="Crawler Timeout(秒)"
-                            title="资讯采集超时时间(秒)" path="openAI.crawlTimeOut">
-              <n-input-number :min="30" :step="1" v-model:value="formValue.openAI.crawlTimeOut"/>
+            <n-form-item-gi :span="8" v-if="formValue.openAI.enable" path="openAI.kDays">
+              <template #label>
+                日 K 线数据
+                <HelpTip :lines="['天数越多消耗 tokens 越多']"/>
+              </template>
+              <n-input-number :min="30" :step="1" :max="60" v-model:value="formValue.openAI.kDays" style="width: 100%">
+                <template #suffix>天</template>
+              </n-input-number>
             </n-form-item-gi>
-            <n-form-item-gi :span="4" v-if="formValue.openAI.enable" title="天数越多消耗tokens越多"
-                            label="日K线数据(天)" path="openAI.kDays">
-              <n-input-number :min="30" :step="1" :max="60" v-model:value="formValue.openAI.kDays"/>
+            <n-form-item-gi :span="12" v-if="formValue.httpProxyEnabled" label="代理地址" path="httpProxy">
+              <n-input type="text" placeholder="爬虫 HTTP 代理地址" v-model:value="formValue.httpProxy" clearable/>
             </n-form-item-gi>
-            <n-form-item-gi :span="2" label="爬虫http代理" path="httpProxyEnabled">
-              <n-switch v-model:value="formValue.httpProxyEnabled"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="10" v-if="formValue.httpProxyEnabled" title="http代理地址"
-                            label="http代理地址" path="httpProxy">
-              <n-input type="text" placeholder="爬虫http代理地址" v-model:value="formValue.httpProxy" clearable/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="12" v-if="formValue.httpProxyEnabled" title="选择 http 代理的作用范围：「仅国外站点与数据」保持国内数据源直连（推荐）；「全局所有请求」所有请求均走代理"
-                            label="代理作用范围" path="httpProxyMode">
+            <n-form-item-gi :span="12" v-if="formValue.httpProxyEnabled" path="httpProxyMode">
+              <template #label>
+                代理作用范围
+                <HelpTip :lines="['仅国外站点与数据：国内数据源保持直连（推荐）', '全局所有请求：全部请求走代理']"/>
+              </template>
               <n-radio-group v-model:value="formValue.httpProxyMode" name="httpProxyMode">
                 <n-radio value="overseas">仅国外站点与数据</n-radio>
                 <n-radio value="global">全局所有请求</n-radio>
               </n-radio-group>
             </n-form-item-gi>
-            <n-form-item-gi v-if="!isCustomBuild" :span="12" title="币圈数据源专用 HTTP 代理，与上方爬虫代理完全独立；覆盖币安合约、OKX、Bitget 及其公告/快讯接口；币安/OKX 均需翻墙，配置后请求将优先走代理（直连兜底）；留空表示直连"
-                            label="合约代理(可选)" path="binanceProxy">
-              <n-input type="text" placeholder="如 http://127.0.0.1:7890，配置后币安/OKX 请求优先走代理" v-model:value="formValue.binanceProxy" clearable/>
+
+            <template v-if="formValue.openAI.enable">
+              <n-gi :span="24">
+                <n-divider title-placement="left">默认提示词</n-divider>
+              </n-gi>
+              <n-form-item-gi :span="12" label="默认系统提示词" path="openAI.prompt">
+                <n-input v-model:value="formValue.openAI.prompt" type="textarea" :show-count="true"
+                         placeholder="请输入系统提示词" :autosize="{ minRows: 4, maxRows: 8 }"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="12" label="默认个股分析提示词" path="openAI.questionTemplate">
+                <n-input v-model:value="formValue.openAI.questionTemplate" type="textarea" :show-count="true"
+                         placeholder="例如 {{stockName}}[{{stockCode}}]分析和总结"
+                         :autosize="{ minRows: 4, maxRows: 8 }"/>
+              </n-form-item-gi>
+              <n-gi :span="24">
+                <n-divider title-placement="left">模型服务</n-divider>
+              </n-gi>
+              <n-gi :span="24">
+                <n-alert type="info" :bordered="false">
+                  <n-space align="center">
+                    <n-text>模型服务在独立页面管理（共 {{ formValue.openAI.aiConfigs?.length || 0 }} 个配置）</n-text>
+                    <n-button type="primary" size="small" tag="a" @click="goAiConfigs">前往管理</n-button>
+                  </n-space>
+                </n-alert>
+              </n-gi>
+            </template>
+          </n-grid>
+        </n-tab-pane>
+
+        <n-tab-pane v-if="!isCustomBuild" name="trade" tab="合约交易" display-directive="show">
+          <n-grid :cols="24" :x-gap="20" :y-gap="4" style="text-align: left">
+            <n-gi :span="24">
+              <n-divider title-placement="left">合约代理</n-divider>
+            </n-gi>
+            <n-form-item-gi v-if="!isCustomBuild" :span="12" path="binanceProxy">
+              <template #label>
+                合约代理
+                <HelpTip :lines="['币圈数据源专用，与「AI配置」页的爬虫代理完全独立', '覆盖币安合约、OKX、Bitget 及其公告、快讯接口', '配置后优先走代理，直连兜底；留空表示直连']"/>
+              </template>
+              <n-input type="text" placeholder="如 http://127.0.0.1:7890" v-model:value="formValue.binanceProxy" clearable/>
             </n-form-item-gi>
 
             <!-- 定制版本不含 OKX/合约相关功能，整块隐藏 -->
             <template v-if="!isCustomBuild">
-            <n-gi :span="24" v-if="formValue.openAI.enable">
-              <n-divider title-placement="left">OKX（欧易）交易</n-divider>
-            </n-gi>
-            <n-gi :span="24" v-if="formValue.openAI.enable">
-              <n-space vertical :size="6" style="padding: 0 0 14px 0;">
-                <n-space align="center" :size="8">
-                  <n-text depth="3" style="font-size: 12px;">参数模板：</n-text>
-                  <n-select size="small" style="width: 320px" v-model:value="presetKey" :options="signalPresetOptions"/>
-                  <n-button size="small" type="primary" secondary @click="applySignalPreset(presetKey)">应用模板</n-button>
-                  <n-button size="small" tertiary @click="applySignalPreset('off')">关闭周期过滤</n-button>
-                </n-space>
-                <n-text v-if="curPreset" depth="3" style="font-size: 12px; line-height: 1.6;">
-                  {{ curPreset.desc }}
-                </n-text>
-              </n-space>
+            <n-gi :span="24">
+              <n-divider title-placement="left">欧易密钥</n-divider>
             </n-gi>
             <n-form-item-gi :span="8" label="模拟盘 API Key" path="okxApiKey">
               <n-input type="password" show-password-on="click" placeholder="OKX 模拟交易环境创建的 API Key" v-model:value="formValue.okxApiKey" clearable/>
@@ -1639,6 +1610,9 @@ function deletePrompt(ID) {
             <n-form-item-gi :span="8" label="实盘口令" path="okxLivePassphrase">
               <n-input type="password" show-password-on="click" placeholder="实盘密钥的「口令」（非备注名）" v-model:value="formValue.okxLivePassphrase" clearable/>
             </n-form-item-gi>
+            <n-gi :span="24">
+              <n-divider title-placement="left">欧易开关</n-divider>
+            </n-gi>
             <n-form-item-gi :span="8" path="okxEnableTrade">
               <template #label>OKX 交易<HelpTip :lines="['AI 助手交易权限总开关：开启后 AI 助手才可实际下单/撤单（如对话中说「用 OKX 市价买入 0.01 BTC」），关闭时仅可查询行情、持仓、账户等只读操作。', '「合约行情」页的 OKX「模拟盘 / 实盘」交易页签也受此开关控制：开启后才展示对应页签，关闭则隐藏。', '与下方「模拟盘/实盘自动下单」无关：信号自动交易只受各自开关控制，不受此开关限制。']"/></template>
               <n-switch v-model:value="formValue.okxEnableTrade"/>
@@ -1661,6 +1635,20 @@ function deletePrompt(ID) {
                 加密买卖点信号自动在 OKX 模拟盘下单，不动真实资金
               </n-text>
             </n-form-item-gi>
+            <n-gi :span="24">
+              <n-divider title-placement="left">下单参数</n-divider>
+            </n-gi>
+            <n-gi :span="24">
+              <n-space align="center" :size="8" style="flex-wrap: wrap; margin-bottom: 8px">
+                <n-text depth="3" style="font-size: 12px;">参数模板</n-text>
+                <n-select size="small" style="width: 320px" v-model:value="presetKey" :options="signalPresetOptions"/>
+                <n-button size="small" type="primary" secondary @click="applySignalPreset(presetKey)">应用模板</n-button>
+                <n-button size="small" tertiary @click="applySignalPreset('off')">关闭周期过滤</n-button>
+              </n-space>
+              <n-text v-if="curPreset" depth="3" style="font-size: 12px; line-height: 1.6; display: block; margin-bottom: 8px">
+                {{ curPreset.desc }}
+              </n-text>
+            </n-gi>
             <n-form-item-gi :span="8" path="okxSignalTradeUSDT">
               <template #label>模拟盘每笔金额(USDT)<HelpTip :lines="['名义价值口径（不乘杠杆）：SWAP 按张数换算（张数 = 金额 ÷ 现价 ÷ 每张面值），SPOT 按基础币数量换算（数量 = 金额 ÷ 现价）；20x 杠杆下 SWAP 实际占用保证金 ≈ 名义 ÷ 20，杠杆只影响保证金占用、不影响仓位大小。', '金额低于该合约最小下单量时记 skipped 跳过、不视为失败（每合约半小时最多记一条流水）。', '仅「固定金额」模式生效；比例模式下此项禁用，按可用余额 × 仓位比例开仓。']"/></template>
               <n-input type="text" placeholder="模拟盘每笔信号投入金额（名义价值，不乘杠杆），默认 100" v-model:value="formValue.okxSignalTradeUSDT" :disabled="formValue.okxSignalTradeAmountMode === 'ratio'" clearable/>
@@ -1715,6 +1703,9 @@ function deletePrompt(ID) {
               <template #label>仓位比例<HelpTip :lines="['仅比例模式生效：每笔名义价值 = 下单环境账户可用 USDT × 该比例。', '0.25 = 1/4 仓、0.3333 = 1/3 仓、0.5 = 半仓、1 = 全仓；名义价值口径不随杠杆放大。', '注意：全仓 + 高杠杆下连续信号会快速叠加仓位（20x 下每笔保证金只占名义 1/20，余额几乎不消耗），建议配合「最大持仓数」与「最大保证金率」使用。']"/></template>
               <n-select v-model:value="formValue.okxSignalTradeAmountRatio" :options="okxAmountRatioOptions" :disabled="formValue.okxSignalTradeAmountMode !== 'ratio'"/>
             </n-form-item-gi>
+            <n-gi :span="24">
+              <n-divider title-placement="left">防爆仓</n-divider>
+            </n-gi>
             <n-form-item-gi :span="8" path="okxRiskMaxPositions">
               <template #label>防爆仓·最大持仓数<HelpTip :lines="['当前环境账户非零持仓笔数 ≥ 上限时拒绝开新仓（平仓、止盈止损不受影响）。', '防止连续信号在几分钟内累加成超额仓位；默认 3，0 = 不限制。', '模拟盘与实盘各自计数、互不干扰。']"/></template>
               <n-space vertical :size="4" style="width: 100%">
@@ -1778,6 +1769,9 @@ function deletePrompt(ID) {
                 </n-text>
               </n-space>
             </n-form-item-gi>
+            <n-gi :span="24">
+              <n-divider title-placement="left">信号过滤</n-divider>
+            </n-gi>
             <n-form-item-gi :span="8" path="okxSignalTradeKlts">
               <template #label>交易周期过滤<HelpTip :lines="['只允许勾选周期的买卖点信号自动下单：监控池信号按 K 线周期（1m/5m/15m/30m/60m 等）分级，这里决定哪些周期有资格触发下单。', '建议只勾选「60分钟」：周期越短信号越密集、噪声越大，短线信号反复进出会让手续费快速吞噬本金。', '留空 = 不过滤，全部周期的信号都会下单（不推荐）。']"/></template>
               <n-select v-model:value="okxSignalTradeKltsSel" multiple :options="okxKltOptions" placeholder="留空=不过滤（全部周期都会下单）" clearable/>
@@ -1832,6 +1826,9 @@ function deletePrompt(ID) {
                 </n-text>
               </n-space>
             </n-form-item-gi>
+            <n-gi :span="24">
+              <n-divider title-placement="left">止盈止损</n-divider>
+            </n-gi>
             <n-form-item-gi :span="8" path="okxTpSlEnable">
               <template #label>止盈止损(持仓)<HelpTip :lines="['软件侧兜底监控：后台每 10 秒分别拉取模拟盘与实盘两个账户的全部持仓，任一持仓达到平仓线立即市价 reduceOnly 平仓（只减仓、不加仓）。', '与开仓时附带的交易所侧条件单（止盈止损触发价）互补：软件侧算的是账户收益率口径，交易所侧算的是价格口径，双方谁先到线谁先平，先触发的一侧平掉后软件会自动撤销另一侧的孤儿条件单。', '平仓失败自动指数退避重试（60s→2min→…封顶 30min）；强烈建议开启，关闭后仓位无自动兜底、风险敞口显著放大。']"/></template>
               <n-switch v-model:value="formValue.okxTpSlEnable"/>
@@ -1870,10 +1867,10 @@ function deletePrompt(ID) {
                 <n-input type="text" placeholder="默认 1；建议 ≥8（约 8 倍平均振幅）" v-model:value="formValue.okxTpSlSlMult" clearable/>
               </n-form-item-gi>
             </template>
-            <n-form-item-gi :span="24">
-              <n-gradient-text type="info">
-                <div style="font-size: 12px; line-height: 1.6;">
-                  配置说明：<br>
+            <n-gi :span="24">
+              <n-collapse>
+                <n-collapse-item title="欧易配置说明" name="okx-help">
+              <div class="settings-note">
                   1. 在 OKX「交易所-API」创建 API 密钥，权限勾选「读取」与「交易」，并将本机出口 IP 加入白名单（IP 不在白名单时私有接口会报错）<br>
                   2. Passphrase 为创建密钥时自行设置的「口令」，不是密钥备注名<br>
                   3. 支持 SPOT 现货与 SWAP 永续合约，AI 助手中说「查一下我的 OKX 持仓」「用 OKX 市价买入 0.01 BTC」即可调用<br>
@@ -1896,39 +1893,44 @@ function deletePrompt(ID) {
                      账户浮盈达 20% 后进入移动止盈跟踪、从峰值回吐一半即平仓（价格门槛=20%÷实际杠杆）；
                      手动开仓与信号自动开的仓都会被监控（模拟盘与实盘两个账户独立检查）；
                      平仓事件记录在应用日志（关键词「止盈止损·模拟盘 / 止盈止损·实盘」）
-                </div>
-              </n-gradient-text>
-            </n-form-item-gi>
+              </div>
+                </n-collapse-item>
+              </n-collapse>
+            </n-gi>
             </template><!-- /定制版隐藏 OKX 交易设置 -->
 
             <!-- 币安（Binance USDT-M 合约）交易 API：模拟盘走 testnet，密钥与实盘完全独立；定制版同样隐藏 -->
             <template v-if="!isCustomBuild">
-            <n-gi :span="24" v-if="formValue.openAI.enable">
-              <n-divider title-placement="left">币安（Binance）合约交易</n-divider>
+            <n-gi :span="24">
+              <n-divider title-placement="left">币安密钥</n-divider>
             </n-gi>
-            <n-form-item-gi :span="8" label="模拟盘 API Key" path="binanceTestApiKey">
+            <n-form-item-gi :span="12" label="模拟盘 API Key" path="binanceTestApiKey">
               <n-input type="password" show-password-on="click" placeholder="币安测试网 testnet.binancefuture.com 申请的 API Key" v-model:value="formValue.binanceTestApiKey" clearable/>
             </n-form-item-gi>
-            <n-form-item-gi :span="8" label="模拟盘 Secret Key" path="binanceTestSecretKey">
+            <n-form-item-gi :span="12" label="模拟盘 Secret Key" path="binanceTestSecretKey">
               <n-input type="password" show-password-on="click" placeholder="币安测试网申请的 Secret Key" v-model:value="formValue.binanceTestSecretKey" clearable/>
             </n-form-item-gi>
-            <n-form-item-gi :span="8" path="binanceEnableTrade">
-              <template #label>币安交易<HelpTip :lines="['AI 助手交易权限总开关：开启后 AI 助手才可实际下单/撤单（如对话中说「用币安市价买入 0.01 BTC」），关闭时仅可查询行情、持仓、账户等只读操作。', '「合约行情」页的币安「模拟盘 / 实盘」交易页签也受此开关控制：开启后才展示对应页签，关闭则隐藏。', '手动交易面板（币安模拟盘/实盘）的下单/撤单/平仓同样受此开关控制。']"/></template>
-              <n-switch v-model:value="formValue.binanceEnableTrade"/>
-              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
-                开启后展示币安交易页签，AI 助手可实际下单/撤单；关闭时隐藏页签、仅允许查询
-              </n-text>
-            </n-form-item-gi>
-            <n-form-item-gi :span="8" label="实盘 API Key" path="binanceApiKey">
+            <n-form-item-gi :span="12" label="实盘 API Key" path="binanceApiKey">
               <n-input type="password" show-password-on="click" placeholder="币安主网（fapi.binance.com）创建的 API Key，需开通合约交易权限" v-model:value="formValue.binanceApiKey" clearable/>
             </n-form-item-gi>
-            <n-form-item-gi :span="8" label="实盘 Secret Key" path="binanceSecretKey">
+            <n-form-item-gi :span="12" label="实盘 Secret Key" path="binanceSecretKey">
               <n-input type="password" show-password-on="click" placeholder="币安主网创建的 Secret Key" v-model:value="formValue.binanceSecretKey" clearable/>
             </n-form-item-gi>
-            <n-form-item-gi :span="24">
-              <n-gradient-text type="info">
-                <div style="font-size: 12px; line-height: 1.6;">
-                  配置说明：<br>
+            <n-gi :span="24">
+              <div class="basic-switches">
+                <div class="basic-switch-row">
+                  <span>
+                    币安交易
+                    <HelpTip :lines="['开启后展示币安交易页签，AI 助手可实际下单/撤单', '关闭时隐藏页签，仅允许查询', '「合约行情」页的币安模拟盘/实盘页签也受此开关控制']"/>
+                  </span>
+                  <n-switch v-model:value="formValue.binanceEnableTrade"/>
+                </div>
+              </div>
+            </n-gi>
+            <n-gi :span="24">
+              <n-collapse>
+                <n-collapse-item title="币安配置说明" name="binance-help">
+              <div class="settings-note">
                   1. 在币安「API 管理」创建 API Key，权限勾选「读取」与「合约交易」（启用期货），建议绑定本机出口 IP 白名单<br>
                   2. 模拟盘走币安测试网 testnet.binancefuture.com：需在测试网单独注册并申请 API Key（与主网密钥完全不通用），
                      测试网通过 GitHub 登录即可申请，自带模拟资金<br>
@@ -1936,152 +1938,72 @@ function deletePrompt(ID) {
                      AI 助手中说「查一下我的币安持仓」「用币安市价买入 0.01 BTC」即可调用（env 参数指定环境）<br>
                   4. 数量单位为基础币数量（BTCUSDT 的 0.01 即 0.01 BTC）；止盈止损随下单附带（触发后市价全平），
                      持仓模式（单向/双向）自动适配，双向持仓账户开仓需指定 LONG/SHORT<br>
-                  5. 国内网络无法直连币安时，请配置上方「合约代理」（与 OKX/Bitget 共用同一代理设置）
-                </div>
-              </n-gradient-text>
-            </n-form-item-gi>
+                  5. 国内网络无法直连币安时，请配置本页「合约代理」（与 OKX/Bitget 共用同一代理设置）
+              </div>
+                </n-collapse-item>
+              </n-collapse>
+            </n-gi>
             </template><!-- /定制版隐藏币安交易设置 -->
+          </n-grid>
+        </n-tab-pane>
 
-
-            <n-gi :span="24" v-if="formValue.openAI.enable">
-              <n-divider title-placement="left">默认提示词设置</n-divider>
+        <n-tab-pane name="localapi" tab="本地接口" display-directive="show">
+        <!-- 开关即时生效，不参与底部「保存设置」 -->
+          <n-grid :cols="24" :x-gap="20" :y-gap="8" style="text-align: left">
+            <n-gi :span="24">
+              <p class="settings-note">
+                在 127.0.0.1 上提供 REST 与 MCP，供本机程序调用与桌面端 AI 相同的工具。服务只监听回环地址，不会暴露到局域网。
+              </p>
             </n-gi>
-            <n-form-item-gi :span="12" v-if="formValue.openAI.enable" label="默认系统提示词" path="openAI.prompt">
-              <n-input v-model:value="formValue.openAI.prompt" type="textarea" :show-count="true"
-                       placeholder="请输入系统提示词" :autosize="{ minRows: 4, maxRows: 8 }"/>
-            </n-form-item-gi>
-            <n-form-item-gi :span="12" v-if="formValue.openAI.enable" label="默认个股分析提示词"
-                            path="openAI.questionTemplate">
-              <n-input v-model:value="formValue.openAI.questionTemplate" type="textarea" :show-count="true"
-                       placeholder="请输入个股分析提示词:例如{{stockName}}[{{stockCode}}]分析和总结"
-                       :autosize="{ minRows: 4, maxRows: 8 }"/>
-            </n-form-item-gi>
-
-            <n-gi :span="24" v-if="formValue.openAI.enable">
-              <n-divider title-placement="left">AI模型服务配置</n-divider>
-            </n-gi>
-            <n-gi :span="24" v-if="formValue.openAI.enable">
-              <n-alert type="info" :bordered="false">
-                <n-space align="center">
-                  <n-text>AI 模型服务配置已迁移到独立页面（共 {{ formValue.openAI.aiConfigs?.length || 0 }} 个配置）</n-text>
-                  <n-button type="primary" size="small" tag="a" @click="goAiConfigs">前往管理</n-button>
-                </n-space>
+            <n-gi v-if="localApi?.envLocked" :span="24">
+              <n-alert type="warning" :bordered="false">
+                {{ localApi.envLockedReason }}，设置页的开关不再生效；请调整环境变量后重启应用。
               </n-alert>
             </n-gi>
-
-            <n-gi :span="24">
-              <n-divider/>
+            <n-gi v-if="localApi?.lastError" :span="24">
+              <n-alert type="error" :bordered="false" title="上次启动失败">
+                {{ localApi.lastError }}
+              </n-alert>
             </n-gi>
-
             <n-gi :span="24">
-              <n-space vertical>
-                <n-space justify="center">
-<!--                  <n-button type="warning" @click="managePrompts">管理提示词模板</n-button>-->
-                  <n-button type="primary" strong @click="saveConfig">保存设置</n-button>
-                  <n-button type="info" @click="exportConfig">导出配置</n-button>
-                  <n-button type="error" @click="importConfig">导入配置</n-button>
-                </n-space>
-
-<!--                <n-flex justify="start" style="margin-top: 10px" v-if="promptTemplates.length > 0">-->
-<!--                  <n-tag :bordered="false" type="warning">提示词模板:</n-tag>-->
-<!--                  <n-tag size="medium" secondary v-for="prompt in promptTemplates" closable-->
-<!--                         @close="deletePrompt(prompt.ID)" @click="editPrompt(prompt)" :title="prompt.content"-->
-<!--                         :type="prompt.type === '模型系统Prompt' ? 'success' : 'info'" :bordered="false">{{-->
-<!--                      prompt.name-->
-<!--                    }}-->
-<!--                  </n-tag>-->
-<!--                </n-flex>-->
-              </n-space>
+              <n-divider title-placement="left">服务</n-divider>
             </n-gi>
-
-          </n-grid>
-        </n-card>
-
-        <!-- 本地接口（REST + MCP）：对外能力与权限管理。开关即时生效，不参与底部「保存设置」 -->
-        <n-card :title="() => h(NTag, { type: 'success', bordered: false }, () => '本地接口（REST + MCP）')" size="small">
-          <n-space vertical size="large">
-            <n-text depth="3" style="font-size: 12px">
-              在 127.0.0.1 上提供 REST 与 MCP 两种访问方式，供 WorkBuddy 等本机程序调用与桌面端 AI 相同的整套工具：
-              行情/K线/资金流、龙虎榜、涨停梯队、选股器、研报公告、宏观经济、AI 深度分析与历史报告，
-              以及提示词模板与技能的查询管理。服务只监听回环地址，不会暴露到局域网。
-            </n-text>
-
-            <n-alert v-if="localApi?.envLocked" type="warning" :bordered="false">
-              {{ localApi.envLockedReason }}，设置页的开关不再生效；请调整环境变量后重启应用。
-            </n-alert>
-            <n-alert v-if="localApi?.lastError" type="error" :bordered="false" title="上次启动失败">
-              {{ localApi.lastError }}
-            </n-alert>
-
-            <n-grid :cols="24" :x-gap="24">
-              <n-form-item-gi :span="7" label="服务状态：">
-                <n-space align="center">
-                  <n-tag :type="localApi?.running ? 'success' : 'default'" :bordered="false">
-                    {{ localApi?.running ? '运行中' : '已停止' }}
-                  </n-tag>
-                  <n-text v-if="localApi?.running && localApi?.uptime" depth="3" style="font-size: 12px">
-                    已运行 {{ localApi.uptime }}
-                  </n-text>
-                </n-space>
-              </n-form-item-gi>
-              <n-form-item-gi :span="6" label="启用本地接口：">
-                <n-switch :value="!!localApi?.enabled"
-                          :disabled="localApiSaving || localApiLoading || !!localApi?.envLocked"
-                          @update:value="toggleLocalApi"/>
-              </n-form-item-gi>
-              <n-form-item-gi :span="8" label="允许写入（数据/模板/技能）：">
-                <n-space align="center">
+            <n-gi :span="24">
+              <div class="basic-switches">
+                <div class="basic-switch-row">
+                  <span>
+                    服务状态
+                    <n-tag :type="localApi?.running ? 'success' : 'default'" size="small" :bordered="false" style="margin-left: 8px">
+                      {{ localApi?.running ? '运行中' : '已停止' }}
+                    </n-tag>
+                    <n-text v-if="localApi?.running && localApi?.uptime" depth="3" style="font-size: 12px; margin-left: 8px">
+                      {{ localApi.uptime }}
+                    </n-text>
+                  </span>
+                  <n-button size="small" :loading="localApiLoading" @click="loadLocalApiStatus">刷新</n-button>
+                </div>
+                <div class="basic-switch-row">
+                  <span>启用本地接口</span>
+                  <n-switch :value="!!localApi?.enabled"
+                            :disabled="localApiSaving || localApiLoading || !!localApi?.envLocked"
+                            @update:value="toggleLocalApi"/>
+                </div>
+                <div class="basic-switch-row">
+                  <span>
+                    允许写入
+                    <n-tag v-if="localApi?.writeEnabled" type="warning" size="small" :bordered="false" style="margin-left: 8px">已开启</n-tag>
+                  </span>
                   <n-switch :value="!!localApi?.writeEnabled"
                             :disabled="localApiSaving || localApiLoading || !!localApi?.envLocked"
                             @update:value="toggleLocalApiWrite"/>
-                  <n-tag v-if="localApi?.writeEnabled" type="warning" size="small" :bordered="false">
-                    写权限已开启
-                  </n-tag>
-                </n-space>
-              </n-form-item-gi>
-              <n-form-item-gi :span="3" label=" ">
-                <n-button size="small" :loading="localApiLoading" @click="loadLocalApiStatus">刷新</n-button>
-              </n-form-item-gi>
-            </n-grid>
+                </div>
+              </div>
+            </n-gi>
 
-            <n-divider style="margin: 2px 0"/>
-
-            <n-space vertical :size="8">
-              <n-space align="center" :size="8">
-                <n-text strong style="font-size: 13px">业务域订阅</n-text>
-                <n-text depth="3" style="font-size: 12px">
-                  关掉的域不会出现在 REST 与 MCP 的工具列表里，直接调用会返回 403 domain_disabled；改动即时生效。
-                </n-text>
-                <n-button text size="tiny" :disabled="localApiDomainClosing || localApiLoading || !localApi?.running"
-                          @click="setLocalApiDomainPreset('all')">全部启用
-                </n-button>
-                <n-button text size="tiny" :disabled="localApiDomainClosing || localApiLoading || !localApi?.running"
-                          @click="setLocalApiDomainPreset('lean')">精简订阅
-                </n-button>
-              </n-space>
-              <n-grid :cols="24" :x-gap="16" :y-gap="8">
-                <n-grid-item v-for="d in localApiDomains" :key="d.key" :span="8">
-                  <n-space vertical :size="2">
-                    <n-checkbox :checked="!!d.enabled"
-                                :disabled="localApiDomainClosing || localApiLoading || !localApi?.running"
-                                @update:checked="v => toggleLocalApiDomain(d.key, v)">
-                      <n-text style="font-size: 13px">{{ d.name }}</n-text>
-                      <n-text depth="3" style="font-size: 11px; margin-left: 6px">
-                        {{ d.enabledToolCount }}/{{ d.toolCount }}
-                      </n-text>
-                    </n-checkbox>
-                    <n-text depth="3" style="font-size: 11px; line-height: 1.4">{{ d.desc }}</n-text>
-                  </n-space>
-                </n-grid-item>
-              </n-grid>
-              <n-text depth="3" style="font-size: 11px">
-                数字是「当前可用 / 该域工具总数」。写权限或高危开关关闭时可用数会小于总数——那是权限在生效，不是域没订阅。
-                域订阅本身只做减法：关掉的域即使重新开写权限也不会出现。
-              </n-text>
-            </n-space>
-
-            <n-grid :cols="24" :x-gap="24">
-              <n-form-item-gi :span="12" label="REST 地址：">
+            <n-gi :span="24">
+              <n-divider title-placement="left">连接信息</n-divider>
+            </n-gi>
+              <n-form-item-gi :span="12" label="REST 地址">
                 <n-input :value="localApi?.baseUrl || ''" readonly placeholder="服务未运行">
                   <template #suffix>
                     <n-button text size="tiny" :disabled="!localApi?.baseUrl"
@@ -2090,7 +2012,7 @@ function deletePrompt(ID) {
                   </template>
                 </n-input>
               </n-form-item-gi>
-              <n-form-item-gi :span="12" label="MCP 地址（WorkBuddy 连接器）：">
+              <n-form-item-gi :span="12" label="MCP 地址">
                 <n-input :value="localApi?.mcpUrl || ''" readonly placeholder="服务未运行">
                   <template #suffix>
                     <n-button text size="tiny" :disabled="!localApi?.mcpUrl"
@@ -2099,7 +2021,7 @@ function deletePrompt(ID) {
                   </template>
                 </n-input>
               </n-form-item-gi>
-              <n-form-item-gi :span="18" label="访问 token：">
+              <n-form-item-gi :span="18" label="访问 token">
                 <n-input :value="tokenVisible ? (localApi?.token || '') : tokenMasked" readonly placeholder="服务未运行">
                   <template #suffix>
                     <n-space :size="4">
@@ -2118,8 +2040,41 @@ function deletePrompt(ID) {
                           @click="regenerateLocalApiToken">重置 token
                 </n-button>
               </n-form-item-gi>
-            </n-grid>
 
+            <n-gi :span="24">
+              <n-divider title-placement="left">业务域</n-divider>
+            </n-gi>
+            <n-gi :span="24">
+              <n-space align="center" :size="8" style="flex-wrap: wrap; margin-bottom: 8px">
+                <n-text depth="3" style="font-size: 12px">
+                  关掉的域不会出现在工具列表里，直接调用返回 403；改动即时生效。
+                </n-text>
+                <n-button text size="tiny" :disabled="localApiDomainClosing || localApiLoading || !localApi?.running"
+                          @click="setLocalApiDomainPreset('all')">全部启用
+                </n-button>
+                <n-button text size="tiny" :disabled="localApiDomainClosing || localApiLoading || !localApi?.running"
+                          @click="setLocalApiDomainPreset('lean')">精简订阅
+                </n-button>
+              </n-space>
+              <div class="basic-domains">
+                <div v-for="d in localApiDomains" :key="d.key" class="basic-domain">
+                  <n-checkbox :checked="!!d.enabled"
+                              :disabled="localApiDomainClosing || localApiLoading || !localApi?.running"
+                              @update:checked="v => toggleLocalApiDomain(d.key, v)">
+                    <n-text style="font-size: 13px">{{ d.name }}</n-text>
+                    <n-text depth="3" style="font-size: 11px; margin-left: 6px">
+                      {{ d.enabledToolCount }}/{{ d.toolCount }}
+                    </n-text>
+                  </n-checkbox>
+                  <div class="settings-note">{{ d.desc }}</div>
+                </div>
+              </div>
+              <p class="settings-note">
+                数字是「当前可用 / 该域工具总数」。写权限或高危开关关闭时可用数会小于总数，那是权限在生效。关掉的域即使重新开写权限也不会出现。
+              </p>
+            </n-gi>
+
+            <n-gi :span="24">
             <n-collapse>
               <n-collapse-item :title="`只读工具（${localApiReadTools.length}）`" name="read">
                 <n-space :size="6">
@@ -2154,14 +2109,21 @@ function deletePrompt(ID) {
                 </n-text>
               </n-collapse-item>
             </n-collapse>
-
-            <n-text depth="3" style="font-size: 12px">
-              配置文件：{{ localApi?.configPath || '-' }}<br>
-              状态文件（含 token，权限 0600）：{{ localApi?.statePath || '-' }}
-            </n-text>
-          </n-space>
-        </n-card>
-      </n-space>
+            </n-gi>
+            <n-gi :span="24">
+              <p class="settings-note">
+                配置文件：{{ localApi?.configPath || '-' }}<br>
+                状态文件（含 token，权限 0600）：{{ localApi?.statePath || '-' }}
+              </p>
+            </n-gi>
+          </n-grid>
+        </n-tab-pane>
+      </n-tabs>
+      <div class="settings-savebar">
+        <n-button type="primary" strong @click="saveConfig">保存设置</n-button>
+        <n-button type="info" @click="exportConfig">导出配置</n-button>
+        <n-button type="error" @click="importConfig">导入配置</n-button>
+      </div>
     </n-form>
   </n-flex>
 
@@ -2199,17 +2161,96 @@ function deletePrompt(ID) {
 </template>
 
 <style scoped>
-/* 横向 n-flex 默认按内容收缩。定制版隐藏 OKX/合约大块后，
-   表单固有宽度小于窗口，右侧会留出空白。这里强制铺满。 */
 .settings-page {
   width: 100%;
+  height: 100%;
+  min-height: 0;
   box-sizing: border-box;
+  padding: 0 24px;
 }
 
 .settings-form {
   width: 100%;
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-tabs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-tabs :deep(.n-tabs-nav) {
+  flex: 0 0 auto;
+}
+
+.settings-tabs :deep(.n-tabs-pane-wrapper) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.settings-tabs :deep(.n-tab-pane) {
+  height: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px 0 16px;
+}
+
+.settings-savebar {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 0 2px;
+  border-top: 1px solid rgba(128, 128, 128, 0.28);
+}
+
+.basic-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.basic-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.basic-switch-row span {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.basic-domains {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.basic-domain {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.settings-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  opacity: 0.75;
 }
 
 .cardHeaderClass {
@@ -2226,6 +2267,8 @@ function deletePrompt(ID) {
 
 .sponsor-code-box {
   width: 100%;
+  height: 100%;
+  box-sizing: border-box;
   padding: 14px 16px;
   border-radius: 10px;
   background: linear-gradient(135deg, rgba(240, 160, 32, 0.10), rgba(240, 160, 32, 0.03));
@@ -2272,6 +2315,8 @@ function deletePrompt(ID) {
 
 .plaza-account-box {
   width: 100%;
+  height: 100%;
+  box-sizing: border-box;
   padding: 14px 16px;
   border-radius: 10px;
   background: linear-gradient(135deg, rgba(32, 128, 240, 0.10), rgba(32, 128, 240, 0.03));
