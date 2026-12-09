@@ -1255,14 +1255,12 @@ function deletePrompt(ID) {
                   <span class="sponsor-code-label-text">赞助码</span>
                   <HelpTip :lines="['联系作者获取赞助码，激活 VIP 功能', '享受更多高级功能和优先支持']"/>
                 </div>
-                <n-input-group>
-                  <n-input :show-count="true" class="sponsor-code-input"
-                           placeholder="填写后激活 VIP 高级功能"
-                           v-model:value="formValue.sponsorCode"/>
-                  <n-button type="warning" strong
-                            @click="CheckSponsorCode(formValue.sponsorCode).then((res) => {message.warning(res.msg)})">验证
-                  </n-button>
-                </n-input-group>
+                <n-input type="textarea" class="sponsor-code-input"
+                         placeholder="填写后激活 VIP 高级功能"
+                         v-model:value="formValue.sponsorCode"/>
+                <n-button type="warning" strong block
+                          @click="CheckSponsorCode(formValue.sponsorCode).then((res) => {message.warning(res.msg)})">验证
+                </n-button>
               </div>
             </n-gi>
             <n-gi :span="12">
@@ -2268,7 +2266,10 @@ function deletePrompt(ID) {
 .sponsor-code-box {
   width: 100%;
   height: 100%;
+  min-height: 220px;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   padding: 14px 16px;
   border-radius: 10px;
   background: linear-gradient(135deg, rgba(240, 160, 32, 0.10), rgba(240, 160, 32, 0.03));
@@ -2302,7 +2303,20 @@ function deletePrompt(ID) {
   color: rgba(240, 160, 32, 0.75);
 }
 
-.sponsor-code-input :deep(.n-input__input-el) {
+.sponsor-code-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  margin-bottom: 10px;
+}
+
+.sponsor-code-input :deep(.n-input-wrapper) {
+  height: 100%;
+  resize: none;
+}
+
+.sponsor-code-input :deep(.n-input__textarea-el) {
+  height: 100% !important;
   font-weight: 600;
   letter-spacing: 1px;
 }
