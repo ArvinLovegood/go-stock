@@ -182,6 +182,34 @@ const formValue = ref({
   binanceTestApiKey:"",
   binanceTestSecretKey:"",
   binanceEnableTrade:false,
+  binanceSignalTradeEnable:false,
+  binanceSignalTradeUSDT:"100",
+  binanceSignalTradeLive:false,
+  binanceSignalTradeLiveUSDT:"10",
+  binanceSignalTradeAmountMode:"fixed",
+  binanceSignalTradeAmountRatio:"0.25",
+  binanceSignalTradeMinScore:"",
+  binanceSignalReverseMinScore:"",
+  binanceSignalTradeCooldownMin:"",
+  binanceSignalMinTpPct:"",
+  binanceSignalMaxTpPct:"",
+  binanceRiskMaxPositions:"",
+  binanceRiskMaxMarginRatio:"",
+  binanceRiskReservedSlots:"",
+  binanceRiskHighScore:"",
+  binanceSignalTradeLever:"",
+  binanceSignalTradeKlts:"",
+  binanceSignalTradeDirMode:"both",
+  binanceSignalTradeRegime:false,
+  binanceSignalTradeMaxPerDay:"",
+  binanceTpSlEnable:false,
+  binanceTakeProfitPct:"",
+  binanceStopLossPct:"",
+  binanceTpSlMode:"fixed",
+  binanceTpSlVolKlt:"15m",
+  binanceTpSlVolBars:"20",
+  binanceTpSlTpMult:"1.5",
+  binanceTpSlSlMult:"1",
   okxApiKey:"",
   okxSecretKey:"",
   okxPassphrase:"",
@@ -261,6 +289,78 @@ const okxSignalTradeKltsSel = computed({
     formValue.value.okxSignalTradeKlts = Array.from(new Set(arr)).join(',')
   },
 })
+const binanceSignalTradeKltsSel = computed({
+  get: () => (formValue.value.binanceSignalTradeKlts || '').split(',').map(s => s.trim()).filter(Boolean),
+  set: arr => {
+    formValue.value.binanceSignalTradeKlts = Array.from(new Set(arr)).join(',')
+  },
+})
+
+function applyBinanceSignalForm(src) {
+  const f = formValue.value
+  f.binanceSignalTradeEnable = src?.binanceSignalTradeEnable === true
+  f.binanceSignalTradeUSDT = src?.binanceSignalTradeUSDT || "100"
+  f.binanceSignalTradeLive = src?.binanceSignalTradeLive === true
+  f.binanceSignalTradeLiveUSDT = src?.binanceSignalTradeLiveUSDT || "10"
+  f.binanceSignalTradeAmountMode = src?.binanceSignalTradeAmountMode || "fixed"
+  f.binanceSignalTradeAmountRatio = src?.binanceSignalTradeAmountRatio || "0.25"
+  f.binanceSignalTradeMinScore = src?.binanceSignalTradeMinScore || ""
+  f.binanceSignalReverseMinScore = src?.binanceSignalReverseMinScore || ""
+  f.binanceSignalTradeCooldownMin = src?.binanceSignalTradeCooldownMin || ""
+  f.binanceSignalMinTpPct = src?.binanceSignalMinTpPct || ""
+  f.binanceSignalMaxTpPct = src?.binanceSignalMaxTpPct || ""
+  f.binanceRiskMaxPositions = src?.binanceRiskMaxPositions ?? ""
+  f.binanceRiskMaxMarginRatio = src?.binanceRiskMaxMarginRatio ?? ""
+  f.binanceRiskReservedSlots = src?.binanceRiskReservedSlots ?? ""
+  f.binanceRiskHighScore = src?.binanceRiskHighScore ?? ""
+  f.binanceSignalTradeLever = src?.binanceSignalTradeLever || ""
+  f.binanceSignalTradeKlts = src?.binanceSignalTradeKlts || ""
+  f.binanceSignalTradeDirMode = src?.binanceSignalTradeDirMode || "both"
+  f.binanceSignalTradeRegime = src?.binanceSignalTradeRegime === true
+  f.binanceSignalTradeMaxPerDay = src?.binanceSignalTradeMaxPerDay || ""
+  f.binanceTpSlEnable = src?.binanceTpSlEnable === true
+  f.binanceTakeProfitPct = src?.binanceTakeProfitPct || ""
+  f.binanceStopLossPct = src?.binanceStopLossPct || ""
+  f.binanceTpSlMode = src?.binanceTpSlMode || "fixed"
+  f.binanceTpSlVolKlt = src?.binanceTpSlVolKlt || "15m"
+  f.binanceTpSlVolBars = src?.binanceTpSlVolBars || "20"
+  f.binanceTpSlTpMult = src?.binanceTpSlTpMult || "1.5"
+  f.binanceTpSlSlMult = src?.binanceTpSlSlMult || "1"
+}
+
+function binanceSignalPayload() {
+  const f = formValue.value
+  return {
+    binanceSignalTradeEnable: f.binanceSignalTradeEnable === true,
+    binanceSignalTradeUSDT: f.binanceSignalTradeUSDT || "100",
+    binanceSignalTradeLive: f.binanceSignalTradeLive === true,
+    binanceSignalTradeLiveUSDT: f.binanceSignalTradeLiveUSDT || "10",
+    binanceSignalTradeAmountMode: f.binanceSignalTradeAmountMode || "fixed",
+    binanceSignalTradeAmountRatio: f.binanceSignalTradeAmountRatio || "0.25",
+    binanceSignalTradeMinScore: f.binanceSignalTradeMinScore || "",
+    binanceSignalReverseMinScore: f.binanceSignalReverseMinScore || "",
+    binanceSignalTradeCooldownMin: f.binanceSignalTradeCooldownMin || "",
+    binanceSignalMinTpPct: f.binanceSignalMinTpPct || "",
+    binanceSignalMaxTpPct: f.binanceSignalMaxTpPct || "",
+    binanceRiskMaxPositions: f.binanceRiskMaxPositions ?? "",
+    binanceRiskMaxMarginRatio: f.binanceRiskMaxMarginRatio ?? "",
+    binanceRiskReservedSlots: f.binanceRiskReservedSlots ?? "",
+    binanceRiskHighScore: f.binanceRiskHighScore ?? "",
+    binanceSignalTradeLever: f.binanceSignalTradeLever || "",
+    binanceSignalTradeKlts: f.binanceSignalTradeKlts || "",
+    binanceSignalTradeDirMode: f.binanceSignalTradeDirMode || "both",
+    binanceSignalTradeRegime: f.binanceSignalTradeRegime === true,
+    binanceSignalTradeMaxPerDay: f.binanceSignalTradeMaxPerDay || "",
+    binanceTpSlEnable: f.binanceTpSlEnable === true,
+    binanceTakeProfitPct: f.binanceTakeProfitPct || "",
+    binanceStopLossPct: f.binanceStopLossPct || "",
+    binanceTpSlMode: f.binanceTpSlMode || "fixed",
+    binanceTpSlVolKlt: f.binanceTpSlVolKlt || "15m",
+    binanceTpSlVolBars: f.binanceTpSlVolBars || "20",
+    binanceTpSlTpMult: f.binanceTpSlTpMult || "1.5",
+    binanceTpSlSlMult: f.binanceTpSlSlMult || "1",
+  }
+}
 
 // 仓位比例选项（按可用余额比例下单模式）
 const okxAmountRatioOptions = [
@@ -361,6 +461,7 @@ onMounted(() => {
     formValue.value.binanceTestApiKey=res.binanceTestApiKey || "";
     formValue.value.binanceTestSecretKey=res.binanceTestSecretKey || "";
     formValue.value.binanceEnableTrade=res.binanceEnableTrade === true;
+    applyBinanceSignalForm(res)
     formValue.value.okxApiKey=res.okxApiKey || "";
     formValue.value.okxSecretKey=res.okxSecretKey || "";
     formValue.value.okxPassphrase=res.okxPassphrase || "";
@@ -615,7 +716,7 @@ const SIGNAL_PRESETS = {
     label: '③ 1h 双向 + 顺大势 + 只止损保护',
     klts: '60', ms: '6', dir: 'both', regime: true, mpd: '2', cd: '120',
     tpsl: true, tpMode: 'vol', volBars: '14', slMult: '8', tpMult: '0',
-    desc: '在①的基础上开启止盈止损：用较宽的波动率止损（8 倍振幅）限制单笔亏损，不设固定止盈（账户浮盈 ≥20% 后仍有移动止盈兜底）。',
+    desc: '在①的基础上开启止盈止损：用较宽的波动率止损（8 倍振幅）限制单笔亏损，不设固定止盈，也不做移动止盈。',
   },
   m15_sel: {
     label: '④ 15m 精选（7 路共振 + 只多 + 顺大势）',
@@ -727,6 +828,7 @@ function saveConfig() {
     binanceTestApiKey:formValue.value.binanceTestApiKey,
     binanceTestSecretKey:formValue.value.binanceTestSecretKey,
     binanceEnableTrade:formValue.value.binanceEnableTrade,
+    ...binanceSignalPayload(),
     okxApiKey:formValue.value.okxApiKey,
     okxSecretKey:formValue.value.okxSecretKey,
     okxPassphrase:formValue.value.okxPassphrase,
@@ -1052,6 +1154,7 @@ function importConfig() {
       formValue.value.binanceTestApiKey=config.binanceTestApiKey || ""
       formValue.value.binanceTestSecretKey=config.binanceTestSecretKey || ""
       formValue.value.binanceEnableTrade=config.binanceEnableTrade === true
+      applyBinanceSignalForm(config)
       formValue.value.okxApiKey=config.okxApiKey || ""
       formValue.value.okxSecretKey=config.okxSecretKey || ""
       formValue.value.okxPassphrase=config.okxPassphrase || ""
@@ -1877,7 +1980,7 @@ function deletePrompt(ID) {
                 <n-input type="text" placeholder="默认 20" v-model:value="formValue.okxTpSlVolBars" clearable/>
               </n-form-item-gi>
               <n-form-item-gi key="okxTpSlTpMult" :span="8" path="okxTpSlTpMult">
-                <template #label>止盈倍数<HelpTip :lines="['止盈线 = 平均振幅 × 止盈倍数（价格口径；账户口径阈值 = 该值 × 持仓杠杆）。', '默认搭配移动止盈：账户浮盈 ≥ 20% 后开始跟踪峰值、从峰值回吐一半即平仓（价格门槛 = 20% ÷ 实际杠杆），避免利润过早离场。', '填 0 = 关闭固定止盈，只保留移动止盈与止损。']"/></template>
+                <template #label>止盈倍数<HelpTip :lines="['止盈线 = 平均振幅 × 止盈倍数（价格口径；账户口径阈值 = 该值 × 持仓杠杆）。', '不使用移动止盈：回测里从浮盈峰值回吐一半离场，会把少数拿得久的盈利单提前砍掉，胜率变高、总收益变差。', '填 0 = 关闭固定止盈，只保留止损。']"/></template>
                 <n-input type="text" placeholder="默认 1.5；填 0 = 关闭固定止盈" v-model:value="formValue.okxTpSlTpMult" clearable/>
               </n-form-item-gi>
               <n-form-item-gi key="okxTpSlSlMult" :span="8" path="okxTpSlSlMult">
@@ -1908,7 +2011,7 @@ function deletePrompt(ID) {
                      波动率自适应模式按各合约近 N 根参考周期 K 线的平均振幅动态计算平仓线
                      （止盈线=振幅×止盈倍数、止损线=振幅×止损倍数，均以账户口径=价格口径收益×实际杠杆比较；
                      止损下限恒为账户 10%，价格止损线=10%÷实际杠杆，不同杠杆下账户最大亏损一致），
-                     账户浮盈达 20% 后进入移动止盈跟踪、从峰值回吐一半即平仓（价格门槛=20%÷实际杠杆）；
+                     不使用移动止盈，避免把少数大盈利单提前砍掉；
                      手动开仓与信号自动开的仓都会被监控（模拟盘与实盘两个账户独立检查）；
                      平仓事件记录在应用日志（关键词「止盈止损·模拟盘 / 止盈止损·实盘」）
               </div>
@@ -1946,6 +2049,128 @@ function deletePrompt(ID) {
               </div>
             </n-gi>
             <n-gi :span="24">
+              <n-divider title-placement="left">币安自动策略</n-divider>
+            </n-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeEnable">
+              <template #label>模拟盘自动下单<HelpTip :lines="['信号监控「币安模拟盘池」里的 bn: 买卖点，按市价在币安测试网下单，不动真实资金。', '股池、周期、灵敏度和指标组合在该页签的「检测参数」里单独设置，与 OKX 池无关。', '与「币安交易」总开关无关：自动交易只看本开关。', 'ok:/bt: 代码不会在币安下单。']"/></template>
+              <n-switch v-model:value="formValue.binanceSignalTradeEnable"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeUSDT">
+              <template #label>模拟盘每笔金额<HelpTip :lines="['名义价值（USDT），不乘杠杆。', '比例模式下禁用，按测试网可用 USDT × 仓位比例计算。']"/></template>
+              <n-input type="text" placeholder="默认 100" v-model:value="formValue.binanceSignalTradeUSDT" :disabled="formValue.binanceSignalTradeAmountMode === 'ratio'" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeLive">
+              <template #label>实盘自动下单<HelpTip :lines="['信号监控「币安实盘池」里的 bn: 买卖点在币安主网下单，动用真实资金。', '股池和买卖点策略与模拟盘池分开保存。', '与模拟盘开关相互独立，同一合约两池都有时各下一笔。']"/></template>
+              <n-switch v-model:value="formValue.binanceSignalTradeLive"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeLiveUSDT">
+              <template #label>实盘每笔金额<HelpTip :lines="['主网每笔名义价值（USDT），默认 10。', '比例模式下按主网可用 USDT 计算。']"/></template>
+              <n-input type="text" placeholder="默认 10" v-model:value="formValue.binanceSignalTradeLiveUSDT" :disabled="formValue.binanceSignalTradeAmountMode === 'ratio'" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeAmountMode">
+              <template #label>金额模式</template>
+              <n-select v-model:value="formValue.binanceSignalTradeAmountMode" :options="[{label:'固定金额',value:'fixed'},{label:'按可用余额比例',value:'ratio'}]"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeAmountRatio">
+              <template #label>仓位比例</template>
+              <n-select v-model:value="formValue.binanceSignalTradeAmountRatio" :options="okxAmountRatioOptions" :disabled="formValue.binanceSignalTradeAmountMode !== 'ratio'"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeLever">
+              <template #label>杠杆<HelpTip :lines="['下单前设置该合约杠杆。超过合约上限时自动收到上限。', '留空 = 沿用账户当前杠杆。设置失败则本笔不下单。']"/></template>
+              <n-select v-model:value="formValue.binanceSignalTradeLever" :options="okxLeverOptions"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeKlts">
+              <template #label>交易周期过滤</template>
+              <n-select v-model:value="binanceSignalTradeKltsSel" multiple :options="okxKltOptions" placeholder="留空=全部周期" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeMinScore">
+              <template #label>最低信号分数<HelpTip :lines="['共振路数低于该值不下单。', 'any/all 组合模式不拦截。留空=不限制。']"/></template>
+              <n-input type="text" placeholder="如 8，留空=不限制" v-model:value="formValue.binanceSignalTradeMinScore" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalReverseMinScore">
+              <template #label>反手分数门槛<HelpTip :lines="['刚平掉反向仓后，分数不够则只平不开。', '留空=默认 6；填 0=不限制。']"/></template>
+              <n-input type="text" placeholder="留空=6，0=不限制" v-model:value="formValue.binanceSignalReverseMinScore" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeCooldownMin">
+              <template #label>平仓冷却(分钟)<HelpTip :lines="['止盈、止损或反向平仓后，同合约同方向在冷却期内不再开仓。', '留空=30 分钟；填 0=关闭。']"/></template>
+              <n-input type="text" placeholder="留空=30" v-model:value="formValue.binanceSignalTradeCooldownMin" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeDirMode">
+              <template #label>开仓方向</template>
+              <n-select v-model:value="formValue.binanceSignalTradeDirMode" :options="[{label:'多空都做',value:'both'},{label:'只做多',value:'long'},{label:'只做空',value:'short'}]"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeRegime">
+              <template #label>顺大势<HelpTip :lines="['按该合约自身 1 小时 EMA50/EMA200 过滤。', '多头趋势只开多，空头趋势只开空。平仓不受限。']"/></template>
+              <n-switch v-model:value="formValue.binanceSignalTradeRegime"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalTradeMaxPerDay">
+              <template #label>单日开仓上限</template>
+              <n-input type="text" placeholder="留空=不限制" v-model:value="formValue.binanceSignalTradeMaxPerDay" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalMinTpPct">
+              <template #label>最低止盈(%)</template>
+              <n-input type="text" placeholder="预期止盈低于该值不开仓" v-model:value="formValue.binanceSignalMinTpPct" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceSignalMaxTpPct">
+              <template #label>最高止盈(%)</template>
+              <n-input type="text" placeholder="预期止盈高于该值不开仓" v-model:value="formValue.binanceSignalMaxTpPct" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="6" path="binanceRiskMaxPositions">
+              <template #label>最大持仓数<HelpTip :lines="['非零持仓达到该数量后不再开新仓。', '留空=默认 3；填 0=不限制。']"/></template>
+              <n-input type="text" placeholder="默认 3" v-model:value="formValue.binanceRiskMaxPositions" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="6" path="binanceRiskMaxMarginRatio">
+              <template #label>最大保证金率(%)</template>
+              <n-input type="text" placeholder="默认 30" v-model:value="formValue.binanceRiskMaxMarginRatio" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="6" path="binanceRiskReservedSlots">
+              <template #label>高分预留槽位</template>
+              <n-input type="text" placeholder="默认 2" v-model:value="formValue.binanceRiskReservedSlots" clearable/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="6" path="binanceRiskHighScore">
+              <template #label>高分门槛</template>
+              <n-input type="text" placeholder="默认 6" v-model:value="formValue.binanceRiskHighScore" clearable/>
+            </n-form-item-gi>
+            <n-gi :span="24">
+              <n-divider title-placement="left">币安止盈止损</n-divider>
+            </n-gi>
+            <n-form-item-gi :span="8" path="binanceTpSlEnable">
+              <template #label>止盈止损(持仓)<HelpTip :lines="['每 10 秒检查测试网与主网持仓。', '收益按账户口径：价格收益率 × 杠杆。', '开仓时会附带交易所条件单；软件侧到线后市价平仓。']"/></template>
+              <n-switch v-model:value="formValue.binanceTpSlEnable"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" path="binanceTpSlMode">
+              <template #label>平仓线模式</template>
+              <n-select v-model:value="formValue.binanceTpSlMode" :options="[{label:'固定收益率(%)',value:'fixed'},{label:'波动率自适应',value:'vol'}]"/>
+            </n-form-item-gi>
+            <template v-if="formValue.binanceTpSlMode==='fixed'">
+              <n-form-item-gi :span="8" path="binanceTakeProfitPct">
+                <template #label>止盈收益率(%)</template>
+                <n-input type="text" placeholder="如 5 表示账户浮盈 +5%" v-model:value="formValue.binanceTakeProfitPct" clearable/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="8" path="binanceStopLossPct">
+                <template #label>止损收益率(%)</template>
+                <n-input type="text" placeholder="如 3 表示账户浮亏 -3%" v-model:value="formValue.binanceStopLossPct" clearable/>
+              </n-form-item-gi>
+            </template>
+            <template v-else>
+              <n-form-item-gi :span="8" path="binanceTpSlVolKlt">
+                <template #label>波动率参考周期</template>
+                <n-select v-model:value="formValue.binanceTpSlVolKlt" :options="[{label:'15 分钟',value:'15m'},{label:'30 分钟',value:'30m'},{label:'1 小时',value:'1H'},{label:'4 小时',value:'4H'},{label:'1 天',value:'1D'}]"/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="8" path="binanceTpSlVolBars">
+                <template #label>回看K线根数</template>
+                <n-input type="text" placeholder="默认 20" v-model:value="formValue.binanceTpSlVolBars" clearable/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="8" path="binanceTpSlTpMult">
+                <template #label>止盈倍数</template>
+                <n-input type="text" placeholder="默认 1.5" v-model:value="formValue.binanceTpSlTpMult" clearable/>
+              </n-form-item-gi>
+              <n-form-item-gi :span="8" path="binanceTpSlSlMult">
+                <template #label>止损倍数</template>
+                <n-input type="text" placeholder="默认 1" v-model:value="formValue.binanceTpSlSlMult" clearable/>
+              </n-form-item-gi>
+            </template>
+            <n-gi :span="24">
               <n-collapse>
                 <n-collapse-item title="币安配置说明" name="binance-help">
               <div class="settings-note">
@@ -1956,7 +2181,10 @@ function deletePrompt(ID) {
                      AI 助手中说「查一下我的币安持仓」「用币安市价买入 0.01 BTC」即可调用（env 参数指定环境）<br>
                   4. 数量单位为基础币数量（BTCUSDT 的 0.01 即 0.01 BTC）；止盈止损随下单附带（触发后市价全平），
                      持仓模式（单向/双向）自动适配，双向持仓账户开仓需指定 LONG/SHORT<br>
-                  5. 国内网络无法直连币安时，请配置本页「合约代理」（与 OKX/Bitget 共用同一代理设置）
+                  5. 国内网络无法直连币安时，请配置本页「合约代理」（与 OKX/Bitget 共用同一代理设置）<br>
+                  6. 股池和买卖点策略在信号监控的「币安模拟盘池 / 币安实盘池」里单独设置（周期、灵敏度、指标组合各自保存）。
+                     本页只负责下单金额、过滤和止盈止损。「模拟盘自动下单 / 实盘自动下单」只处理对应池里的 bn: 合约：同一分钟去重、同向不加仓、反向先平再开、平仓后同向冷却。
+                     打开币安页签即可查看成交流水。修改后要点保存才生效
               </div>
                 </n-collapse-item>
               </n-collapse>
