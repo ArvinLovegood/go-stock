@@ -55,13 +55,6 @@ const (
 	// okxTPSLMinVolKltMin vol 模式振幅参考周期下限（分钟）：配置比该值更短时按该周期取。
 	// 5m 及更短的振幅噪声大、阈值抖动剧烈且常得到过窄阈值；1H 又过于迟钝，15m 为折中。
 	okxTPSLMinVolKltMin = 15
-	// okxTrailArmAccountPct 移动止损启用门槛（账户口径 %）：账户浮盈达该值后才开始跟踪，回吐比例即平。
-	// 价格门槛 = 该值 ÷ 持仓实际杠杆。
-	okxTrailArmAccountPct = 20.0
-	// okxTrailBackRatio 移动止损回吐比例：从峰值回吐该比例的浮盈即平仓（锁住一半利润）。
-	okxTrailBackRatio = 0.5
-	// okxTrailStateTTL 移动止损峰值状态的保留时长（持仓消失后按该时长清理残留）。
-	okxTrailStateTTL = 30 * time.Minute
 	// okxTPSLFallbackLever 拿不到持仓杠杆时的兜底杠杆：假定偏高 → 价格止损更窄，
 	// 避免「误以为低杠杆而把止损放宽」导致账户超额亏损甚至爆仓（OKX SWAP 持仓一般都会返回 lever）。
 	okxTPSLFallbackLever = 10.0
@@ -104,40 +97,6 @@ func okxKltAtLeast(klt string, minMinutes int) string {
 		return klt
 	}
 	return strconv.Itoa(minMinutes) + "m"
-}
-
-// okxTPSLTrailState 单持仓的移动止损峰值状态。
-type okxTPSLTrailState struct {
-	peak float64   // 账户口径 ROI% 的峰值（vol 模式下为价格口径 × 杠杆）
-	seen time.Time // 最近一次出现时间（用于清理已平仓的残留状态）
-}
-
-var (
-	okxTPSLTrailMu       sync.Mutex
-	okxTPSLTrailStateMap = map[okxTPSLKey]okxTPSLTrailState{}
-)
-
-// okxTrailLine 记录并返回该持仓的移动止损触发线（账户口径 ROI%）。
-// 峰值只在浮盈时累积；持仓回到水下（roi<=0）视为新一轮、峰值重置，避免上一轮高点长期压制。
-// 峰值未达 armPct 时返回 armed=false（不启用移动止损，仅按原止损线离场）。
-func okxTrailLine(key okxTPSLKey, roi, armPct float64, now time.Time) (line float64, armed bool) {
-	okxTPSLTrailMu.Lock()
-	defer okxTPSLTrailMu.Unlock()
-	for k, st := range okxTPSLTrailStateMap {
-		if now.Sub(st.seen) > okxTrailStateTTL {
-			delete(okxTPSLTrailStateMap, k)
-		}
-	}
-	st := okxTPSLTrailStateMap[key]
-	if roi <= 0 || roi > st.peak {
-		st.peak = roi
-	}
-	st.seen = now
-	okxTPSLTrailStateMap[key] = st
-	if st.peak >= armPct {
-		return st.peak * (1 - okxTrailBackRatio), true
-	}
-	return 0, false
 }
 
 var okxTPSLStartOnce sync.Once
@@ -248,14 +207,9 @@ func okxTPSLMonitorLoop() {
 					case roi <= slLine:
 						action = "止损"
 						line = slLine
-					default:
-						// 移动止盈：账户浮盈达门槛后跟踪，从峰值回吐比例即平仓（锁住部分利润）。
-						// 未触发止盈/止损时顺带更新峰值状态（okxTrailLine 内部按浮盈累积）。
-						if tl, armed := okxTrailLine(key, roi, okxTrailArmAccountPct, now); armed && roi <= tl {
-							action = "移动止盈"
-							line = tl
-						}
 					}
+					// 不使用移动止盈。回测里利润集中在少数拿得久的单，
+					// 从峰值回吐一半就会把这些单砍掉，胜率上升、期望值转负。
 				} else {
 					roi = okxPctNum(p.UplRatio) * 100 // uplRatio 为小数（0.05 = 5%）
 					if cfg.TpPct > 0 && roi >= cfg.TpPct {
@@ -288,7 +242,7 @@ func okxTPSLMonitorLoop() {
 						continue
 					}
 				}
-				res, err := CloseOKXPositionForEnv(simulated, p.InstId, p.PosSide, p.Pos)
+				res, err := CloseOKXSignalPositionForEnv(simulated, p.InstId, p.PosSide, p.Pos)
 				// 平仓流水：family=tpsl 与开仓（buysell）/反向平仓（reverse）区分，成功失败均记录
 				//（失败按指数退避重试、51169 冻结，不会刷屏）；参考价用持仓标记价。
 				closeRec := okxTPSLCloseRecord(simulated, p, action, roi, line)
@@ -634,14 +588,6 @@ func okxPctNum(v string) float64 {
 	return n
 }
 
-// okxTrailPeek 只读查看移动止盈峰值状态（不更新 peak/seen，面板展示用；峰值更新仍由监控循环负责）。
-func okxTrailPeek(key okxTPSLKey) (peak float64, armed bool) {
-	okxTPSLTrailMu.Lock()
-	defer okxTPSLTrailMu.Unlock()
-	st := okxTPSLTrailStateMap[key]
-	return st.peak, st.peak >= okxTrailArmAccountPct
-}
-
 // OKXPositionTPSLView 持仓止盈止损线视图（交易面板展示用，与监控循环完全同款口径）。
 type OKXPositionTPSLView struct {
 	InstId  string  `json:"instId"`
@@ -703,10 +649,6 @@ func GetOKXPositionTPSLForEnv(simulated bool) []OKXPositionTPSLView {
 			v.HasSl = true
 			v.SlLine = -math.Max(amp*cfg.SlMult*lever, okxTPSLMinSlAccountPct)
 			v.DistSl = v.Roi - v.SlLine
-			if peak, armed := okxTrailPeek(okxTPSLKey{simulated: simulated, instId: p.InstId, posSide: p.PosSide}); armed {
-				v.TrailArmed = true
-				v.TrailLine = peak * (1 - okxTrailBackRatio)
-			}
 		} else {
 			v.Roi = okxPctNum(p.UplRatio) * 100
 			if cfg.TpPct > 0 {

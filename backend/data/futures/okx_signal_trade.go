@@ -53,6 +53,14 @@ import (
 // okxSignalTradeDispatching 防止信号风暴时并发堆积：同一时刻只允许一个调度协程在跑。
 var okxSignalTradeDispatching atomic.Bool
 
+type okxSignalTask struct {
+	rec   models.SignalRecord
+	stock bool
+}
+
+var okxSignalTradeQueue = make(chan []okxSignalTask, 4096)
+var okxSignalTradeWorkerOnce sync.Once
+
 // okxSignalTradeConf 信号自动交易配置（设置页 OKX 区块）。
 // 加密信号与股票永续信号（美股/港股等合成股票合约）各自独立开关与金额。
 type okxSignalTradeConf struct {
@@ -313,7 +321,7 @@ func okxSignalTradeDone(r models.SignalRecord, env string) bool {
 	var cnt int64
 	db.Dao.Model(&models.SignalTradeRecord{}).
 		Where("code = ? AND klt = ? AND family = ? AND "+
-			"((bar_time >= ? AND bar_time < ?) OR (bar_time >= ? AND bar_time < ?)) AND env = ? AND status = ?",
+			"((bar_time >= ? AND bar_time < ?) OR (bar_time >= ? AND bar_time < ?)) AND env = ? AND status = ? AND (venue = '' OR venue = 'okx' OR venue IS NULL)",
 			r.Code, r.Klt, r.Family, msStart, msEnd, secStart, secEnd, env, "success").
 		Limit(1).Count(&cnt)
 	return cnt > 0
@@ -352,10 +360,6 @@ func DispatchOKXSignalTrades(news []models.SignalRecord) {
 	if !cfg.Enable && !cfg.Live && !cfg.StockEnable {
 		return
 	}
-	type okxSignalTask struct {
-		rec   models.SignalRecord
-		stock bool // true = 股票永续信号（用独立开关/金额，暂仅模拟盘）
-	}
 	pending := make([]okxSignalTask, 0, len(news))
 	for _, r := range news {
 		if r.Family != "" && r.Family != "buysell" {
@@ -379,41 +383,42 @@ func DispatchOKXSignalTrades(news []models.SignalRecord) {
 	if len(pending) == 0 {
 		return
 	}
-	if !okxSignalTradeDispatching.CompareAndSwap(false, true) {
-		logger.SugaredLogger.Warnf("OKX信号交易调度已在进行，丢弃 %d 条待处理信号", len(pending))
-		return
+	okxSignalTradeWorkerOnce.Do(func() {
+		go func() {
+			for tasks := range okxSignalTradeQueue {
+				processOKXSignalTasks(tasks)
+			}
+		}()
+	})
+	select {
+	case okxSignalTradeQueue <- pending:
+	default:
+		logger.SugaredLogger.Errorf("OKX信号交易队列已满，丢弃 %d 条待处理信号", len(pending))
 	}
-	go func() {
-		defer okxSignalTradeDispatching.Store(false)
-		cfg := okxSignalTradeConfig()
-		for _, t := range pending {
-			// 周期过滤（用最新配置，避免调度期间改配置不生效）
-			if len(cfg.Klts) > 0 && !cfg.Klts[t.rec.Klt] {
-				continue
-			}
-			// 信号质量门槛：低分路信号（如 3 路灵敏档）噪音大，低于门槛整笔跳过（各环境均不下单）。
-			// 仅对 score（共振分数）模式生效；any/all 组合模式由用户勾选的指标组合直接判定，
-			// 绝对分数门槛无意义（any 命中普遍 1~2 路），跳过并打日志留痕。空串（旧流水/历史数据）按 score 语义照常拦截。
-			if cfg.SignalMinScore > 0 && okxScoreGateApplies(t.rec.ScoreMode) && signalScoreOf(t.rec) < cfg.SignalMinScore {
-				logger.SugaredLogger.Infof("OKX信号交易跳过: 共振路数 %.1f 低于门槛 %.1f（信号质量不足）: code=%s klt=%s barTime=%d",
-					signalScoreOf(t.rec), cfg.SignalMinScore, t.rec.Code, t.rec.Klt, t.rec.BarTime)
-				continue
-			}
-			if t.stock {
-				// 股票永续信号：独立开关/金额，暂仅模拟盘
-				okxSignalTradeOne(t.rec, cfg, cfg.StockAmountUSDT, true)
-				continue
-			}
-			// 加密信号：按来源池环境（sim=模拟盘池 / live=实盘池）过滤，再由各环境开关把关；
-			// 两池都命中且两开关都开启时，同一信号两个环境各下一笔
-			if cfg.Enable && okxSignalEnvWants(t.rec.Envs, "sim") {
-				okxSignalTradeOne(t.rec, cfg, okxResolveSignalAmount(true, cfg.AmountUSDT, cfg), true)
-			}
-			if cfg.Live && okxSignalEnvWants(t.rec.Envs, "live") {
-				okxSignalTradeOne(t.rec, cfg, okxResolveSignalAmount(false, cfg.LiveAmountUSDT, cfg), false)
-			}
+}
+
+func processOKXSignalTasks(tasks []okxSignalTask) {
+	cfg := okxSignalTradeConfig()
+	for _, t := range tasks {
+		if len(cfg.Klts) > 0 && !cfg.Klts[t.rec.Klt] {
+			continue
 		}
-	}()
+		if cfg.SignalMinScore > 0 && okxScoreGateApplies(t.rec.ScoreMode) && signalScoreOf(t.rec) < cfg.SignalMinScore {
+			logger.SugaredLogger.Infof("OKX信号交易跳过: 共振路数 %.1f 低于门槛 %.1f（信号质量不足）: code=%s klt=%s barTime=%d",
+				signalScoreOf(t.rec), cfg.SignalMinScore, t.rec.Code, t.rec.Klt, t.rec.BarTime)
+			continue
+		}
+		if t.stock {
+			okxSignalTradeOne(t.rec, cfg, cfg.StockAmountUSDT, true)
+			continue
+		}
+		if cfg.Enable && okxSignalEnvWants(t.rec.Envs, "sim") {
+			okxSignalTradeOne(t.rec, cfg, okxResolveSignalAmount(true, cfg.AmountUSDT, cfg), true)
+		}
+		if cfg.Live && okxSignalEnvWants(t.rec.Envs, "live") {
+			okxSignalTradeOne(t.rec, cfg, okxResolveSignalAmount(false, cfg.LiveAmountUSDT, cfg), false)
+		}
+	}
 }
 
 // okxResolveSignalAmount 解析本笔信号的下单金额（USDT，名义价值口径，不乘杠杆）：
@@ -1216,11 +1221,10 @@ func okxSwapCountToday(simulated bool) int {
 	if db.Dao == nil {
 		return -1
 	}
-	now := time.Now()
-	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
+	dayStart := signalDayStartMs()
 	var cnt int64
 	err := db.Dao.Model(&models.SignalTradeRecord{}).
-		Where("env = ? AND family = ? AND status = ? AND at >= ?",
+		Where("env = ? AND family = ? AND status = ? AND at >= ? AND (venue = '' OR venue = 'okx' OR venue IS NULL)",
 			okxTradeEnvLabel(simulated), "swap", "success", dayStart).
 		Count(&cnt).Error
 	if err != nil {
@@ -1506,6 +1510,9 @@ func okxSaveSignalTradeRecord(rec models.SignalTradeRecord) {
 	if db.Dao == nil {
 		return
 	}
+	if strings.TrimSpace(rec.Venue) == "" {
+		rec.Venue = "okx"
+	}
 	if err := db.Dao.Create(&rec).Error; err != nil {
 		logger.SugaredLogger.Errorf("保存OKX信号交易流水失败: %v", err)
 	}
@@ -1538,6 +1545,12 @@ func (s *OKXSignalTradeService) GetSignalTradePage(query models.SignalTradeQuery
 	if env := strings.TrimSpace(query.Env); env == "模拟盘" || env == "实盘" {
 		dbQuery = dbQuery.Where("env = ?", env)
 	}
+	// 交易所过滤：币安流水单独成册；默认只看 OKX（含历史 venue 为空的流水）
+	if v := strings.TrimSpace(query.Venue); v == "binance" {
+		dbQuery = dbQuery.Where("venue = ?", "binance")
+	} else {
+		dbQuery = dbQuery.Where("venue = '' OR venue = 'okx' OR venue IS NULL")
+	}
 	// 时间范围过滤：按下单时刻 At（墙钟毫秒），面板自动交易流水默认只查今天的
 	if query.StartTime > 0 {
 		dbQuery = dbQuery.Where("at >= ?", query.StartTime)
@@ -1567,13 +1580,18 @@ func (s *OKXSignalTradeService) GetSignalTradePage(query models.SignalTradeQuery
 }
 
 // ClearSignalTradeRecords 清空模拟交易流水；env 为「模拟盘」/「实盘」时只清该环境，空=全部。
-func (s *OKXSignalTradeService) ClearSignalTradeRecords(env string) error {
+func (s *OKXSignalTradeService) ClearSignalTradeRecords(env, venue string) error {
 	if db.Dao == nil {
 		return gorm.ErrInvalidDB
 	}
 	tx := db.Dao.Session(&gorm.Session{AllowGlobalUpdate: true})
 	if e := strings.TrimSpace(env); e == "模拟盘" || e == "实盘" {
 		tx = tx.Where("env = ?", e)
+	}
+	if v := strings.TrimSpace(venue); v == "binance" {
+		tx = tx.Where("venue = ?", "binance")
+	} else {
+		tx = tx.Where("venue = '' OR venue = 'okx' OR venue IS NULL")
 	}
 	return tx.Delete(&models.SignalTradeRecord{}).Error
 }

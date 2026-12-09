@@ -105,6 +105,8 @@ export const AUTO_TREND_INTERVAL_OPTIONS = [
 const STOCK_PERSIST_KEY = 'signal-monitor-settings'
 const OKX_PERSIST_KEY = 'okx-signal-monitor-settings'
 const OKX_LIVE_PERSIST_KEY = 'okx-live-signal-monitor-settings'
+const BN_PERSIST_KEY = 'bn-signal-monitor-settings'
+const BN_LIVE_PERSIST_KEY = 'bn-live-signal-monitor-settings'
 const TICK_EVENT = 'signalMonitorTick'
 
 /** 监控的信号族 */
@@ -127,6 +129,11 @@ export const SIGNAL_INTERVAL_OPTIONS = INTERVALS.filter((it) => it.limit >= MIN_
 /** 加密标的代码：ok:=OKX、bn:=币安、bt:=Bitget 前缀 */
 export function isCryptoCode(code) {
   return /^(ok|bn|bt):/i.test(String(code || '').trim())
+}
+
+/** 币安 USDT-M 合约代码（bn: 前缀）。币安监控池只收这类代码。 */
+export function isBinanceCode(code) {
+  return /^bn:/i.test(String(code || '').trim())
 }
 
 /** A股 6 位代码（含 sh/sz/bj 前缀与 .SH/.SZ/.BJ 后缀）。港美股、指数别名、加密合约不算。 */
@@ -432,10 +439,10 @@ if (typeof window !== 'undefined') {
 // ===== 引擎工厂 =====
 
 interface MonitorOptions {
-  /** 实例标识：stock=股票监控 / okx=OKX 模拟盘池 / okxLive=OKX 实盘池 */
-  id: 'stock' | 'okx' | 'okxLive'
+  /** 实例标识：stock / okx / okxLive / bn / bnLive */
+  id: 'stock' | 'okx' | 'okxLive' | 'bn' | 'bnLive'
   persistKey: string
-  /** 后端流水/统计的来源过滤：stock=仅股票，crypto=仅加密标的（ok:/bn:/bt:） */
+  /** 后端流水/统计的来源过滤：stock / crypto / bn */
   source: string
   /** 监控池代码白名单：股票池拒绝加密代码，OKX 池只收加密代码 */
   acceptCode: (code: string) => boolean
@@ -800,7 +807,12 @@ export function createSignalMonitor(opts: MonitorOptions) {
     const c = String(code || '').trim()
     if (!c) return { ok: false, msg: '代码不能为空' }
     if (!opts.acceptCode(c)) {
-      return { ok: false, msg: opts.id === 'stock' ? '股票监控池不收加密标的（请放到 OKX 监控页签）' : 'OKX 监控池只收加密标的（ok:/bn:/bt:）' }
+      const msg = opts.id === 'stock'
+        ? '股票监控池不收加密标的（请放到 OKX 或币安监控页签）'
+        : (opts.id === 'bn' || opts.id === 'bnLive')
+          ? '币安监控池只收 bn: 合约'
+          : 'OKX 监控池只收加密标的（ok:/bn:/bt:）'
+      return { ok: false, msg }
     }
     if (state.pool.some((e) => e.code === c)) return { ok: false, msg: '该代码已在监控池中' }
     if (state.pool.length >= SIGNAL_POOL_LIMIT) {
@@ -1456,7 +1468,7 @@ export const stockMonitor = createSignalMonitor({
 export const okxMonitor = createSignalMonitor({
   id: 'okx',
   persistKey: OKX_PERSIST_KEY,
-  source: 'crypto',
+  source: 'okx',
   acceptCode: isCryptoCode,
   gateMarketOpen: false,
   tradeEnv: 'sim',
@@ -1470,7 +1482,7 @@ export const okxMonitor = createSignalMonitor({
 export const okxLiveMonitor = createSignalMonitor({
   id: 'okxLive',
   persistKey: OKX_LIVE_PERSIST_KEY,
-  source: 'crypto',
+  source: 'okx',
   acceptCode: isCryptoCode,
   gateMarketOpen: false,
   tradeEnv: 'live',
@@ -1479,11 +1491,37 @@ export const okxLiveMonitor = createSignalMonitor({
   trendFilter: true,
 })
 
+/** 币安模拟盘池：只收 bn: 合约，买卖点策略与 OKX 池分开保存，信号只在币安测试网下单。 */
+export const bnMonitor = createSignalMonitor({
+  id: 'bn',
+  persistKey: BN_PERSIST_KEY,
+  source: 'bn',
+  acceptCode: isBinanceCode,
+  gateMarketOpen: false,
+  tradeEnv: 'sim',
+  trendFilter: true,
+  defaultKlt: '60',
+})
+
+/** 币安实盘池：与模拟盘池独立，信号只在币安主网下单。 */
+export const bnLiveMonitor = createSignalMonitor({
+  id: 'bnLive',
+  persistKey: BN_LIVE_PERSIST_KEY,
+  source: 'bn',
+  acceptCode: isBinanceCode,
+  gateMarketOpen: false,
+  tradeEnv: 'live',
+  trendFilter: true,
+  defaultKlt: '60',
+})
+
 /** 供面板在任意设置变更后调用（各实例各自的设置都落盘） */
 export function persistMonitorSettings() {
   stockMonitor.persist()
   okxMonitor.persist()
   okxLiveMonitor.persist()
+  bnMonitor.persist()
+  bnLiveMonitor.persist()
 }
 
 // ===== 生命周期 =====
@@ -1496,7 +1534,7 @@ let customBuild = false
 
 /** 当前参与监控的实例集合（定制版只保留股票监控） */
 function activeMonitors() {
-  return customBuild ? [stockMonitor] : [stockMonitor, okxMonitor, okxLiveMonitor]
+  return customBuild ? [stockMonitor] : [stockMonitor, okxMonitor, okxLiveMonitor, bnMonitor, bnLiveMonitor]
 }
 
 /** 三套（或定制版仅股票）实例的最小扫描周期，作为 Go tick 的注册节拍 */
@@ -1580,6 +1618,8 @@ function applyScanInterval(sec: number) {
     stockMonitor.runSignalTick('timer')
     okxMonitor.runSignalTick('timer')
     okxLiveMonitor.runSignalTick('timer')
+    bnMonitor.runSignalTick('timer')
+    bnLiveMonitor.runSignalTick('timer')
     okxMonitor.runTrendFollowTick()
     okxLiveMonitor.runTrendFollowTick()
   }, scanIntervalSec * 1000)

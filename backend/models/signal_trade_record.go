@@ -25,7 +25,8 @@ type SignalTradeRecord struct {
 	OrdType     string    `json:"ordType" gorm:"size:8"`       // 市价 market
 	Sz          string    `json:"sz" gorm:"size:32"`           // 下单数量（SWAP 张 / SPOT 基础币）
 	RefPrice    float64   `json:"refPrice"`                    // 下单时参考价（最新行情）
-	OrdId       string    `json:"ordId" gorm:"size:32"`        // OKX 订单号
+	OrdId       string    `json:"ordId" gorm:"size:32"`        // 交易所订单号
+	Venue       string    `json:"venue" gorm:"size:8;index"`   // 交易所：okx / binance；空=历史 OKX 流水
 	Env         string    `json:"env" gorm:"size:8"`           // 下单时环境：模拟盘 / 实盘
 	Status      string    `json:"status" gorm:"size:16;index"` // success / failed / skipped（金额不足最小下单量等正常跳过）
 	ErrMsg      string    `json:"errMsg" gorm:"size:300"`      // 失败原因
@@ -40,9 +41,10 @@ func (SignalTradeRecord) TableName() string {
 
 // SignalTradeQuery 模拟交易流水分页查询条件。
 type SignalTradeQuery struct {
-	Keyword   string `json:"keyword"` // 模糊匹配代码/合约标识/名称
-	Status    string `json:"status"`  // 空=全部，success/failed
-	Env       string `json:"env"`     // 空=全部，模拟盘/实盘（面板按页签环境过滤）
+	Keyword   string `json:"keyword"`   // 模糊匹配代码/合约标识/名称
+	Status    string `json:"status"`    // 空=全部，success/failed
+	Env       string `json:"env"`       // 空=全部，模拟盘/实盘（面板按页签环境过滤）
+	Venue     string `json:"venue"`     // okx / binance；空=仅 OKX（含历史空值流水）
 	StartTime int64  `json:"startTime"` // 起始时间（毫秒，按下单时刻 At 过滤）；0=不限
 	EndTime   int64  `json:"endTime"`   // 结束时间（毫秒，按下单时刻 At 过滤）；0=不限
 	Page      int    `json:"page"`

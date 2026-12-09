@@ -27,21 +27,23 @@ import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from '
 import {
   SIGNAL_CHANNEL_OPTIONS, SIGNAL_FAMILY_OPTIONS, SIGNAL_INTERVAL_OPTIONS, SIGNAL_POOL_LIMIT,
   SIGNAL_STATS_PRESETS, SCAN_INTERVAL_OPTIONS, applySignalScanTick, canUseSignalMonitor, formatSignalTime, formatSignalTriggerTime, persistMonitorSettings,
-  stockMonitor, okxMonitor, okxLiveMonitor, startSignalMonitors,
+  stockMonitor, okxMonitor, okxLiveMonitor, bnMonitor, bnLiveMonitor, startSignalMonitors,
 } from './kline/signalMonitor'
 
 const message = useMessage()
 const visible = ref(false)
 /** 定制版本（-tags custom）：不含 OKX/合约功能，隐藏 OKX 双池页签与自动交易流水，不加载加密合约候选 */
 const isCustomBuild = ref(false)
-/** 当前页签：stock=股票监控 / okx=OKX 模拟盘池 / okxLive=OKX 实盘池，三套引擎实例互不影响 */
+/** 当前页签：stock / okx / okxLive / bn / bnLive，五套引擎实例互不影响 */
 const activeTab = ref('stock')
 // 全市场扫描类页签（无监控实例 mon）：买卖点扫描 + MASS 预警扫描 + MASS 策略回测
 const isScanTab = computed(() => activeTab.value === 'marketScan' || activeTab.value === 'massScan' || activeTab.value === 'massBacktest')
-const monitors = { stock: stockMonitor, okx: okxMonitor, okxLive: okxLiveMonitor }
+const monitors = { stock: stockMonitor, okx: okxMonitor, okxLive: okxLiveMonitor, bn: bnMonitor, bnLive: bnLiveMonitor }
 const mon = computed(() => monitors[activeTab.value])
 /** OKX 双页签（模拟盘池/实盘池）共用的展示判断 */
 const isOkxTab = computed(() => activeTab.value === 'okx' || activeTab.value === 'okxLive')
+const isBnTab = computed(() => activeTab.value === 'bn' || activeTab.value === 'bnLive')
+const isTradeTab = computed(() => isOkxTab.value || isBnTab.value)
 /** 选股候选：与「关注」一致，来自全市场（A股/指数/港美股/场内基金），不限于自选股（仅股票页签） */
 const stockOptions = ref([])
 /** 加密合约候选（ok:=OKX、bn:=币安、bt:=Bitget）：仅用于 OKX 双页签的搜索联想 */
@@ -131,15 +133,15 @@ function applyTradeRange() {
   loadTrades()
 }
 
-/** 当前 OKX 页签对应的交易环境（模拟盘池/实盘池各看各的流水） */
-const tradeEnv = () => (activeTab.value === 'okxLive' ? '实盘' : '模拟盘')
+/** 当前页签对应的交易环境（模拟盘池/实盘池各看各的流水） */
+const tradeEnv = () => (activeTab.value === 'okxLive' || activeTab.value === 'bnLive' ? '实盘' : '模拟盘')
 
 async function loadTrades(opts = {}) {
   tradeLoading.value = true
   try {
     const [rs, re] = Array.isArray(tradeRangeInput.value) ? tradeRangeInput.value : [0, 0]
     const res = await GetSignalTradePage({
-      keyword: '', status: '', env: tradeEnv(), startTime: rs || 0, endTime: re || 0,
+      keyword: '', status: '', env: tradeEnv(), venue: tradeVenue.value, startTime: rs || 0, endTime: re || 0,
       page: tradePage.value, pageSize: tradePageSize.value,
     })
     const list = res && res.list ? res.list : []
@@ -175,7 +177,7 @@ function onTradeScroll(e) {
 }
 
 async function clearTrades() {
-  await ClearSignalTradeRecords(tradeEnv())
+  await ClearSignalTradeRecords(tradeEnv(), tradeVenue.value)
   tradePage.value = 1
   await loadTrades()
 }
@@ -214,13 +216,34 @@ const buySellRouteOptions = BUY_SELL_ROUTE_GROUPS.map((label, gi) => ({
 }))
 
 /** 未读角标：三套监控的未读求和；面板打开时全部清零 */
-const unread = computed(() => stockMonitor.state.newCount + okxMonitor.state.newCount + okxLiveMonitor.state.newCount)
-/** 监控中数量：三套池里「开关已开启实例」的票数之和 */
+const unread = computed(() =>
+  stockMonitor.state.newCount + okxMonitor.state.newCount + okxLiveMonitor.state.newCount
+  + bnMonitor.state.newCount + bnLiveMonitor.state.newCount,
+)
+/** 监控中数量：开关已开启的池内标的数之和 */
 const activeCount = computed(() =>
   (stockMonitor.state.enabled ? stockMonitor.state.pool.length : 0) +
   (okxMonitor.state.enabled ? okxMonitor.state.pool.length : 0) +
-  (okxLiveMonitor.state.enabled ? okxLiveMonitor.state.pool.length : 0),
+  (okxLiveMonitor.state.enabled ? okxLiveMonitor.state.pool.length : 0) +
+  (bnMonitor.state.enabled ? bnMonitor.state.pool.length : 0) +
+  (bnLiveMonitor.state.enabled ? bnLiveMonitor.state.pool.length : 0),
 )
+
+const poolEmptyText = computed(() => {
+  if (activeTab.value === 'bnLive') {
+    return '币安实盘池为空。在此添加 bn: 合约，下方「检测参数」是本池自己的周期、灵敏度和指标组合。信号只在币安主网下单，需在设置页开启「实盘自动下单」。'
+  }
+  if (activeTab.value === 'bn') {
+    return '币安模拟盘池为空。在此添加 bn: 合约，下方「检测参数」是本池自己的周期、灵敏度和指标组合。信号只在币安测试网下单，需在设置页开启「模拟盘自动下单」。'
+  }
+  if (activeTab.value === 'okxLive') {
+    return '实盘池内合约的买卖点信号只在实盘环境自动下单（真实资金，需在设置页开启「实盘自动下单」）'
+  }
+  if (activeTab.value === 'okx') {
+    return '模拟盘池内合约的买卖点信号只在模拟盘自动下单（不动真实资金）；两池可放同一合约，两环境各下一笔'
+  }
+  return '与自选股解耦，可搜索全市场股票（名称/代码）；欧易合约请用 OKX 页签，币安合约请用币安页签'
+})
 
 const sourceText = computed(() => {
   const st = mon.value.state
@@ -438,8 +461,8 @@ watch(activeTab, () => {
   const r = st.statsRange
   statsRangeInput.value = r.days === 0 && r.start && r.end ? [r.start, r.end] : null
   mon.value.querySignals({ resetPage: true })
-  // OKX 双池页签互切：交易流水按环境重查（回到第 1 页，避免停留在另一环境的翻页位置）
-  if (isOkxTab.value) {
+  if (isTradeTab.value) {
+    tradeVenue.value = isBnTab.value ? 'binance' : 'okx'
     tradePage.value = 1
     loadTrades()
   }
@@ -457,6 +480,12 @@ watch(
     okxLiveMonitor.state.enabled, okxLiveMonitor.state.klt, okxLiveMonitor.state.minScore, okxLiveMonitor.state.families,
     okxLiveMonitor.state.channels, okxLiveMonitor.state.sound, okxLiveMonitor.state.voice, okxLiveMonitor.state.pool.length,
     okxLiveMonitor.state.scanIntervalSec, okxLiveMonitor.state.buySellRoutes, okxLiveMonitor.state.buySellCombMode,
+    bnMonitor.state.enabled, bnMonitor.state.klt, bnMonitor.state.minScore, bnMonitor.state.families,
+    bnMonitor.state.channels, bnMonitor.state.sound, bnMonitor.state.voice, bnMonitor.state.pool.length,
+    bnMonitor.state.scanIntervalSec, bnMonitor.state.buySellRoutes, bnMonitor.state.buySellCombMode,
+    bnLiveMonitor.state.enabled, bnLiveMonitor.state.klt, bnLiveMonitor.state.minScore, bnLiveMonitor.state.families,
+    bnLiveMonitor.state.channels, bnLiveMonitor.state.sound, bnLiveMonitor.state.voice, bnLiveMonitor.state.pool.length,
+    bnLiveMonitor.state.scanIntervalSec, bnLiveMonitor.state.buySellRoutes, bnLiveMonitor.state.buySellCombMode,
   ],
   () => persistMonitorSettings(),
   { deep: true },
@@ -471,6 +500,8 @@ watch(visible, (v) => {
       stockMonitor.refreshDefaultFilter(),
       okxMonitor.refreshDefaultFilter(),
       okxLiveMonitor.refreshDefaultFilter(),
+      bnMonitor.refreshDefaultFilter(),
+      bnLiveMonitor.refreshDefaultFilter(),
     ]
     if (refreshed.some(Boolean)) echoFilterInputs()
     stockMonitor.state.newCount = 0
@@ -478,8 +509,12 @@ watch(visible, (v) => {
     if (!isCustomBuild.value) {
       okxMonitor.state.newCount = 0
       okxLiveMonitor.state.newCount = 0
+      bnMonitor.state.newCount = 0
+      bnLiveMonitor.state.newCount = 0
       okxMonitor.loadSignalStats()
       okxLiveMonitor.loadSignalStats()
+      bnMonitor.loadSignalStats()
+      bnLiveMonitor.loadSignalStats()
     }
     return
   }
@@ -489,12 +524,14 @@ watch(visible, (v) => {
 
 // 面板开着时新信号已直接并入列表，不必再累计未读角标
 watch(
-  () => [stockMonitor.state.newCount, okxMonitor.state.newCount, okxLiveMonitor.state.newCount],
+  () => [stockMonitor.state.newCount, okxMonitor.state.newCount, okxLiveMonitor.state.newCount, bnMonitor.state.newCount, bnLiveMonitor.state.newCount],
   () => {
     if (!visible.value) return
     stockMonitor.state.newCount = 0
     okxMonitor.state.newCount = 0
     okxLiveMonitor.state.newCount = 0
+    bnMonitor.state.newCount = 0
+    bnLiveMonitor.state.newCount = 0
   },
 )
 
@@ -635,8 +672,12 @@ function inst_id_of(ins) {
   return ins && (ins.instId || ins.InstId) ? (ins.instId || ins.InstId) : ''
 }
 
-/** 当前页签的联想候选：股票页签用全市场股票，OKX 双池页签用加密合约本地清单 */
-const pickerOptions = computed(() => (isOkxTab.value ? contractOptions.value : stockOptions.value))
+/** 当前页签的联想候选：股票用全市场，币安池只列 bn:，OKX 池用全部加密合约 */
+const pickerOptions = computed(() => {
+  if (isBnTab.value) return contractOptions.value.filter((o) => String(o.value || '').toLowerCase().startsWith('bn:'))
+  if (isOkxTab.value) return contractOptions.value
+  return stockOptions.value
+})
 
 /**
  * 股票页签：与「关注」一致的选股方式，直接搜全市场名称/代码（不限自选股），
@@ -669,9 +710,25 @@ function onSearchStock(keyword) {
   }, 300)
 }
 
-/** OKX 自动交易双环境开关（设置页「模拟盘自动下单」「实盘自动下单」），相互独立可同时启用，仅展示用 */
+/** 自动交易流水所属交易所：okx / binance，与设置页两套开关对应 */
+const tradeVenue = ref('okx')
+const tradeVenueOptions = [
+  { label: 'OKX', value: 'okx' },
+  { label: '币安', value: 'binance' },
+]
+/** OKX / 币安自动交易双环境开关，相互独立，仅展示用 */
 const tradeSimOn = ref(false)
 const tradeLiveOn = ref(false)
+const bnTradeSimOn = ref(false)
+const bnTradeLiveOn = ref(false)
+const shownTradeSimOn = computed(() => (tradeVenue.value === 'binance' ? bnTradeSimOn.value : tradeSimOn.value))
+const shownTradeLiveOn = computed(() => (tradeVenue.value === 'binance' ? bnTradeLiveOn.value : tradeLiveOn.value))
+
+function onTradeVenueChange() {
+  tradePage.value = 1
+  tradeList.value = []
+  loadTrades()
+}
 
 // 定制版本标记（后端 CustomBuild 编译开关）：隐藏 OKX 双池页签与自动交易流水，不加载加密合约候选
 const customBuildReady = GetVersionInfo()
@@ -685,6 +742,8 @@ onBeforeMount(() => {
       darkTheme.value = !!(cfg && cfg.darkTheme)
       tradeSimOn.value = cfg?.okxSignalTradeEnable === true
       tradeLiveOn.value = cfg?.okxSignalTradeLive === true
+      bnTradeSimOn.value = cfg?.binanceSignalTradeEnable === true
+      bnTradeLiveOn.value = cfg?.binanceSignalTradeLive === true
     })
     .catch(() => { /* 读取失败按浅色渲染 */ })
 })
@@ -755,6 +814,8 @@ onBeforeUnmount(() => {
             <!-- 定制版本不含 OKX/合约功能，隐藏 OKX 双池页签 -->
             <NTabPane v-if="!isCustomBuild" name="okx" tab="OKX 模拟盘池" />
             <NTabPane v-if="!isCustomBuild" name="okxLive" tab="OKX 实盘池" />
+            <NTabPane v-if="!isCustomBuild" name="bn" tab="币安模拟盘池" />
+            <NTabPane v-if="!isCustomBuild" name="bnLive" tab="币安实盘池" />
             <NTabPane name="marketScan" tab="全市场扫描" />
             <NTabPane name="massScan" tab="MASS预警扫描" />
             <!-- 隐藏 MASS 策略回测入口（组件保留，需要时恢复此行即可）：<NTabPane name="massBacktest" tab="MASS策略回测" /> -->
@@ -777,7 +838,7 @@ onBeforeUnmount(() => {
                   </template>
                   节拍由 Go 侧每 60 秒派发（窗口最小化时浏览器会节流前端定时器）；
                   关闭窗口即退出应用，后台监控随之停止。
-                  {{ isOkxTab ? '加密合约 7x24 交易，不受交易时段限制。' : '' }}
+                  {{ isTradeTab ? '加密合约 7x24 交易，不受交易时段限制。' : '' }}
                 </NTooltip>
               </NFlex>
               <NSwitch :value="mon.state.enabled" @update:value="onToggleMonitor" />
@@ -803,7 +864,7 @@ onBeforeUnmount(() => {
                 :options="pickerOptions"
                 filterable
                 clearable
-                :placeholder="isOkxTab ? '搜索加密合约（ok:/bn:/bt:，如 BTC）' : '搜索股票（名称/代码）'"
+                :placeholder="isBnTab ? '搜索币安合约（bn:，如 BTC）' : (isOkxTab ? '搜索加密合约（ok:/bn:/bt:，如 BTC）' : '搜索股票（名称/代码）')"
                 :z-index="10002"
                 style="flex: 1;"
                 @search="onSearchStock"
@@ -841,11 +902,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <NText v-else depth="3" style="font-size: 12px;">
-              {{ isOkxTab
-                ? (activeTab === 'okxLive'
-                    ? '实盘池内合约的买卖点信号只在实盘环境自动下单（真实资金，需在设置页开启「实盘自动下单」）'
-                    : '模拟盘池内合约的买卖点信号只在模拟盘自动下单（不动真实资金）；两池可放同一合约，两环境各下一笔')
-                : '与自选股解耦，可搜索全市场股票（名称/代码）；加密标的请移步「OKX 模拟盘池 / 实盘池」页签' }}
+              {{ poolEmptyText }}
             </NText>
           </div>
 
@@ -1064,7 +1121,7 @@ onBeforeUnmount(() => {
                   <template #trigger>
                     <NButton size="tiny" quaternary>清空</NButton>
                   </template>
-                  确认清空{{ isOkxTab ? ' OKX 加密' : '股票' }}监控的全部信号流水？只影响本页签视角，不可恢复
+                  确认清空{{ isBnTab ? '币安' : (isOkxTab ? ' OKX 加密' : '股票') }}监控的全部信号流水？只影响本页签视角，不可恢复
                 </NPopconfirm>
               </NFlex>
             </NFlex>
@@ -1156,7 +1213,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="isOkxTab" class="section">
+          <div v-if="isTradeTab" class="section">
             <NFlex justify="space-between" align="center">
               <NFlex
                 :size="6"
@@ -1166,12 +1223,19 @@ onBeforeUnmount(() => {
                 @click="collapseTrades = !collapseTrades"
               >
                 <NIcon :component="ChevronDownOutline" :size="14" />
-                <NText strong>OKX 自动交易</NText>
-                <NTag size="tiny" :bordered="false" :type="tradeSimOn ? 'info' : 'default'">
-                  模拟盘 · {{ tradeSimOn ? '启用' : '暂停' }}
+                <NText strong>{{ tradeVenue === 'binance' ? '币安自动交易' : 'OKX 自动交易' }}</NText>
+                <NSelect
+                  v-model:value="tradeVenue"
+                  size="tiny"
+                  :options="tradeVenueOptions"
+                  style="width: 88px;"
+                  @update:value="onTradeVenueChange"
+                />
+                <NTag size="tiny" :bordered="false" :type="shownTradeSimOn ? 'info' : 'default'">
+                  模拟盘 · {{ shownTradeSimOn ? '启用' : '暂停' }}
                 </NTag>
-                <NTag size="tiny" :bordered="false" :type="tradeLiveOn ? 'error' : 'default'">
-                  实盘 · {{ tradeLiveOn ? '启用' : '暂停' }}
+                <NTag size="tiny" :bordered="false" :type="shownTradeLiveOn ? 'error' : 'default'">
+                  实盘 · {{ shownTradeLiveOn ? '启用' : '暂停' }}
                 </NTag>
               </NFlex>
               <NFlex :size="6" align="center">
@@ -1200,9 +1264,9 @@ onBeforeUnmount(() => {
               />
             </div>
             <NText depth="3" style="font-size: 12px; display: block; margin-top: 2px;">
-              信号只在来源池对应的环境下单：模拟盘池 → 模拟盘、实盘池 → 实盘（各受设置页对应开关约束，可同时启用或各自暂停）；
-              同一合约放进两池时，同一信号两个环境各下一笔、流水分别标注环境。
-              {{ tradeLiveOn ? '实盘已启用：实盘池信号将使用真实资金，请谨慎！' : '实盘未启用，不会动真实资金。' }}
+              信号只在来源池对应的环境下单：模拟盘池 → 模拟盘、实盘池 → 实盘。
+              {{ tradeVenue === 'binance' ? '币安只交易「币安模拟盘池 / 实盘池」里的 bn: 合约。' : 'OKX 交易监控池里 ok:/bn:/bt: 映射到欧易的合约。' }}
+              {{ shownTradeLiveOn ? '实盘已启用：实盘池信号将使用真实资金，请谨慎！' : '实盘未启用，不会动真实资金。' }}
             </NText>
 
             <NEmpty
@@ -1450,6 +1514,7 @@ onBeforeUnmount(() => {
 .tab-bar {
   flex: none;
   padding: 4px 20px 8px;
+  overflow-x: auto;
 }
 .panel-body {
   flex: 1;

@@ -110,17 +110,27 @@ func okxEMA(values []float64, period int) float64 {
 	return ema
 }
 
+// signalDayStartMs 东八区自然日 0 点的墙钟毫秒。单日开仓上限按这个切日，
+// 不跟机器本地时区走，避免 UTC 环境在北京时间早上把限额清零、多开一截手续费。
+func signalDayStartMs() int64 {
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		loc = time.FixedZone("CST", 8*3600)
+	}
+	now := time.Now().In(loc)
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc).UnixMilli()
+}
+
 // okxSignalEntriesToday 统计某合约在某环境「今天（东八区自然日）」已成功开仓的笔数。
 // 走信号流水表，重启后仍然有效；查询失败返回 -1，调用方按「不拦截」处理。
 func okxSignalEntriesToday(simulated bool, instId string) int {
 	if db.Dao == nil || instId == "" {
 		return -1
 	}
-	now := time.Now()
-	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
+	dayStart := signalDayStartMs()
 	var cnt int64
 	err := db.Dao.Model(&models.SignalTradeRecord{}).
-		Where("inst_id = ? AND env = ? AND family = ? AND status = ? AND at >= ?",
+		Where("inst_id = ? AND env = ? AND family = ? AND status = ? AND at >= ? AND (venue = '' OR venue = 'okx' OR venue IS NULL)",
 			instId, okxTradeEnvLabel(simulated), "buysell", "success", dayStart).
 		Count(&cnt).Error
 	if err != nil {

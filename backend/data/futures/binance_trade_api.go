@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go-stock/backend/db"
 	"go-stock/backend/logger"
 
 	stockdata "go-stock/backend/data"
@@ -73,10 +74,10 @@ func (n *binanceJSONInt) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (n binanceJSONNum) F() float64   { return float64(n) }
-func (n binanceJSONNum) S() string    { return strconv.FormatFloat(float64(n), 'f', -1, 64) }
-func (n binanceJSONInt) I() int64     { return int64(n) }
-func (n binanceJSONInt) S() string    { return strconv.FormatInt(int64(n), 10) }
+func (n binanceJSONNum) F() float64 { return float64(n) }
+func (n binanceJSONNum) S() string  { return strconv.FormatFloat(float64(n), 'f', -1, 64) }
+func (n binanceJSONInt) I() int64   { return int64(n) }
+func (n binanceJSONInt) S() string  { return strconv.FormatInt(int64(n), 10) }
 
 // binanceJSONStr 兼容字符串与数字的字符串字段（orderId 在部分接口为 JSON 数字）。
 type binanceJSONStr string
@@ -95,16 +96,16 @@ func (s *binanceJSONStr) UnmarshalJSON(b []byte) error {
 
 // BinanceSymbolSpec /fapi/v1/exchangeInfo 合约规格（交易面板下单校验与精度用）。
 type BinanceSymbolSpec struct {
-	Symbol            string  `json:"symbol"`   // BTCUSDT
+	Symbol            string  `json:"symbol"` // BTCUSDT
 	BaseAsset         string  `json:"baseAsset"`
 	DisplayName       string  `json:"displayName"`
 	Status            string  `json:"status"`
 	PricePrecision    int     `json:"pricePrecision"`
 	QuantityPrecision int     `json:"quantityPrecision"`
-	StepSize          float64 `json:"stepSize"`   // LOT_SIZE 步进
-	MinQty            float64 `json:"minQty"`     // 最小下单量
+	StepSize          float64 `json:"stepSize"` // LOT_SIZE 步进
+	MinQty            float64 `json:"minQty"`   // 最小下单量
 	MaxQty            float64 `json:"maxQty"`
-	TickSize          float64 `json:"tickSize"`   // 价格步进
+	TickSize          float64 `json:"tickSize"` // 价格步进
 	MinNotional       float64 `json:"minNotional"`
 	MaxLeverage       int     `json:"maxLeverage"`
 	IsTradFi          bool    `json:"isTradFi"` // 美股/ETF/大宗商品永续
@@ -133,17 +134,31 @@ type BinanceBalanceAsset struct {
 
 // BinanceBalance 账户余额。
 type BinanceBalance struct {
-	TotalEq float64              `json:"totalEq"` // 总权益（各资产保证金余额合计，USD 口径）
+	TotalEq float64               `json:"totalEq"` // 总权益（各资产保证金余额合计，USD 口径）
 	Details []BinanceBalanceAsset `json:"details"`
 }
 
 // BinanceAccountConfig 账户配置（/fapi/v2/account + /fapi/v1/positionSide/dual）。
 type BinanceAccountConfig struct {
-	DualSidePosition      bool   `json:"dualSidePosition"`      // true=双向持仓（下单需带 positionSide LONG/SHORT）
+	DualSidePosition      bool   `json:"dualSidePosition"` // true=双向持仓（下单需带 positionSide LONG/SHORT）
 	TotalWalletBalance    string `json:"totalWalletBalance"`
 	TotalMarginBalance    string `json:"totalMarginBalance"`
+	TotalMaintMargin      string `json:"totalMaintMargin"`
 	TotalUnrealizedProfit string `json:"totalUnrealizedProfit"`
 	AvailableBalance      string `json:"availableBalance"`
+}
+
+// MaintMarginRatioPct 维持保证金 / 保证金余额（%）。权益为 0 时返回 0。
+func (c *BinanceAccountConfig) MaintMarginRatioPct() float64 {
+	if c == nil {
+		return 0
+	}
+	maint, _ := strconv.ParseFloat(strings.TrimSpace(c.TotalMaintMargin), 64)
+	eq, _ := strconv.ParseFloat(strings.TrimSpace(c.TotalMarginBalance), 64)
+	if eq <= 0 {
+		return 0
+	}
+	return maint / eq * 100
 }
 
 // BinancePosition /fapi/v2/positionRisk 持仓（数值字段字符串/数字兼容）。
@@ -173,27 +188,27 @@ func (p BinancePosition) UplRatio() float64 {
 // BinanceOrder /fapi/v1/openOrders、/fapi/v1/allOrders 订单；条件单（止盈止损）来自
 // /fapi/v1/algoOpenOrders（Algo Order API），以 AlgoId 区分。
 type BinanceOrder struct {
-	Symbol        string        `json:"symbol"`
+	Symbol        string         `json:"symbol"`
 	OrderId       binanceJSONStr `json:"orderId"` // 兼容数字/字符串
 	AlgoId        binanceJSONStr `json:"algoId"`  // 条件单 algoId（Algo Order API，非空=条件单）
-	ClientOrderId string        `json:"clientOrderId"`
-	Side          string `json:"side"`         // BUY / SELL
-	PositionSide  string `json:"positionSide"` // BOTH / LONG / SHORT
-	Type          string `json:"type"`         // LIMIT / MARKET / STOP_MARKET / TAKE_PROFIT_MARKET ...
-	Status        string `json:"status"`       // NEW / PARTIALLY_FILLED / FILLED / CANCELED ...
-	TimeInForce   string `json:"timeInForce"`
-	Price         string `json:"price"`
-	AvgPrice      string `json:"avgPrice"`
-	StopPrice     string `json:"stopPrice"`
-	OrigQty       string `json:"origQty"`
-	ExecutedQty   string `json:"executedQty"`
-	CumQuote      string `json:"cumQuote"`
-	ReduceOnly    bool   `json:"reduceOnly"`
-	ClosePosition bool   `json:"closePosition"`
-	WorkingType   string `json:"workingType"` // MARK_PRICE / CONTRACT_PRICE
-	OrigType      string `json:"origType"`
-	Time          int64  `json:"time"`
-	UpdateTime    int64  `json:"updateTime"`
+	ClientOrderId string         `json:"clientOrderId"`
+	Side          string         `json:"side"`         // BUY / SELL
+	PositionSide  string         `json:"positionSide"` // BOTH / LONG / SHORT
+	Type          string         `json:"type"`         // LIMIT / MARKET / STOP_MARKET / TAKE_PROFIT_MARKET ...
+	Status        string         `json:"status"`       // NEW / PARTIALLY_FILLED / FILLED / CANCELED ...
+	TimeInForce   string         `json:"timeInForce"`
+	Price         string         `json:"price"`
+	AvgPrice      string         `json:"avgPrice"`
+	StopPrice     string         `json:"stopPrice"`
+	OrigQty       string         `json:"origQty"`
+	ExecutedQty   string         `json:"executedQty"`
+	CumQuote      string         `json:"cumQuote"`
+	ReduceOnly    bool           `json:"reduceOnly"`
+	ClosePosition bool           `json:"closePosition"`
+	WorkingType   string         `json:"workingType"` // MARK_PRICE / CONTRACT_PRICE
+	OrigType      string         `json:"origType"`
+	Time          int64          `json:"time"`
+	UpdateTime    int64          `json:"updateTime"`
 }
 
 // BinanceTradeFill /fapi/v1/userTrades 成交明细（数值字段字符串/数字兼容）。
@@ -213,33 +228,33 @@ type BinanceTradeFill struct {
 
 // BinanceOrderRequest 下单请求。Quantity/Price 为字符串（前端/AI 传入原样精度处理在核心内完成）。
 type BinanceOrderRequest struct {
-	Symbol      string `json:"symbol"`                // BTCUSDT
-	Side        string `json:"side"`                  // buy / sell（大小写兼容）
-	Type        string `json:"type"`                  // limit / market（大小写兼容）
+	Symbol       string `json:"symbol"`                 // BTCUSDT
+	Side         string `json:"side"`                   // buy / sell（大小写兼容）
+	Type         string `json:"type"`                   // limit / market（大小写兼容）
 	PositionSide string `json:"positionSide,omitempty"` // LONG / SHORT / BOTH（双向持仓账户必填其一）
-	Quantity    string `json:"quantity"`
-	Price       string `json:"price,omitempty"`       // 限价单必填
-	ReduceOnly  *bool  `json:"reduceOnly,omitempty"`  // 只减仓（单向持仓模式有效）
-	TpTriggerPx string `json:"tpTriggerPx,omitempty"` // 止盈触发价（下单成功后追加 TAKE_PROFIT_MARKET）
-	SlTriggerPx string `json:"slTriggerPx,omitempty"` // 止损触发价（下单成功后追加 STOP_MARKET）
-	WorkingType string `json:"workingType,omitempty"` // MARK_PRICE / CONTRACT_PRICE（默认 CONTRACT_PRICE）
+	Quantity     string `json:"quantity"`
+	Price        string `json:"price,omitempty"`       // 限价单必填
+	ReduceOnly   *bool  `json:"reduceOnly,omitempty"`  // 只减仓（单向持仓模式有效）
+	TpTriggerPx  string `json:"tpTriggerPx,omitempty"` // 止盈触发价（下单成功后追加 TAKE_PROFIT_MARKET）
+	SlTriggerPx  string `json:"slTriggerPx,omitempty"` // 止损触发价（下单成功后追加 STOP_MARKET）
+	WorkingType  string `json:"workingType,omitempty"` // MARK_PRICE / CONTRACT_PRICE（默认 CONTRACT_PRICE）
 }
 
 // BinancePlaceOrderResult 下单/撤单结果。
 type BinancePlaceOrderResult struct {
-	OrderId  string `json:"orderId"`
-	SCode    string `json:"sCode"` // "0" 成功
-	SMsg     string `json:"sMsg"`
+	OrderId   string `json:"orderId"`
+	SCode     string `json:"sCode"` // "0" 成功
+	SMsg      string `json:"sMsg"`
 	TpOrderId string `json:"tpOrderId,omitempty"`
 	SlOrderId string `json:"slOrderId,omitempty"`
-	Warning  string `json:"warning,omitempty"` // 追加止盈止损失败的提示（主单不受影响）
+	Warning   string `json:"warning,omitempty"` // 追加止盈止损失败的提示（主单不受影响）
 }
 
 // BinanceLeverageResult /fapi/v1/leverage 设置杠杆响应。
 type BinanceLeverageResult struct {
-	Symbol          string         `json:"symbol"`
-	Leverage        binanceJSONNum `json:"leverage"`
-	MaxNotionalValue string        `json:"maxNotionalValue"`
+	Symbol           string         `json:"symbol"`
+	Leverage         binanceJSONNum `json:"leverage"`
+	MaxNotionalValue string         `json:"maxNotionalValue"`
 }
 
 // ===== 合约规格与行情缓存（按环境独立） =====
@@ -305,13 +320,13 @@ func getBinanceSymbolSpecs(simulated bool) ([]BinanceSymbolSpec, map[string]Bina
 			PricePrecision    int    `json:"pricePrecision"`
 			QuantityPrecision int    `json:"quantityPrecision"`
 			Filters           []struct {
-				FilterType    string `json:"filterType"`
-				StepSize      string `json:"stepSize"`
-				MinQty        string `json:"minQty"`
-				MaxQty        string `json:"maxQty"`
-				TickSize      string `json:"tickSize"`
-				Notional      string `json:"notional"`
-				InitialLeverage int  `json:"initialLeverage"`
+				FilterType      string `json:"filterType"`
+				StepSize        string `json:"stepSize"`
+				MinQty          string `json:"minQty"`
+				MaxQty          string `json:"maxQty"`
+				TickSize        string `json:"tickSize"`
+				Notional        string `json:"notional"`
+				InitialLeverage int    `json:"initialLeverage"`
 			} `json:"filters"`
 		} `json:"symbols"`
 	}
@@ -706,6 +721,7 @@ func GetBinanceAccountConfigForEnv(simulated bool) (*BinanceAccountConfig, error
 	var acct struct {
 		TotalWalletBalance    string `json:"totalWalletBalance"`
 		TotalMarginBalance    string `json:"totalMarginBalance"`
+		TotalMaintMargin      string `json:"totalMaintMargin"`
 		TotalUnrealizedProfit string `json:"totalUnrealizedProfit"`
 		AvailableBalance      string `json:"availableBalance"`
 		CanTrade              bool   `json:"canTrade"`
@@ -716,6 +732,7 @@ func GetBinanceAccountConfigForEnv(simulated bool) (*BinanceAccountConfig, error
 	cfg := &BinanceAccountConfig{
 		TotalWalletBalance:    acct.TotalWalletBalance,
 		TotalMarginBalance:    acct.TotalMarginBalance,
+		TotalMaintMargin:      acct.TotalMaintMargin,
 		TotalUnrealizedProfit: acct.TotalUnrealizedProfit,
 		AvailableBalance:      acct.AvailableBalance,
 	}
@@ -798,21 +815,21 @@ func GetBinanceOpenOrdersForEnv(simulated bool) ([]BinanceOrder, error) {
 // binanceAlgoOrderJSONToStruct Algo 条件单 JSON → BinanceOrder（OrderId=algoId，触发价→StopPrice）。
 func binanceAlgoOrderJSONToStruct(body []byte, list *[]BinanceOrder) error {
 	var raw []struct {
-		AlgoId         binanceJSONInt `json:"algoId"`
-		Symbol         string         `json:"symbol"`
-		Side           string         `json:"side"`
-		PositionSide   string         `json:"positionSide"`
-		OrderType      string         `json:"orderType"`
-		AlgoStatus     string         `json:"algoStatus"` // NEW / TRIGGERING / ...
-		TimeInForce    string         `json:"timeInForce"`
-		Price          binanceJSONNum `json:"price"`
-		TriggerPrice   binanceJSONNum `json:"triggerPrice"`
-		Quantity       binanceJSONNum `json:"quantity"`
-		ReduceOnly     bool           `json:"reduceOnly"`
-		ClosePosition  bool           `json:"closePosition"`
-		WorkingType    string         `json:"workingType"`
-		CreateTime     int64          `json:"createTime"`
-		UpdateTime     int64          `json:"updateTime"`
+		AlgoId        binanceJSONInt `json:"algoId"`
+		Symbol        string         `json:"symbol"`
+		Side          string         `json:"side"`
+		PositionSide  string         `json:"positionSide"`
+		OrderType     string         `json:"orderType"`
+		AlgoStatus    string         `json:"algoStatus"` // NEW / TRIGGERING / ...
+		TimeInForce   string         `json:"timeInForce"`
+		Price         binanceJSONNum `json:"price"`
+		TriggerPrice  binanceJSONNum `json:"triggerPrice"`
+		Quantity      binanceJSONNum `json:"quantity"`
+		ReduceOnly    bool           `json:"reduceOnly"`
+		ClosePosition bool           `json:"closePosition"`
+		WorkingType   string         `json:"workingType"`
+		CreateTime    int64          `json:"createTime"`
+		UpdateTime    int64          `json:"updateTime"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return fmt.Errorf("解析币安条件单失败: %w", err)
@@ -846,26 +863,26 @@ func binanceAlgoOrderJSONToStruct(body []byte, list *[]BinanceOrder) error {
 // binanceOrderJSONToStruct 订单 JSON 兼容转换：orderId 数值 → 字符串。
 func binanceOrderJSONToStruct(body []byte, list *[]BinanceOrder) error {
 	var raw []struct {
-		Symbol        string        `json:"symbol"`
+		Symbol        string         `json:"symbol"`
 		OrderId       binanceJSONInt `json:"orderId"`
-		ClientOrderId string        `json:"clientOrderId"`
-		Side          string        `json:"side"`
-		PositionSide  string        `json:"positionSide"`
-		Type          string        `json:"type"`
-		Status        string        `json:"status"`
-		TimeInForce   string        `json:"timeInForce"`
+		ClientOrderId string         `json:"clientOrderId"`
+		Side          string         `json:"side"`
+		PositionSide  string         `json:"positionSide"`
+		Type          string         `json:"type"`
+		Status        string         `json:"status"`
+		TimeInForce   string         `json:"timeInForce"`
 		Price         binanceJSONNum `json:"price"`
 		AvgPrice      binanceJSONNum `json:"avgPrice"`
 		StopPrice     binanceJSONNum `json:"stopPrice"`
 		OrigQty       binanceJSONNum `json:"origQty"`
 		ExecutedQty   binanceJSONNum `json:"executedQty"`
 		CumQuote      binanceJSONNum `json:"cumQuote"`
-		ReduceOnly    bool          `json:"reduceOnly"`
-		ClosePosition bool          `json:"closePosition"`
-		WorkingType   string        `json:"workingType"`
-		OrigType      string        `json:"origType"`
-		Time          int64         `json:"time"`
-		UpdateTime    int64         `json:"updateTime"`
+		ReduceOnly    bool           `json:"reduceOnly"`
+		ClosePosition bool           `json:"closePosition"`
+		WorkingType   string         `json:"workingType"`
+		OrigType      string         `json:"origType"`
+		Time          int64          `json:"time"`
+		UpdateTime    int64          `json:"updateTime"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return fmt.Errorf("解析币安订单失败: %w", err)
@@ -1161,6 +1178,70 @@ func cloneBinanceURLValues(src url.Values) url.Values {
 	return dst
 }
 
+// PlaceBinanceSignalOrder 信号自动交易下单：不经过「币安交易」总开关，只校验对应环境的信号开关。
+// simulated=true 走测试网，false 走主网真实资金。
+func PlaceBinanceSignalOrder(simulated bool, req *BinanceOrderRequest) (*BinancePlaceOrderResult, error) {
+	if db.Dao == nil {
+		return nil, errors.New("数据库不可用")
+	}
+	cfg := stockdata.GetSettingConfig()
+	if cfg == nil || cfg.Settings == nil {
+		return nil, errors.New("配置不可用")
+	}
+	if simulated && !cfg.BinanceSignalTradeEnable {
+		return nil, errors.New("币安信号自动交易·模拟盘开关未开启")
+	}
+	if !simulated && !cfg.BinanceSignalTradeLive {
+		return nil, errors.New("币安信号自动交易·实盘开关未开启")
+	}
+	cred := binanceTradeGetCredentialsForEnv(simulated)
+	if cred == nil {
+		return nil, binanceTradeCredMissingErrorForEnv(simulated)
+	}
+	return placeBinanceOrderWithEnv(simulated, cred, req)
+}
+
+// closeBinanceSignalPosition 信号/止盈止损市价平仓：不经过「币安交易」总开关，只校验该环境密钥。
+func closeBinanceSignalPosition(simulated bool, symbol, positionSide, positionAmt string) (*BinancePlaceOrderResult, error) {
+	cred := binanceTradeGetCredentialsForEnv(simulated)
+	if cred == nil {
+		return nil, binanceTradeCredMissingErrorForEnv(simulated)
+	}
+	symbol = strings.ToUpper(strings.TrimSpace(symbol))
+	amtStr := strings.TrimSpace(positionAmt)
+	if symbol == "" || amtStr == "" {
+		return nil, errors.New("平仓参数不完整")
+	}
+	amt, err := strconv.ParseFloat(amtStr, 64)
+	if err != nil || amt == 0 {
+		return nil, errors.New("持仓数量无效: " + amtStr)
+	}
+	side := "sell"
+	if amt < 0 {
+		side = "buy"
+	}
+	posSide := strings.ToUpper(strings.TrimSpace(positionSide))
+	if posSide == "LONG" {
+		side = "sell"
+	} else if posSide == "SHORT" {
+		side = "buy"
+	}
+	dual := binanceDualSidePositionCached(simulated)
+	req := &BinanceOrderRequest{
+		Symbol:   symbol,
+		Side:     side,
+		Type:     "market",
+		Quantity: strconv.FormatFloat(absF(amt), 'f', -1, 64),
+	}
+	if dual && (posSide == "LONG" || posSide == "SHORT") {
+		req.PositionSide = posSide
+	} else {
+		ro := true
+		req.ReduceOnly = &ro
+	}
+	return placeBinanceOrderWithEnv(simulated, cred, req)
+}
+
 // SubmitBinanceOrderEnv 显式指定环境下单：simulated=true 走 testnet 模拟盘，false 走主网实盘（真实资金）。
 // 「币安交易」总开关照常拦截。限价/市价 + 可选附带止盈止损（主单成交后追加条件单，失败不影响主单）。
 func SubmitBinanceOrderEnv(simulated bool, req *BinanceOrderRequest) (*BinancePlaceOrderResult, error) {
@@ -1242,12 +1323,12 @@ func placeBinanceOrderWithEnv(simulated bool, cred *binanceTradeCredentials, req
 	}
 
 	params := url.Values{
-		"symbol":          {symbol},
-		"side":            {strings.ToUpper(side)},
-		"type":            {strings.ToUpper(ordType)},
-		"quantity":        {formatBinanceQty(spec, qty)},
+		"symbol":           {symbol},
+		"side":             {strings.ToUpper(side)},
+		"type":             {strings.ToUpper(ordType)},
+		"quantity":         {formatBinanceQty(spec, qty)},
 		"newOrderRespType": {"RESULT"},
-		"workingType":     {workingType},
+		"workingType":      {workingType},
 	}
 	if ordType == "limit" {
 		params.Set("timeInForce", "GTC")
@@ -1457,8 +1538,8 @@ func SetBinanceLeverageEnv(simulated bool, symbol, lever string) (*BinanceLevera
 		return nil, fmt.Errorf("杠杆 %d 超出 %s 合约上限 %d", n, symbol, spec.MaxLeverage)
 	}
 	body, err := binanceSignedDo(simulated, cred, http.MethodPost, "/fapi/v1/leverage", url.Values{
-		"symbol":    {symbol},
-		"leverage":  {strconv.Itoa(n)},
+		"symbol":   {symbol},
+		"leverage": {strconv.Itoa(n)},
 	})
 	if err != nil {
 		return nil, err

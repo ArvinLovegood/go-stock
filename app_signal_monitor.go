@@ -119,6 +119,7 @@ func (a *App) SaveSignalRecords(items []models.SignalRecord) string {
 	}
 	if len(news) > 0 && !CustomBuild {
 		futures.DispatchOKXSignalTrades(news)
+		futures.DispatchBinanceSignalTrades(news)
 	}
 	return ""
 }
@@ -171,11 +172,11 @@ func (a *App) GetSignalTradePage(query models.SignalTradeQuery) models.SignalTra
 
 // ClearSignalTradeRecords 清空 OKX 信号自动交易流水；env 为「模拟盘」/「实盘」时只清该环境。
 // 定制版本（-tags custom）不含 OKX 功能，直接返回成功（无可清数据）。
-func (a *App) ClearSignalTradeRecords(env string) string {
+func (a *App) ClearSignalTradeRecords(env, venue string) string {
 	if CustomBuild {
 		return ""
 	}
-	if err := futures.NewOKXSignalTradeService().ClearSignalTradeRecords(env); err != nil {
+	if err := futures.NewOKXSignalTradeService().ClearSignalTradeRecords(env, venue); err != nil {
 		logger.SugaredLogger.Errorf("ClearSignalTradeRecords error:%s", err.Error())
 		return err.Error()
 	}

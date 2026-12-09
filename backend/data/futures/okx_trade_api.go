@@ -1076,6 +1076,18 @@ func CloseOKXPositionForEnv(simulated bool, instId, posSide, pos string) (*OKXPl
 	return SubmitOKXOrderForEnv(simulated, req)
 }
 
+// CloseOKXSignalPositionForEnv executes an environment-specific reduce-only close
+// for automatic signal/TPSL workflows. It intentionally bypasses the manual
+// "OKX trade" switch because closing an existing position must remain possible
+// even if manual trading is later disabled.
+func CloseOKXSignalPositionForEnv(simulated bool, instId, posSide, pos string) (*OKXPlaceOrderResult, error) {
+	req, err := okxClosePositionRequest(instId, posSide, pos)
+	if err != nil {
+		return nil, err
+	}
+	return placeOKXOrderWithEnv(req, simulated)
+}
+
 // okxClosePositionRequest 构建市价 reduceOnly 平仓请求（只减仓，不反向开仓）。
 // net 模式按 pos 正负判方向；双向持仓（long_short_mode）按 posSide 显式判方向。
 func okxClosePositionRequest(instId, posSide, pos string) (*OKXOrderRequest, error) {

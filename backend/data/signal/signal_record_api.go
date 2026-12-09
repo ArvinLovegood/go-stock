@@ -109,11 +109,16 @@ func signalUniqueKey(r models.SignalRecord) string {
 	return r.Code + "|" + r.Klt + "|" + r.Family + "|" + r.Kind + "|" + strconv.FormatInt(r.BarTime, 10)
 }
 
-// applySourceFilter 按 Source 过滤信号来源：crypto=仅加密（ok:/bn:/bt: 前缀）、stock=仅股票、空=全部。
+// applySourceFilter 按 Source 过滤信号来源：
+// crypto=全部加密（ok:/bn:/bt:）、okx=欧易池（ok:/bt:）、bn=币安池（bn:）、stock=仅股票、空=全部。
 func applySourceFilter(dbQuery *gorm.DB, source string) *gorm.DB {
 	switch strings.ToLower(strings.TrimSpace(source)) {
 	case "crypto":
 		return dbQuery.Where("code LIKE ? OR code LIKE ? OR code LIKE ?", "ok:%", "bn:%", "bt:%")
+	case "okx":
+		return dbQuery.Where("code LIKE ? OR code LIKE ?", "ok:%", "bt:%")
+	case "bn":
+		return dbQuery.Where("code LIKE ?", "bn:%")
 	case "stock":
 		return dbQuery.Where("code NOT LIKE ? AND code NOT LIKE ? AND code NOT LIKE ?", "ok:%", "bn:%", "bt:%")
 	}
@@ -179,7 +184,7 @@ func (s *SignalRecordService) GetSignalRecordPage(query models.SignalRecordQuery
 }
 
 // ClearSignalRecords 清空流水（面板的「清空」按钮）。
-// source 语义同 applySourceFilter：股票/OKX 两套监控各自的「清空」只清自己视角的流水，空串=全部。
+// source 语义同 applySourceFilter：股票 / OKX（ok:/bt:）/ 币安（bn:）各自的「清空」只清自己视角的流水，空串=全部。
 func (s *SignalRecordService) ClearSignalRecords(source string) error {
 	query := applySourceFilter(
 		db.Dao.Session(&gorm.Session{AllowGlobalUpdate: true}).Model(&models.SignalRecord{}),

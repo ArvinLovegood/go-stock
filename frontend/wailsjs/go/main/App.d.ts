@@ -71,7 +71,7 @@ export function ClearAgentFeedback():Promise<void>;
 
 export function ClearSignalRecords(arg1:string):Promise<string>;
 
-export function ClearSignalTradeRecords(arg1:string):Promise<string>;
+export function ClearSignalTradeRecords(arg1:string,arg2:string):Promise<string>;
 
 export function ClearUserProfile():Promise<void>;
 

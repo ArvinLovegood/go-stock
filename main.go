@@ -143,6 +143,7 @@ func main() {
 	// 定制版本（-tags custom）不含 OKX/合约功能，不启动该守护
 	if !CustomBuild {
 		futures.StartOKXTPSLMonitor()
+		futures.StartBinanceTPSLMonitor()
 	}
 
 	//db.Dao.Model(&data.Group{}).Where("id = ?", 0).FirstOrCreate(&data.Group{

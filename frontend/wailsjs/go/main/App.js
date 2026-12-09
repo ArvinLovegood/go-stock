@@ -126,8 +126,8 @@ export function ClearSignalRecords(arg1) {
   return window['go']['main']['App']['ClearSignalRecords'](arg1);
 }
 
-export function ClearSignalTradeRecords(arg1) {
-  return window['go']['main']['App']['ClearSignalTradeRecords'](arg1);
+export function ClearSignalTradeRecords(arg1, arg2) {
+  return window['go']['main']['App']['ClearSignalTradeRecords'](arg1, arg2);
 }
 
 export function ClearUserProfile() {
