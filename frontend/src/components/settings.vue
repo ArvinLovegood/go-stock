@@ -409,6 +409,8 @@ onMounted(() => {
     formValue.value.enableAgent = res.enableAgent;
     formValue.value.qgqpBId = res.qgqpBId;
     formValue.value.updateChannel = res.updateChannel || 'release';
+    // 运行状态不在配置里，加载完配置后向后端查询真实状态
+    refreshFeishuBotStatus(true)
     // 广场服务地址与可选域名白名单均由后端下发；为空时后端按默认地址处理
     formValue.value.promptPlazaApiBase = res.promptPlazaApiBase || '';
     promptPlazaApiOptions.value = res.promptPlazaApiOptions?.length
@@ -423,9 +425,14 @@ onMounted(() => {
 
   fetchPlazaUser()
   loadLocalApiStatus()
+  feishuBotStatusTimer = setInterval(() => refreshFeishuBotStatus(true), 2000)
 })
 onBeforeUnmount(() => {
   message.destroyAll()
+  if (feishuBotStatusTimer) {
+    clearInterval(feishuBotStatusTimer)
+    feishuBotStatusTimer = null
+  }
 })
 
 // ===== 本地接口（REST + MCP） =====
@@ -878,6 +885,24 @@ function sendFeishuTestNotice() {
   })
 }
 
+// 飞书应用机器人运行状态轮询。启动在后台协程里完成，页面不能只靠按钮返回值写死状态。
+let feishuBotStatusTimer = null
+
+async function refreshFeishuBotStatus(silent = false) {
+  try {
+    const res = String(await GetFeishuBotStatus() || '').trim().toLowerCase()
+    formValue.value.feishuBot.status = res === 'running' ? 'running' : 'stopped'
+    if (!silent) {
+      message.info(res === 'running' ? '当前状态：运行中' : '当前状态：已停止')
+    }
+  } catch (e) {
+    formValue.value.feishuBot.status = 'stopped'
+    if (!silent) {
+      message.error('查询状态失败：' + e)
+    }
+  }
+}
+
 // 飞书应用机器人控制函数（与 feishuPush 自定义机器人推送独立）
 async function startFeishuBot() {
   // 先保存配置，确保最新 appID/appSecret/aiConfigId 已写入
@@ -888,31 +913,23 @@ async function startFeishuBot() {
       message.error(res)
     } else {
       message.success(res)
-      formValue.value.feishuBot.status = 'running'
     }
   } catch (e) {
     message.error('启动失败：' + e)
   }
+  // 长连接在后台协程里置为 running，稍后再查一次，避免刚返回时仍是 stopped
+  await refreshFeishuBotStatus(true)
+  setTimeout(() => refreshFeishuBotStatus(true), 500)
 }
 
 async function stopFeishuBot() {
   try {
     const res = await StopFeishuBot()
     message.success(res)
-    formValue.value.feishuBot.status = 'stopped'
   } catch (e) {
     message.error('停止失败：' + e)
   }
-}
-
-async function refreshFeishuBotStatus() {
-  try {
-    const res = await GetFeishuBotStatus()
-    formValue.value.feishuBot.status = res
-    message.info('当前状态：' + res)
-  } catch (e) {
-    formValue.value.feishuBot.status = 'stopped'
-  }
+  await refreshFeishuBotStatus(true)
 }
 
 // AI 配置下拉选项（来自 openAI.aiConfigs）
@@ -1164,8 +1181,9 @@ function deletePrompt(ID) {
   <n-flex class="settings-page" vertical style="text-align: left; --wails-draggable:no-drag">
     <n-form ref="formRef" class="settings-form" :model="formValue" :label-placement="'top'" :label-align="'left'">
       <n-tabs class="settings-tabs" type="line" animated v-model:value="settingsTab">
-        <n-tab-pane name="basic" tab="基础设置" display-directive="show">
-          <n-grid :cols="24" :x-gap="20" :y-gap="4" style="text-align: left">
+        <n-tab-pane name="basic" tab="基础设置" display-directive="show" class="basic-pane">
+          <div class="basic-fit">
+          <n-grid class="basic-fit-top" :cols="24" :x-gap="20" :y-gap="4" style="text-align: left">
             <n-gi :span="24">
               <n-divider title-placement="left">常规</n-divider>
             </n-gi>
@@ -1245,26 +1263,27 @@ function deletePrompt(ID) {
                        v-model:value="formValue.finCalApiKey" clearable/>
             </n-form-item-gi>
 
-            <n-gi :span="24">
-              <n-divider title-placement="left">社区账号</n-divider>
-            </n-gi>
-            <n-gi :span="12">
-              <div class="sponsor-code-box">
+          </n-grid>
+          <div class="basic-fit-bottom">
+            <n-divider title-placement="left">社区账号</n-divider>
+            <div class="basic-account-row">
+            <div class="sponsor-code-box">
                 <div class="sponsor-code-label">
                   <n-tag type="warning" size="small" :bordered="false" round>VIP</n-tag>
                   <span class="sponsor-code-label-text">赞助码</span>
                   <HelpTip :lines="['联系作者获取赞助码，激活 VIP 功能', '享受更多高级功能和优先支持']"/>
                 </div>
-                <n-input type="textarea" class="sponsor-code-input"
-                         placeholder="填写后激活 VIP 高级功能"
-                         v-model:value="formValue.sponsorCode"/>
-                <n-button type="warning" strong block
-                          @click="CheckSponsorCode(formValue.sponsorCode).then((res) => {message.warning(res.msg)})">验证
-                </n-button>
+                <div class="sponsor-code-field">
+                  <n-input type="textarea" class="sponsor-code-input"
+                           placeholder="填写后激活 VIP 高级功能"
+                           :autosize="{ minRows: 3, maxRows: 4 }"
+                           v-model:value="formValue.sponsorCode"/>
+                  <n-button type="warning" strong class="sponsor-code-btn"
+                            @click="CheckSponsorCode(formValue.sponsorCode).then((res) => {message.warning(res.msg)})">验证
+                  </n-button>
+                </div>
               </div>
-            </n-gi>
-            <n-gi :span="12">
-              <div class="plaza-account-box">
+            <div class="plaza-account-box">
                 <div class="plaza-account-label">
                   <n-tag type="info" size="small" :bordered="false" round>账号</n-tag>
                   <span class="plaza-account-label-text">登录 / 注册</span>
@@ -1290,8 +1309,9 @@ function deletePrompt(ID) {
                   <n-select v-model:value="formValue.promptPlazaApiBase" :options="promptPlazaApiBaseOptions"/>
                 </n-form-item>
               </div>
-            </n-gi>
-          </n-grid>
+            </div>
+          </div>
+          </div>
         </n-tab-pane>
 
         <n-tab-pane name="notify" tab="消息通知" display-directive="show">
@@ -2200,6 +2220,19 @@ function deletePrompt(ID) {
   padding: 8px 0 16px;
 }
 
+.basic-fit-bottom {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.basic-account-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
 .settings-savebar {
   flex: 0 0 auto;
   display: flex;
@@ -2265,8 +2298,7 @@ function deletePrompt(ID) {
 
 .sponsor-code-box {
   width: 100%;
-  height: 100%;
-  min-height: 220px;
+  height: auto;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -2303,22 +2335,26 @@ function deletePrompt(ID) {
   color: rgba(240, 160, 32, 0.75);
 }
 
-.sponsor-code-input {
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-  margin-bottom: 10px;
+.sponsor-code-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.sponsor-code-input :deep(.n-input-wrapper) {
-  height: 100%;
-  resize: none;
+.sponsor-code-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.sponsor-code-btn {
+  flex: 0 0 auto;
 }
 
 .sponsor-code-input :deep(.n-input__textarea-el) {
-  height: 100% !important;
   font-weight: 600;
   letter-spacing: 1px;
+  line-height: 1.45;
 }
 
 /* 账号（登录/注册）区域样式，与赞助码区块同构但用蓝色区分 */
@@ -2329,7 +2365,7 @@ function deletePrompt(ID) {
 
 .plaza-account-box {
   width: 100%;
-  height: 100%;
+  height: auto;
   box-sizing: border-box;
   padding: 14px 16px;
   border-radius: 10px;
