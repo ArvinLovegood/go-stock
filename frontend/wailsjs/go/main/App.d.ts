@@ -565,6 +565,8 @@ export function GetTdxUnusualDashboard(arg1:number,arg2:number):Promise<data.Tdx
 
 export function GetTdxUnusualEventList(arg1:Record<string, any>):Promise<data.TdxUnusualEventPage>;
 
+export function GetTdxUnusualStockProfile(arg1:string,arg2:number):Promise<data.TdxUnusualStockProfile>;
+
 export function GetTdxUnusualTypeLeaders(arg1:number,arg2:number):Promise<Array<Record<string, any>>>;
 
 export function GetTdxUnusualTypeOptions():Promise<Array<string>>;

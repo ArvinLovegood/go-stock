@@ -45,6 +45,9 @@ func newTestServerWithOptions(t *testing.T, allowWrite bool) (*Server, *httptest
 	for _, tool := range reportReadTools() {
 		reg.Add(tool)
 	}
+	for _, tool := range recommendationReadTools() {
+		reg.Add(tool)
+	}
 	writeReg := NewRegistry()
 	for _, tool := range managementWriteTools() {
 		writeReg.Add(tool)
@@ -282,6 +285,12 @@ func TestStartWritesStateFile(t *testing.T) {
 	}
 	if st.MCPURL != "http://"+s.Addr()+"/mcp" {
 		t.Fatalf("mcpUrl = %q", st.MCPURL)
+	}
+	if s.httpSrv.ReadTimeout != 0 || s.httpSrv.WriteTimeout != 0 {
+		t.Fatalf("streaming timeouts = read %s write %s, want 0", s.httpSrv.ReadTimeout, s.httpSrv.WriteTimeout)
+	}
+	if s.httpSrv.IdleTimeout != localAPIIdleTimeout {
+		t.Fatalf("IdleTimeout = %s, want %s", s.httpSrv.IdleTimeout, localAPIIdleTimeout)
 	}
 
 	resp, err := http.Get("http://" + s.Addr() + "/health")

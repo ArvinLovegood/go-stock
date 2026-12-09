@@ -5,12 +5,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	mcpserver "github.com/mark3labs/mcp-go/server"
 
 	"go-stock/backend/logger"
 )
+
+const (
+	// mcpSessionIdleTTL 是没有任何请求之后还会保留会话的时间。
+	// 配合事件存储，短暂断线可以接着同一个会话恢复，而不是立刻拆掉。
+	mcpSessionIdleTTL = 6 * time.Hour
+)
+
+// mcpHeartbeatInterval 是 SSE 监听流的心跳间隔。
+// 不发数据时，第三方客户端会把连接当成断开（常见空闲阈值 30～60 秒）然后整段重连。
+var mcpHeartbeatInterval = 15 * time.Second
 
 // mcpServer 是 mcp-go 服务端的类型别名。
 // 用别名而不是在 api.go 里直接引用第三方包，是为了让 Server 结构体的依赖更轻。
@@ -45,7 +56,15 @@ func (s *Server) mcpHandler() http.Handler {
 	}
 	s.mcpSrv = srv
 
-	return mcpserver.NewStreamableHTTPServer(srv)
+	// 心跳保住监听流；事件存储让断线后的 GET 能按 Last-Event-ID 续上，
+	// 而不是把会话立刻注销，逼客户端重新 initialize。
+	stream := mcpserver.NewStreamableHTTPServer(srv,
+		mcpserver.WithHeartbeatInterval(mcpHeartbeatInterval),
+		mcpserver.WithEventStore(mcpserver.NewInMemoryEventStore()),
+		mcpserver.WithSessionIdleTTL(mcpSessionIdleTTL),
+	)
+	s.mcpShutdown = stream.Shutdown
+	return stream
 }
 
 // buildMCPTools 把注册表里的工具转成 mcp-go 的 ServerTool。
@@ -88,6 +107,15 @@ func (s *Server) mcpToolHandler(reg *Registry, t *Tool) mcpserver.ToolHandlerFun
 
 		if _, msg, denied := s.denialReason(t); denied {
 			return mcp.NewToolResultError(msg), nil
+		}
+		if s.sem != nil {
+			select {
+			case s.sem <- struct{}{}:
+				defer func() { <-s.sem }()
+			default:
+				logger.SugaredLogger.Warnf("MCP 工具 %s 因并发上限被拒绝", t.Name)
+				return mcp.NewToolResultError("并发查询过多，请稍后重试"), nil
+			}
 		}
 		if t.Mutating {
 			if raw, err := json.Marshal(auditArgs(req.GetArguments())); err == nil {

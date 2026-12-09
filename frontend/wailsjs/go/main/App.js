@@ -1114,6 +1114,10 @@ export function GetTdxUnusualEventList(arg1) {
   return window['go']['main']['App']['GetTdxUnusualEventList'](arg1);
 }
 
+export function GetTdxUnusualStockProfile(arg1, arg2) {
+  return window['go']['main']['App']['GetTdxUnusualStockProfile'](arg1, arg2);
+}
+
 export function GetTdxUnusualTypeLeaders(arg1, arg2) {
   return window['go']['main']['App']['GetTdxUnusualTypeLeaders'](arg1, arg2);
 }

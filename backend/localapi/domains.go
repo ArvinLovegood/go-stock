@@ -274,15 +274,18 @@ var toolDomains = map[string]string{
 	"GetTreasuryExchangeRates": DomainVariety,
 
 	// ---- AI 分析 ----
-	"AiRecommendStocks":    DomainAI,
-	"ai_recommendations":   DomainAI,
-	"ai_reports_list":      DomainAI,
-	"ai_report_get":        DomainAI,
-	"ai_report_latest":     DomainAI,
-	"GetAIAnalysisContent": DomainAI,
-	"GetAIAnalysisDetail":  DomainAI,
-	"GetAIAnalysisHistory": DomainAI,
-	"FinancialQA":          DomainAI,
+	"AiRecommendStocks":         DomainAI,
+	"ai_recommendations":        DomainAI,
+	"ai_recommendation_get":     DomainAI,
+	"ai_recommendation_prompts": DomainAI,
+	"ai_recommendation_stats":   DomainAI,
+	"ai_reports_list":           DomainAI,
+	"ai_report_get":             DomainAI,
+	"ai_report_latest":          DomainAI,
+	"GetAIAnalysisContent":      DomainAI,
+	"GetAIAnalysisDetail":       DomainAI,
+	"GetAIAnalysisHistory":      DomainAI,
+	"FinancialQA":               DomainAI,
 
 	// ---- 知识与记忆 ----
 	"SearchKnowledgeBase":  DomainKnowledge,

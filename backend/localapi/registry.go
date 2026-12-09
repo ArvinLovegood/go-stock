@@ -159,8 +159,13 @@ func propInt(desc string, def, min, max int) map[string]any {
 	if def != 0 {
 		p["default"] = def
 	}
-	if min != 0 || max != 0 {
+	// 只有正数才有意义：propInt(desc, 0, 1, 0) 是「ID 类参数」的常见写法，
+	// 若照写 maximum=0 会得到 minimum=1 且 maximum=0 的自相矛盾 schema，
+	// 让 MCP 客户端拒绝任何合法 ID。0 在这里表示"该方向不设边界"。
+	if min > 0 {
 		p["minimum"] = min
+	}
+	if max > 0 {
 		p["maximum"] = max
 	}
 	return p

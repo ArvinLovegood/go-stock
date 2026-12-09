@@ -2,6 +2,8 @@ package localapi
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -240,6 +242,80 @@ func TestMCPReportsListAndLatest(t *testing.T) {
 	}
 	if !res.IsError {
 		t.Fatalf("missing report should be isError, got %#v", res.Content)
+	}
+}
+
+// 并发名额占满时，MCP 仍要走 JSON-RPC：初始化成功，工具调用返回 isError。
+// 若被中间件打成普通 429，客户端会当成传输层断开并整段重连。
+func TestMCPBusyReturnsToolErrorNotTransportFailure(t *testing.T) {
+	s, ts := newTestServer(t)
+	for i := 0; i < cap(s.sem); i++ {
+		s.sem <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for i := 0; i < cap(s.sem); i++ {
+			<-s.sem
+		}
+	})
+
+	cli := newMCPClient(t, ts.URL+"/mcp", map[string]string{"Authorization": "Bearer " + testToken})
+	initialize(t, cli)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := cli.CallTool(ctx, mcp.CallToolRequest{Params: mcp.CallToolParams{
+		Name:      "echo",
+		Arguments: map[string]any{"text": "busy"},
+	}})
+	if err != nil {
+		t.Fatalf("call tool transport error (client would reconnect): %v", err)
+	}
+	if !res.IsError {
+		t.Fatalf("expected isError, got %#v", res)
+	}
+	if !strings.Contains(toolResultText(t, res), "并发") {
+		t.Fatalf("error text = %q", toolResultText(t, res))
+	}
+}
+
+// 监听流必须在没有业务消息时也持续有心跳，否则客户端的空闲超时会拆掉连接。
+func TestMCPListeningHeartbeat(t *testing.T) {
+	prev := mcpHeartbeatInterval
+	mcpHeartbeatInterval = 200 * time.Millisecond
+	t.Cleanup(func() { mcpHeartbeatInterval = prev })
+
+	_, ts := newTestServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/mcp", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	req.Header.Set("Accept", "text/event-stream")
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatalf("GET /mcp: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		t.Fatalf("status = %d, body = %s", resp.StatusCode, body)
+	}
+
+	buf := make([]byte, 0, 1024)
+	tmp := make([]byte, 512)
+	for !strings.Contains(string(buf), `"method":"ping"`) {
+		n, err := resp.Body.Read(tmp)
+		if n > 0 {
+			buf = append(buf, tmp[:n]...)
+		}
+		if strings.Contains(string(buf), `"method":"ping"`) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("SSE ended before heartbeat: %v body=%s", err, buf)
+		}
 	}
 }
 

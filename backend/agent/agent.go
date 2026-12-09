@@ -390,7 +390,9 @@ func splitStaticAndDynamicTools(allTools []tool.BaseTool) (staticTools, dynamicT
 //   - 始终启用文件系统 Backend（ls/read_file/write_file/edit_file/glob/grep）、StreamingShell
 //     （execute）与 skill 中间件（渐进式展示），保证 DeepAgents 具备完整文件/工程能力。
 //   - 保留 write_todos（任务规划）和 general-purpose 子代理（上下文隔离委派）。
-//   - 自定义股票工具与内置工具自动合并，无需排除内置工具名。
+//   - 与内置工具同名的用户/MCP 工具必须丢掉：eino 会再注册 write_todos、task、
+//     文件系统工具和 execute，同名一起下发时 OpenAI 兼容接口返回
+//     400 "Tool names must be unique."。
 func createDeepAgent(ctx context.Context, chatModel model.ToolCallingChatModel, allTools []tool.BaseTool, aiConfig data.AIConfig) (*Instance, error) {
 	// 文件系统沙箱根：可执行文件所在目录，桌面应用启动时即为 go-stock 根目录
 	rootDir := deepAgentRootDir()
@@ -408,20 +410,36 @@ func createDeepAgent(ctx context.Context, chatModel model.ToolCallingChatModel, 
 
 	var handlers []adk.TypedChatModelAgentMiddleware[*schema.Message]
 	// 构建 skill 中间件：组合文件系统技能（SKILL.md）与数据库技能（models.Skill）
-	if skillHandler := buildSkillMiddleware(ctx, fsBackend, rootDir); skillHandler != nil {
+	skillHandler := buildSkillMiddleware(ctx, fsBackend, rootDir)
+	if skillHandler != nil {
 		handlers = append(handlers, skillHandler)
 		logger.SugaredLogger.Infof("DeepAgents 启用 skill 中间件（渐进式展示）")
 	}
 
 	// 仅外部 MCP 工具划分到 ToolSearch 动态检索，内置工具全部常驻可见。
+	// 先按名去重并让出 DeepAgents 内置工具名，避免 ToolSearch 因
+	// "duplicate dynamic tool name" 创建失败后把重名工具降级成常驻，
+	// 最终和 write_todos/execute/skill 等一起触发 400。
 	staticTools, dynamicTools := splitStaticAndDynamicTools(allTools)
+	builtinNames := deepAgentBuiltinToolNames(skillHandler != nil, false)
+	staticTools = omitToolsNamed(staticTools, builtinNames, "与 DeepAgents 内置工具重名，保留内置版本")
+	staticTools = dedupeToolsByName(staticTools, "常驻工具重名")
+	denyDynamic := deepAgentBuiltinToolNames(skillHandler != nil, false)
+	for name := range toolNamesOf(staticTools) {
+		denyDynamic[name] = struct{}{}
+	}
+	dynamicTools = omitToolsNamed(dynamicTools, denyDynamic, "与常驻或 DeepAgents 内置工具重名，保留内置版本")
+	dynamicTools = dedupeToolsByName(dynamicTools, "多台 MCP 暴露同名工具")
 	if len(dynamicTools) > 0 {
+		// tool_search 只有动态工具还在时才会注册，这时才需要让出这个名字。
+		staticTools = omitToolsNamed(staticTools, map[string]struct{}{"tool_search": {}}, "与 ToolSearch 元工具重名，保留内置版本")
 		tsHandler, tsErr := toolsearch.New(ctx, &toolsearch.Config{
 			DynamicTools: dynamicTools,
 		})
 		if tsErr != nil {
 			// 降级：动态检索中间件不可用时把工具放回常驻列表，
 			// 否则它们既不在 staticTools 也不在任何 handler 中，会凭空消失。
+			// 上面已去重并排除内置名，降级后不会再把重名工具发给模型。
 			logger.SugaredLogger.Warnf("创建 ToolSearch 中间件失败，非核心工具降级为常驻工具: %v", tsErr)
 			staticTools = append(staticTools, dynamicTools...)
 		} else {
@@ -429,8 +447,6 @@ func createDeepAgent(ctx context.Context, chatModel model.ToolCallingChatModel, 
 			logger.SugaredLogger.Infof("DeepAgents 启用 ToolSearch 动态工具检索: 常驻=%d, 动态=%d（MCP）",
 				len(staticTools), len(dynamicTools))
 		}
-	} else {
-		staticTools = allTools
 	}
 
 	// summarization 中间件：对话 token 超阈值时自动摘要历史，避免上下文溢出
@@ -980,6 +996,10 @@ func getToolsByQuestionWithinBudget(question string, mcpCtx mcpInjectContext, al
 
 	groups := tools.ClassifyQuestion(question)
 	filtered := tools.FilterToolsByGroups(allTools, groups)
+	// 静态工具在前、MCP 在后：同名时保留内置工具。多台 MCP 暴露 search 等同名工具时，
+	// 不去重会让 ToolSearch 创建失败，DeepAgents 再把重名工具整表发给模型，
+	// OpenAI 兼容接口返回 400 "Tool names must be unique."。
+	filtered = dedupeToolsByName(filtered, "工具清单重名")
 
 	logger.SugaredLogger.Infof("tool grouping: question=%q, matched_groups=%v, total=%d, filtered=%d, include_mcp=%v",
 		question, groupNames(groups), len(allTools), len(filtered), len(mcpTools) > 0)

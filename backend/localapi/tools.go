@@ -33,7 +33,9 @@ func NewDefaultRegistry() *Registry {
 	r.Add(sectorFundFlowTool())
 	r.Add(marketNewsTool())
 	r.Add(iwencaiQueryTool())
-	r.Add(aiRecommendationsTool())
+	for _, t := range recommendationReadTools() {
+		r.Add(t)
+	}
 	return r
 }
 
@@ -383,35 +385,6 @@ func iwencaiQueryTool() *Tool {
 				"source":   "iwencai",
 				"query":    query,
 				"markdown": markdown,
-			}, nil
-		},
-	}
-}
-
-func aiRecommendationsTool() *Tool {
-	return &Tool{
-		Name:        "ai_recommendations",
-		Title:       "AI 推荐记录",
-		Description: "读取本地保存的 AI 选股推荐记录，包含评级、推荐理由、建议买卖价与当前价，可按代码/名称过滤。",
-		Schema: objectSchema(map[string]any{
-			"limit":      propInt("最多返回条数", 20, 1, 100),
-			"stock_code": propString("按股票代码过滤，可留空"),
-			"stock_name": propString("按股票名称过滤，可留空"),
-		}),
-		Handler: func(ctx context.Context, args map[string]any) (any, error) {
-			limit := argInt(args, "limit", 20, 1, 100)
-			page, err := stockapi.NewAiRecommendStocksService().GetAiRecommendStocksList(&models.AiRecommendStocksQuery{
-				Page:      1,
-				PageSize:  limit,
-				StockCode: argString(args, "stock_code"),
-				StockName: argString(args, "stock_name"),
-			})
-			if err != nil {
-				return nil, fmt.Errorf("读取 AI 推荐记录失败: %w", err)
-			}
-			return map[string]any{
-				"source": "local-db",
-				"data":   page,
 			}, nil
 		},
 	}

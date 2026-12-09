@@ -1160,9 +1160,9 @@ function deletePrompt(ID) {
 </script>
 
 <template>
-  <n-flex justify="left" style="text-align: left; --wails-draggable:no-drag">
-    <n-form ref="formRef" :model="formValue" :label-placement="'top'" :label-align="'left'">
-      <n-space vertical size="large">
+  <n-flex class="settings-page" justify="left" style="text-align: left; --wails-draggable:no-drag">
+    <n-form ref="formRef" class="settings-form" :model="formValue" :label-placement="'top'" :label-align="'left'">
+      <n-space vertical size="large" style="width: 100%;">
         <n-card :title="() => h(NTag, { type: 'primary', bordered: false }, () => '基础设置')" size="small">
           <n-grid :cols="24" :x-gap="24" style="text-align: left">
 <!--            <n-form-item-gi :span="10" label="Tushare Token：" path="tushareToken">
@@ -2199,6 +2199,19 @@ function deletePrompt(ID) {
 </template>
 
 <style scoped>
+/* 横向 n-flex 默认按内容收缩。定制版隐藏 OKX/合约大块后，
+   表单固有宽度小于窗口，右侧会留出空白。这里强制铺满。 */
+.settings-page {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.settings-form {
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .cardHeaderClass {
   font-size: 16px;
   font-weight: bold;

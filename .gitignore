@@ -134,3 +134,4 @@ data/local-api.json
 *.pdf
 docs/*.pdf
 /tmp_gocache/*
+analysis

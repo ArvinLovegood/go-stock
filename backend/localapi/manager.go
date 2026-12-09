@@ -417,6 +417,7 @@ func staticTools() []*Tool {
 	out = append(out, read...)
 	out = append(out, managementReadTools()...)
 	out = append(out, reportReadTools()...)
+	out = append(out, recommendationReadTools()...)
 	out = append(out, write...)
 	out = append(out, managementWriteTools()...)
 	out = append(out, danger...)

@@ -102,6 +102,8 @@ import {useRoute, useRouter} from 'vue-router'
 import MoneyTrend from "./moneyTrend.vue";
 import StockSparkLine from "./stockSparkLine.vue";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
+// 个股异动画像弹窗（公共组件，与通达信异动看板共用）
+import StockUnusualProfileModal from "./StockUnusualProfileModal.vue";
 import {renderMarkdown} from '../markdown';
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
 import { resolveStockName } from "./kline/stockName";
@@ -109,6 +111,15 @@ import { getEffectiveVip } from '../utils/vipStatus'
 
 const route = useRoute()
 const router = useRouter()
+
+// 个股异动画像弹窗：点击自选列表里的股票名即可查看近 N 日异动分布与多空趋势
+const unusualProfileRef = ref(null)
+function openUnusualProfile(row) {
+  const code = String(row?.["股票代码"] || row?.stockCode || "").trim()
+  if (!code) return
+  const name = row?.["股票名称"] || row?.stockName || code
+  unusualProfileRef.value?.open({stockCode: code, stockName: name})
+}
 
 const danmus = ref([])
 const ws = ref(null)
@@ -621,7 +632,16 @@ const allTableColumns = [
     sorter: (a, b) => String(a['股票名称']).localeCompare(String(b['股票名称'])),
     render(row) {
       return h('div', { style: 'display:flex; flex-direction:column; line-height:1.3;' }, [
-        h(NText, { type: row.type, strong: true }, { default: () => row['股票名称'] }),
+        // 名称可点击：打开该股近 N 日的异动分布与多空趋势
+        h('span', {
+          style: {
+            color: row.type ? undefined : 'var(--n-color-target, #549EC8)',
+            cursor: 'pointer',
+            textDecoration: 'underline dotted',
+          },
+          title: '点击查看该股异动分布与多空趋势',
+          onClick: (e) => { e.stopPropagation(); openUnusualProfile(row) },
+        }, [h(NText, { type: row.type, strong: true }, { default: () => row['股票名称'] })]),
         h(NTag, { size: 'small', bordered: false, type: 'info' }, { default: () => row['股票代码'] })
       ])
     }
@@ -4611,6 +4631,9 @@ watch([tdxAmountFilter, filteredTdxTransactionList], () => {
       />
     </div>
   </n-modal>
+
+  <!-- 个股异动画像弹窗（公共组件）：点自选列表股票名打开 -->
+  <StockUnusualProfileModal ref="unusualProfileRef" :dark-theme="data.darkTheme"/>
 </template>
 
 <style scoped>

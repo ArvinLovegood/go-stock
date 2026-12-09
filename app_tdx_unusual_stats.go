@@ -54,3 +54,9 @@ func (a *App) GetTdxUnusualEventList(query map[string]any) *data.TdxUnusualEvent
 func (a *App) GetTdxUnusualTypeOptions() []string {
 	return tdxapi.QueryTdxUnusualTypeOptions()
 }
+
+// GetTdxUnusualStockProfile 单只股票近 days 日的异动画像：类型分布、逐日多空趋势、
+// 利好/利空占比与多空强度。供看板点击股票名后的弹窗使用。days<=0 默认 10。
+func (a *App) GetTdxUnusualStockProfile(stockCode string, days int) *data.TdxUnusualStockProfile {
+	return tdxapi.GetTdxUnusualStockProfile(stockCode, days)
+}

@@ -44,7 +44,9 @@ func (w *openAIToolSchemaNormalizer) Stream(ctx context.Context, input []*schema
 // WithTools 在每次绑定工具时清洗 schema。返回的新实例必须保留包装，
 // 否则 DeepAgents/eino Agent 绑定工具后会绕过清洗。
 func (w *openAIToolSchemaNormalizer) WithTools(tools []*schema.ToolInfo) (model.ToolCallingChatModel, error) {
-	cleaned := normalizeOpenAIToolSchemas(tools)
+	// DeepAgents 会把内置工具追加到用户工具后面。同名时 ToolsNode 执行后注册的实现，
+	// 这里同步保留后出现的 schema，并避免 OpenAI 400 "Tool names must be unique."。
+	cleaned := normalizeOpenAIToolSchemas(dedupeToolInfosKeepLast(tools))
 	m, err := w.ToolCallingChatModel.WithTools(cleaned)
 	if err != nil {
 		return nil, err

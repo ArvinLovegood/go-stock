@@ -37,6 +37,13 @@ const (
 	maxBodyBytes   = 1 << 20 // 1 MiB
 	maxConcurrent  = 16
 	listenAttempts = 10
+
+	// 只限制请求头，挡住慢速头攻击。不能再设 ReadTimeout：
+	// 它是整段请求的读截止时间，会套在已经建立的 MCP 长连接上。
+	localAPIReadHeaderTimeout = 10 * time.Second
+	// 两次请求之间的保活。短于一次分析里的停顿时，客户端复用旧连接会撞上
+	// 已被关掉的连接，表现就是「连接器掉线，正在重连」。
+	localAPIIdleTimeout = 10 * time.Minute
 )
 
 // Server 是本地接口的生命周期载体。
@@ -60,6 +67,9 @@ type Server struct {
 	// mcpSrv 是 MCP 服务实例。MCP 的工具表在启动时一次性注册，
 	// 因此切换写权限时必须同步增删写工具，否则 MCP 侧永远是启动时的快照。
 	mcpSrv *mcpServer
+	// mcpShutdown 关掉传输层的会话与心跳清扫。本地接口反复启停时要调用，
+	// 否则 SSE 监听协程和会话清扫会留在进程里。
+	mcpShutdown func(context.Context) error
 	// tokenMu 保护 token，支持运行期重置。
 	tokenMu    sync.RWMutex
 	token      string
@@ -229,16 +239,21 @@ func startWithConfig(version, statePath, configPath string) (*Server, error) {
 	for _, t := range reportReadTools() {
 		s.registry.Add(t)
 	}
+	// 推荐记录已拆成 4 个工具（列表/详情/提示词/统计），
+	// 这里显式再挂一次，同名覆盖 NewDefaultRegistry 里的版本，保证两套入口一致。
+	for _, t := range recommendationReadTools() {
+		s.registry.Add(t)
+	}
 	for _, t := range managementWriteTools() {
 		s.writeRegistry.Add(t)
 	}
 	s.httpSrv = &http.Server{
 		Handler:           s.middleware(s.routes()),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		// 不设 WriteTimeout：MCP 的 SSE 长连接会被它按固定时长切断。
+		ReadHeaderTimeout: localAPIReadHeaderTimeout,
+		// 不设 ReadTimeout / WriteTimeout：二者都会按固定时长切断 MCP 的 SSE 长连接。
+		ReadTimeout:  0,
 		WriteTimeout: 0,
-		IdleTimeout:  120 * time.Second,
+		IdleTimeout:  localAPIIdleTimeout,
 	}
 
 	go func() {
@@ -299,6 +314,12 @@ func (s *Server) persistState() error {
 func (s *Server) Stop(ctx context.Context) error {
 	if s == nil || s.httpSrv == nil {
 		return nil
+	}
+	// 先结束 MCP 会话，监听中的 GET 才会返回，否则 Shutdown 会一直等到连接自己断开。
+	if s.mcpShutdown != nil {
+		if err := s.mcpShutdown(ctx); err != nil {
+			logger.SugaredLogger.Warnf("关闭 MCP 会话失败: %v", err)
+		}
 	}
 	err := s.httpSrv.Shutdown(ctx)
 	logger.SugaredLogger.Infof("本地接口已停止: %s", s.addr)
@@ -362,7 +383,12 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			}
 		}()
 
-		if r.URL.Path != "/health" {
+		// /mcp 不走这道闸门。GET 是挂起的 SSE，占着名额直到客户端断开；
+		// 断线又往往没有写操作，服务端发现不了，名额会一直漏。
+		// 漏满之后新的 initialize / tools/call 会被打成普通 429，
+		// 而不是 JSON-RPC 错误，客户端就当成传输层断开并整段重连。
+		// 重查询的并发限制在 MCP 工具执行处单独做。
+		if r.URL.Path != "/health" && r.URL.Path != "/mcp" {
 			select {
 			case s.sem <- struct{}{}:
 				defer func() { <-s.sem }()
@@ -436,7 +462,38 @@ func (s *Server) routes() http.Handler {
 	})))
 	mux.Handle("GET /api/v1/ai/recommendations", authed(s.convenience("ai_recommendations", func(r *http.Request) map[string]any {
 		q := r.URL.Query()
-		return map[string]any{"limit": q.Get("limit"), "stock_code": q.Get("stock_code"), "stock_name": q.Get("stock_name")}
+		args := map[string]any{
+			"keyword":    q.Get("keyword"),
+			"stock_code": q.Get("stock_code"),
+			"stock_name": q.Get("stock_name"),
+			"bk_name":    q.Get("bk_name"),
+			"model_name": q.Get("model_name"),
+			"start_date": q.Get("start_date"),
+			"end_date":   q.Get("end_date"),
+			"page":       q.Get("page"),
+			"page_size":  q.Get("page_size"),
+		}
+		// 兼容旧参数 limit：等价于 page_size，方便已有脚本不改就能跑。
+		if q.Get("limit") != "" && q.Get("page_size") == "" {
+			args["page_size"] = q.Get("limit")
+		}
+		if v := q.Get("enable_alert"); v != "" {
+			// 便捷 GET 不走 JSON Schema 校验，这里直接转成布尔，
+			// 与 MCP 侧 enable_alert 的类型保持一致。
+			args["enable_alert"] = strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
+		}
+		return args
+	})))
+	mux.Handle("GET /api/v1/ai/recommendations/stats", authed(s.convenience("ai_recommendation_stats", func(r *http.Request) map[string]any {
+		q := r.URL.Query()
+		return map[string]any{"date": q.Get("date"), "days": q.Get("days")}
+	})))
+	mux.Handle("GET /api/v1/ai/recommendations/{id}", authed(s.convenience("ai_recommendation_get", func(r *http.Request) map[string]any {
+		return map[string]any{"id": r.PathValue("id"), "with_prompts": r.URL.Query().Get("with_prompts")}
+	})))
+	mux.Handle("GET /api/v1/ai/recommendations/{id}/prompts", authed(s.convenience("ai_recommendation_prompts", func(r *http.Request) map[string]any {
+		q := r.URL.Query()
+		return map[string]any{"id": r.PathValue("id"), "part": q.Get("part"), "max_length": q.Get("max_length")}
 	})))
 
 	// 提示词模板与技能的只读便捷入口；写操作统一走 POST /api/v1/tools/{name}，

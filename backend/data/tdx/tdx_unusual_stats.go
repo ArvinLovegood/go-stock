@@ -13,25 +13,96 @@ package tdx
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	stockdata "go-stock/backend/data"
+	stockcode "go-stock/backend/data/code"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
 )
 
+// tdxUnusualTypeTrend 异动类型的精确多空映射（1=利好 -1=利空 0=中性）。
+//
+// 为什么需要精确表：早期只有子串关键词匹配，实测全库 18.2 万条 / 32 个类型，
+// 有 55% 的记录判错或漏判，三处典型问题——
+//  1. 方向判反：「打开涨停」含「涨停」被优先命中判成利好，实为封板被砸开，应利空；
+//     「封涨大减」无关键词命中判成中性，实为封单锐减，应利空。
+//  2. 漏判：「盘中强势」23,927 次（value 均值 +6.23%）、「撑杆跳高」(+2.17%)、
+//     「区间放量涨」(+1.51%)、「单笔冲涨」(+2.47%) 全部被算中性，多空占比因此严重失真。
+//  3. 子串误伤：「区间放量涨」的「放量涨」不含关键词「上涨」，所以匹配不到。
+//
+// 因此改为「先精确匹配，未命中再退回关键词兜底」，既修正已知类型，
+// 又保证库中出现新类型时不会直接掉进中性。
+var tdxUnusualTypeTrend = map[string]int{
+	// —— 利好 ——
+	"主力买入":  1,
+	"大单托盘":  1,
+	"急速拉升":  1,
+	"加速拉升":  1,
+	"尾盘拉升":  1,
+	"低位反弹":  1,
+	"封涨停板":  1,
+	"逼近涨停":  1,
+	"打开跌停":  1, // 跌停被打开，抛压释放
+	"盘中强势":  1,
+	"撑杆跳高":  1,
+	"区间放量涨": 1,
+	"单笔冲涨":  1,
+	"封跌大减":  1, // 跌停封单锐减，抛压减弱（与「封涨大减」方向相反）
+
+	// —— 利空 ——
+	"主力卖出":  -1,
+	"大单压盘":  -1,
+	"急速下跌":  -1,
+	"加速下跌":  -1,
+	"高位回落":  -1,
+	"封跌停板":  -1,
+	"逼近跌停":  -1,
+	"平台跳水":  -1,
+	"盘中弱势":  -1,
+	"区间放量跌": -1,
+	"单笔冲跌":  -1,
+	"尾盘打压":  -1,
+	"打开涨停":  -1, // 封板被打开，买盘衰竭（子串匹配会误判成利好）
+	"封涨大减":  -1, // 封单锐减，封板将失守
+
+	// —— 明确中性（无方向）——
+	"区间放量平": 0, // 只有量能异动，无方向
+	"尾盘对倒":  0, // 主力自买自卖，方向不明
+	"大单锁盘":  0, // 锁仓，无短期方向
+	"竞价试买":  0, // 仅集合竞价试单，最终方向取决于开盘后走势
+}
+
+// 关键词兜底表：仅在精确表未命中时使用，用于兼容库中出现的新类型。
+// 顺序有意义——长词在前、先利好后利空，命中即返回。
 var tdxUnusualBullKeywords = []string{
 	"托盘", "买入", "买盘", "拉升", "火箭", "反弹", "封涨停", "涨停", "打开跌停",
 	"回升", "高开", "向上缺口", "新高", "上涨", "抢筹", "净流入",
+	"强势", "跳高", "放量涨", "冲涨",
 }
 
 var tdxUnusualBearKeywords = []string{
 	"压盘", "卖出", "卖盘", "下跌", "跳水", "封跌停", "跌停", "打开涨停",
 	"回落", "低开", "向下缺口", "新低", "砸盘", "净流出", "撤单",
+	"弱势", "打压", "放量跌", "冲跌", "大减",
+}
+
+// 反转语义短语：这类词描述的是「原方向被打断」，字面里的方向词会误导子串匹配。
+// 例如「涨停开板」「打开涨停」字面都含「涨停」，但语义是涨停被打开 → 利空。
+// 必须在普通关键词之前判定，否则一定会判反。
+//
+// 注意：「开板」单独出现时有歧义（可能是涨停开板=利空，也可能是跌停开板=利好），
+// 所以这里只放带方向限定的完整短语，不放裸「开板」。
+var tdxUnusualReversalBear = []string{ // 含涨/多字面但实为利空
+	"打开涨停", "涨停开板", "涨停板开板", "炸板", "封涨大减", "涨停回落",
+}
+var tdxUnusualReversalBull = []string{ // 含跌/空字面但实为利好
+	"打开跌停", "跌停开板", "跌停板开板", "跌停打开", "封跌大减", "跌停反弹",
 }
 
 // tdxTdxShanghaiTimezone 上海时区（东八区），与主程序口径一致。
@@ -39,22 +110,54 @@ var tdxUnusualBearKeywords = []string{
 var TdxShanghaiTimezone = time.FixedZone("CST", 8*60*60)
 
 // TdxUnusualTrend 判断异动倾向：1=利好，-1=利空，0=中性。
+//
+// 判定顺序（重要，别调换）：
+//  1. 精确类型表优先——已知类型直接给出结论，避免「打开涨停」被「涨停」误判成利好这类问题。
+//  2. 反转语义短语次之——「涨停开板」「打开跌停」这类字面与语义相反的新类型，
+//     必须在普通关键词之前判定，否则一定会判反。
+//  3. 普通关键词子串匹配兜底，兼容库中其它新增/未知类型。
+//  4. 都不命中才判中性。
 func TdxUnusualTrend(typeName string) int {
 	name := strings.TrimSpace(typeName)
 	if name == "" {
 		return 0
 	}
-	for _, kw := range tdxUnusualBullKeywords {
-		if strings.Contains(name, kw) {
-			return 1
-		}
+	// 1. 精确匹配
+	if t, ok := tdxUnusualTypeTrend[name]; ok {
+		return t
 	}
-	for _, kw := range tdxUnusualBearKeywords {
+	// 2. 反转语义优先（字面方向与实际方向相反）
+	for _, kw := range tdxUnusualReversalBear {
 		if strings.Contains(name, kw) {
 			return -1
 		}
 	}
+	for _, kw := range tdxUnusualReversalBull {
+		if strings.Contains(name, kw) {
+			return 1
+		}
+	}
+	// 3. 普通关键词兜底（长词优先，避免「涨停」抢先命中「封涨停板」这类情况）
+	if kw, ok := matchLongestKeyword(name, tdxUnusualBullKeywords); ok {
+		_ = kw
+		return 1
+	}
+	if kw, ok := matchLongestKeyword(name, tdxUnusualBearKeywords); ok {
+		_ = kw
+		return -1
+	}
 	return 0
+}
+
+// matchLongestKeyword 返回命中的最长关键词，尽量让专指词优先于泛词。
+func matchLongestKeyword(name string, keywords []string) (string, bool) {
+	best := ""
+	for _, kw := range keywords {
+		if len(kw) > len(best) && strings.Contains(name, kw) {
+			best = kw
+		}
+	}
+	return best, best != ""
 }
 
 // tdxStockSector 股票所属行业与概念（来自 all_stock_info 全市场快照）。
@@ -148,7 +251,7 @@ func sectorText(concepts []string, n int) string {
 // GetTdxUnusualDashboard 汇总近 N 日（含今日）异动统计。
 func GetTdxUnusualDashboard(days, hotTopN int) *stockdata.TdxUnusualDashboard {
 	if days <= 0 {
-		days = 10
+		days = 5
 	}
 	if hotTopN <= 0 {
 		hotTopN = 30
@@ -202,6 +305,29 @@ func GetTdxUnusualDashboard(days, hotTopN int) *stockdata.TdxUnusualDashboard {
 		b, _ := todayTypes[j]["count"].(int64)
 		return a > b
 	})
+	// 饼图容器只有 280px 高，31 个类型全部画出来标签必然互相压住并盖到图例上。
+	// 截到 Top10，其余合并成「其他」，保证总量仍可对上、图示可读。
+	if len(todayTypes) > 10 {
+		var rest int64
+		var restStocks int64
+		for _, it := range todayTypes[10:] {
+			if v, ok := it["count"].(int64); ok {
+				rest += v
+			}
+			if v, ok := it["stocks"].(int64); ok {
+				restStocks += v
+			}
+		}
+		merged := make([]map[string]any, 0, 11)
+		merged = append(merged, todayTypes[:10]...)
+		merged = append(merged, map[string]any{
+			"typeName": "其他",
+			"count":    rest,
+			"stocks":   restStocks,
+			"trend":    0,
+		})
+		todayTypes = merged
+	}
 	d.TopTypesToday = todayTypes
 	d.Today = map[string]any{
 		"date":         today,
@@ -327,10 +453,11 @@ func GetTdxUnusualDashboard(days, hotTopN int) *stockdata.TdxUnusualDashboard {
 	}
 
 	// —— 近 N 日异动类型分布 Top N ——
+	// 同样受 280px 容器限制，取 Top10 + 其他；LIMIT 11 是为了判断是否还有第 11 项。
 	typeRows, err := db.Dao.Model(&models.TdxUnusualEvent{}).
 		Select("type_name, count(*) as cnt, count(distinct stock_code) as stocks").
 		Where("change_date >= ?", startDay).
-		Group("type_name").Order("cnt desc").Limit(20).Rows()
+		Group("type_name").Order("cnt desc").Limit(11).Rows()
 	if err == nil {
 		defer typeRows.Close()
 		for typeRows.Next() {
@@ -343,6 +470,26 @@ func GetTdxUnusualDashboard(days, hotTopN int) *stockdata.TdxUnusualDashboard {
 				"stocks":   stocks,
 				"trend":    TdxUnusualTrend(typeName),
 			})
+		}
+		if len(d.TopTypes) > 10 {
+			var rest, restStocks int64
+			for _, it := range d.TopTypes[10:] {
+				if v, ok := it["count"].(int64); ok {
+					rest += v
+				}
+				if v, ok := it["stocks"].(int64); ok {
+					restStocks += v
+				}
+			}
+			merged := make([]map[string]any, 0, 11)
+			merged = append(merged, d.TopTypes[:10]...)
+			merged = append(merged, map[string]any{
+				"typeName": "其他",
+				"count":    rest,
+				"stocks":   restStocks,
+				"trend":    0,
+			})
+			d.TopTypes = merged
 		}
 	}
 
@@ -784,4 +931,210 @@ func tradingSlots() []string {
 		}
 	}
 	return slots
+}
+
+// GetTdxUnusualStockProfile 汇总单只股票近 N 日（含今日）的异动分布与多空趋势。
+//
+// 与看板 GetTdxUnusualDashboard 复用同一套 TdxUnusualTrend 判定，保证个股与全局口径一致。
+// 直接按 change_date 过滤后在内存聚合：单只股票近 30 日通常几百到几千条，一次取回比
+// 多次分组查询更简单，也避免了「分页上限 200 条」导致统计不完整的问题。
+func GetTdxUnusualStockProfile(stockCode string, days int) *stockdata.TdxUnusualStockProfile {
+	code := strings.TrimSpace(stockCode)
+	// 统一成 6 位裸代码：库里 tdx_unusual_events.stock_code 存的就是裸码，
+	// 而 ConvertTushareCodeToStockCode 对裸码原样返回、对带 sh/sz 前缀的反而不动，
+	// 所以必须先剥掉市场前后缀，否则查不到任何数据。
+	if v := stockcode.NormalizeStockCode(code); v != "" {
+		// NormalizeStockCode 会补成 sh603986 形式，取末尾 6 位数字
+		if n := len(v); n > 6 {
+			code = v[n-6:]
+		} else {
+			code = v
+		}
+	}
+	if code == "" {
+		return nil
+	}
+	if days <= 0 {
+		days = 5
+	}
+	if days > 120 {
+		days = 120
+	}
+
+	now := time.Now().In(TdxShanghaiTimezone)
+	endDate := now.Format("2006-01-02")
+	// N 日窗口含今日：从「今日 -(N-1)」起算
+	startDate := now.AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+
+	// 只取聚合需要的列：ID/CreatedAt/Value/Industry/Concept 这里都用不到。
+	// 实测 Find(&rows) 全字段扫描 275~367 行要 25~31ms，其中真正 SQL 只占 2ms，
+	// 其余是 GORM 反射填充结构体的开销；裁剪列后明显下降。
+	type unusualRow struct {
+		ChangeDate string
+		ChangeTime string
+		StockName  string
+		TypeName   string
+	}
+	var rows []unusualRow
+	if err := db.Dao.Model(&models.TdxUnusualEvent{}).
+		Select("change_date, change_time, stock_name, type_name").
+		Where("stock_code = ?", code).
+		Where("change_date >= ? AND change_date <= ?", startDate, endDate).
+		Find(&rows).Error; err != nil {
+		logger.SugaredLogger.Warnf("个股异动画像查询失败(%s): %v", code, err)
+		return nil
+	}
+
+	profile := &stockdata.TdxUnusualStockProfile{
+		StockCode: code,
+		Days:      days,
+		StartDate: startDate,
+		EndDate:   endDate,
+	}
+
+	// 股票名取窗口内最近一条（采集时可能为空，逐步回填）
+	typeAgg := map[string]int{}
+	dayAgg := map[string]*stockdata.TdxUnusualStockDay{}
+	dayBull := map[string]int{}
+	dayBear := map[string]int{}
+	activeDaySet := map[string]bool{}
+
+	for i := range rows {
+		e := &rows[i]
+		if profile.StockName == "" && strings.TrimSpace(e.StockName) != "" {
+			profile.StockName = e.StockName
+		}
+		trend := TdxUnusualTrend(e.TypeName)
+		profile.Total++
+		switch trend {
+		case 1:
+			profile.Bull++
+			dayBull[e.ChangeDate]++
+		case -1:
+			profile.Bear++
+			dayBear[e.ChangeDate]++
+		default:
+			profile.Neutral++
+		}
+		typeAgg[e.TypeName]++
+
+		d, ok := dayAgg[e.ChangeDate]
+		if !ok {
+			d = &stockdata.TdxUnusualStockDay{Date: e.ChangeDate}
+			dayAgg[e.ChangeDate] = d
+		}
+		d.Total++
+		switch trend {
+		case 1:
+			d.Bull++
+		case -1:
+			d.Bear++
+		default:
+			d.Neutral++
+		}
+		activeDaySet[e.ChangeDate] = true
+	}
+
+	if profile.Total == 0 {
+		// 窗口内无异动：返回带股票代码的空画像，前端据此提示「近 N 日无异动」
+		profile.Direction = "无异动"
+		profile.Types = []stockdata.TdxUnusualStockType{}
+		profile.Trend = []stockdata.TdxUnusualStockDay{}
+		return profile
+	}
+
+	// 股票名与行业/概念：取窗口内最新一条记录的名称
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].ChangeDate != rows[j].ChangeDate {
+			return rows[i].ChangeDate > rows[j].ChangeDate
+		}
+		return rows[i].ChangeTime > rows[j].ChangeTime
+	})
+	for i := range rows {
+		if n := strings.TrimSpace(rows[i].StockName); n != "" {
+			profile.StockName = n
+			break
+		}
+	}
+	// 行业/概念走 queryTdxStockSectors：它内部加锁并带 TTL 缓存。
+	// 早期版本这里直接读 tdxSectorMap，缓存未命中时又调 loadTdxSectorMap 兜底，
+	// 等于每次点击都可能做一次 5500 行全表扫描 + JSON 解析（实测 +15ms），
+	// 且无锁读 map 与后台刷新并发时有 data race 风险。
+	if sec, ok := queryTdxStockSectors([]string{code})[code]; ok {
+		profile.Industry = sec.Industry
+		profile.Concept = sectorText(sec.Concepts, 3)
+	}
+
+	// 类型分布：次数降序，次数相同按类型名
+	types := make([]stockdata.TdxUnusualStockType, 0, len(typeAgg))
+	for name, cnt := range typeAgg {
+		types = append(types, stockdata.TdxUnusualStockType{
+			TypeName: name, Count: cnt, Trend: TdxUnusualTrend(name),
+		})
+	}
+	sort.Slice(types, func(i, j int) bool {
+		if types[i].Count != types[j].Count {
+			return types[i].Count > types[j].Count
+		}
+		return types[i].TypeName < types[j].TypeName
+	})
+	profile.Types = types
+	if len(types) > 0 {
+		profile.TopType = types[0].TypeName
+	}
+
+	// 逐日趋势：补全窗口内每一天（无异动记 0），按日期升序
+	trend := make([]stockdata.TdxUnusualStockDay, 0, days)
+	for i := 0; i < days; i++ {
+		d := now.AddDate(0, 0, -(days - 1 - i)).Format("2006-01-02")
+		if v, ok := dayAgg[d]; ok {
+			trend = append(trend, *v)
+		} else {
+			trend = append(trend, stockdata.TdxUnusualStockDay{Date: d})
+		}
+	}
+	profile.Trend = trend
+
+	// 占比与多空评分
+	profile.BullRatio = round2(float64(profile.Bull) / float64(profile.Total) * 100)
+	profile.BearRatio = round2(float64(profile.Bear) / float64(profile.Total) * 100)
+	profile.NetScore = round2(float64(profile.Bull-profile.Bear) / float64(profile.Total))
+
+	switch {
+	case profile.NetScore >= 0.35:
+		profile.Direction = "偏多"
+	case profile.NetScore <= -0.35:
+		profile.Direction = "偏空"
+	default:
+		profile.Direction = "多空均衡"
+	}
+	abs := profile.NetScore
+	if abs < 0 {
+		abs = -abs
+	}
+	switch {
+	case abs >= 0.6:
+		profile.Strength = "强"
+	case abs >= 0.3:
+		profile.Strength = "中"
+	default:
+		profile.Strength = "弱"
+	}
+
+	// 活跃天数与末尾连续天数
+	profile.ActiveDays = len(activeDaySet)
+	for i := len(trend) - 1; i >= 0; i-- {
+		if trend[i].Total > 0 {
+			profile.ConsecutiveDays++
+		} else {
+			break
+		}
+	}
+
+	return profile
+}
+
+// round2 保留两位小数，避免前端显示 33.333333%。
+func round2(v float64) float64 {
+	return math.Round(v*100) / 100
 }

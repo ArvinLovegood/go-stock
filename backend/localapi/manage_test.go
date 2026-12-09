@@ -36,7 +36,7 @@ func ensureTestDB(t *testing.T) {
 		}
 		db.Init(filepath.ToSlash(filepath.Join(dir, "stock.db")))
 		// 生产环境由根包 AutoMigrate 建这几张表，测试里需要显式补上。
-		if err := db.Dao.AutoMigrate(&models.PromptTemplate{}, &models.Skill{}, &models.AIResponseResult{}); err != nil {
+		if err := db.Dao.AutoMigrate(&models.PromptTemplate{}, &models.Skill{}, &models.AIResponseResult{}, &models.AiRecommendStocks{}); err != nil {
 			testDBOnce.err = err
 			return
 		}

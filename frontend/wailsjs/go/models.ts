@@ -4139,6 +4139,113 @@ export namespace data {
 		    return a;
 		}
 	}
+	export class TdxUnusualStockDay {
+	    date: string;
+	    total: number;
+	    bull: number;
+	    bear: number;
+	    neutral: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TdxUnusualStockDay(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.date = source["date"];
+	        this.total = source["total"];
+	        this.bull = source["bull"];
+	        this.bear = source["bear"];
+	        this.neutral = source["neutral"];
+	    }
+	}
+	export class TdxUnusualStockType {
+	    typeName: string;
+	    count: number;
+	    trend: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TdxUnusualStockType(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.typeName = source["typeName"];
+	        this.count = source["count"];
+	        this.trend = source["trend"];
+	    }
+	}
+	export class TdxUnusualStockProfile {
+	    stockCode: string;
+	    stockName: string;
+	    industry: string;
+	    concept: string;
+	    days: number;
+	    startDate: string;
+	    endDate: string;
+	    total: number;
+	    bull: number;
+	    bear: number;
+	    neutral: number;
+	    bullRatio: number;
+	    bearRatio: number;
+	    netScore: number;
+	    direction: string;
+	    strength: string;
+	    types: TdxUnusualStockType[];
+	    trend: TdxUnusualStockDay[];
+	    topType: string;
+	    activeDays: number;
+	    consecutiveDays: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TdxUnusualStockProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.stockCode = source["stockCode"];
+	        this.stockName = source["stockName"];
+	        this.industry = source["industry"];
+	        this.concept = source["concept"];
+	        this.days = source["days"];
+	        this.startDate = source["startDate"];
+	        this.endDate = source["endDate"];
+	        this.total = source["total"];
+	        this.bull = source["bull"];
+	        this.bear = source["bear"];
+	        this.neutral = source["neutral"];
+	        this.bullRatio = source["bullRatio"];
+	        this.bearRatio = source["bearRatio"];
+	        this.netScore = source["netScore"];
+	        this.direction = source["direction"];
+	        this.strength = source["strength"];
+	        this.types = this.convertValues(source["types"], TdxUnusualStockType);
+	        this.trend = this.convertValues(source["trend"], TdxUnusualStockDay);
+	        this.topType = source["topType"];
+	        this.activeDays = source["activeDays"];
+	        this.consecutiveDays = source["consecutiveDays"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	
 	export class TradingRecord {
 	    ID: number;

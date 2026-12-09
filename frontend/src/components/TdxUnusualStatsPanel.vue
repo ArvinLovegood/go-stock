@@ -5,21 +5,26 @@
 // 布局按统计口径分区：今日概览 → 今日统计（分时热度/今日类型分布/今日首次异动）→
 // 近 N 日统计（逐日趋势/类型分布/类型明细/市场分布/活跃股排行）→
 // 板块概念异动统计（行业/概念，今日与近 N 日对比）→ 异动明细查询。
-import {computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref} from "vue";
+import {computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import * as echarts from "echarts";
 import {GetTdxUnusualDashboard, GetTdxUnusualEventList, GetTdxUnusualTypeOptions} from "../../wailsjs/go/main/App";
 import {GetConfig, GetGroupList, Follow, AddStockGroup, AddGroup, GetTdxMinuteTimeData, GetAllTdxTransactionData} from "../../wailsjs/go/main/App";
-import {NButton, NDropdown, NIcon, NTag, useMessage} from "naive-ui";
+import {NButton, NDropdown, NIcon, NModal, NSpin, NTag, useMessage} from "naive-ui";
 import {AddOutline, FolderOpenOutline} from "@vicons/ionicons5";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
+// 个股异动画像弹窗已抽为公共组件，通达信看板与股票自选共用一份
+import StockUnusualProfileModal from "./StockUnusualProfileModal.vue";
 
 const message = useMessage()
 
 const REFRESH_MS = 60 * 1000
-const days = ref(10)
+const days = ref(5)
 const loading = ref(false)
 const errorMsg = ref('')
 const updatedAt = ref('')
+// 主题开关必须最早定义：上方 watch 与各图表配色函数都依赖它，
+// 放到文件后面会因 const TDZ 导致组件 setup 直接抛错、页面白屏。
+const darkTheme = ref(false)
 
 const today = ref({total: 0, bull: 0, bear: 0, neutral: 0, activeStocks: 0, date: ''})
 const hotStocks = ref([])
@@ -28,6 +33,9 @@ const topTypes = ref([])
 const topTypesToday = ref([])
 const topSectors = ref([])
 const marketDist = ref([])
+// 保留最近一次渲染用的原始序列，主题切换时要按新配色重绘
+const lastTrend = ref([])
+const lastHeat = ref([])
 
 let refreshTask = null
 let todayTypeChart = null
@@ -58,12 +66,20 @@ function bullBearTrend(typeName) {
 
 function renderTrendChart(trend) {
   if (!trendChart) return
+  const ax = axisCommon()
   trendChart.setOption({
     tooltip: {trigger: 'axis'},
-    legend: {data: ['异动总数', '利好异动', '利空异动'], bottom: 0},
+    legend: {data: ['异动总数', '利好异动', '利空异动'], bottom: 0, textStyle: {color: chartTextColor(), fontSize: 11}},
     grid: {left: 40, right: 16, top: 30, bottom: 40},
-    xAxis: {type: 'category', data: trend.map(t => t.date)},
-    yAxis: {type: 'value', minInterval: 1},
+    xAxis: {
+      type: 'category', data: trend.map(t => t.date),
+      axisLine: ax.axisLine, axisTick: ax.axisTick, axisLabel: ax.axisLabel,
+    },
+    yAxis: {
+      type: 'value', minInterval: 1,
+      axisLine: {show: false}, axisTick: {show: false},
+      axisLabel: ax.axisLabel, splitLine: ax.splitLine,
+    },
     series: [
       {name: '异动总数', type: 'bar', data: trend.map(t => t.total), barMaxWidth: 26, itemStyle: {color: '#549EC8'}},
       {name: '利好异动', type: 'line', data: trend.map(t => t.bull), smooth: true, itemStyle: {color: '#ef4444'}},
@@ -75,43 +91,95 @@ function renderTrendChart(trend) {
 function renderTypeChart(topTypes) {
   if (!typeChart) return
   // 偏多用红，偏空用绿，中性用蓝（与 A 股红涨绿跌习惯一致）
-  const colorOf = (trend) => trend === 1 ? '#ef4444' : trend === -1 ? '#22c55e' : '#549EC8'
+  // 「其他」用中性灰：它是长尾合并项，占比往往比任何单类型都大，
+  // 若跟利好/利空同色系会误导判断，灰色也便于在图上被识别为汇总项。
+  const colorOf = (trend, name) => name === '其他'
+    ? (darkTheme.value ? '#5a6373' : '#b8bcc4')
+    : (trend === 1 ? '#ef4444' : trend === -1 ? '#22c55e' : '#549EC8')
   typeChart.setOption({
     tooltip: {trigger: 'item', formatter: '{b}: {c} 次（{d}%）'},
-    legend: {type: 'scroll', bottom: 0, textStyle: {fontSize: 11}},
+    // 图例放在右侧纵向排列：原来在底部横向滚动，会和饼图下方伸出的标签抢同一块空间。
+    legend: {
+      type: 'scroll', orient: 'vertical', right: 4, top: 'middle',
+      itemWidth: 10, itemHeight: 8, itemGap: 6,
+      textStyle: {fontSize: 11, color: chartTextColor()},
+    },
     series: [{
       type: 'pie',
-      radius: ['35%', '65%'],
-      center: ['50%', '45%'],
-      data: topTypes.map(t => ({name: t.typeName, value: t.count, itemStyle: {color: colorOf(t.trend)}})),
-      label: {fontSize: 11, formatter: '{b} {c}'},
+      radius: ['32%', '58%'],
+      center: ['34%', '50%'],
+      data: topTypes.map(t => ({name: t.typeName, value: t.count, itemStyle: {color: colorOf(t.trend, t.typeName)}})),
+      // avoidLabelOverlap + hideOverlap：扇形多时自动隐藏挤不下的标签，
+      // 只保留能排开的，避免像之前那样糊成一团还压住图例。
+      avoidLabelOverlap: true,
+      minAngle: 2,
+      minShowLabelAngle: 2,
+      label: {
+        fontSize: 11,
+        formatter: '{b} {c}',
+        // ECharts 默认给标签加白底块，深色主题下很刺眼；这里去掉底色只留文字。
+        backgroundColor: 'transparent',
+        padding: 0,
+        // 默认色是深灰 #333，深色背景上几乎不可见，按主题取色
+        color: chartTextColor(),
+        hideOverlap: true,
+      },
+      labelLine: {length: 8, length2: 10, smooth: true, lineStyle: {color: chartMutedColor()}},
     }],
   }, true)
 }
 
 function renderTodayTypeChart(types) {
   if (!todayTypeChart) return
-  const colorOf = (trend) => trend === 1 ? '#ef4444' : trend === -1 ? '#22c55e' : '#549EC8'
+  // 「其他」用中性灰：它是长尾合并项，占比往往比任何单类型都大，
+  // 若跟利好/利空同色系会误导判断，灰色也便于在图上被识别为汇总项。
+  const colorOf = (trend, name) => name === '其他'
+    ? (darkTheme.value ? '#5a6373' : '#b8bcc4')
+    : (trend === 1 ? '#ef4444' : trend === -1 ? '#22c55e' : '#549EC8')
   todayTypeChart.setOption({
     tooltip: {trigger: 'item', formatter: '{b}: {c} 次（{d}%）'},
-    legend: {type: 'scroll', bottom: 0, textStyle: {fontSize: 11}},
+    legend: {
+      type: 'scroll', orient: 'vertical', right: 4, top: 'middle',
+      itemWidth: 10, itemHeight: 8, itemGap: 6,
+      textStyle: {fontSize: 11, color: chartTextColor()},
+    },
     series: [{
       type: 'pie',
-      radius: ['35%', '65%'],
-      center: ['50%', '45%'],
-      data: types.map(t => ({name: t.typeName, value: t.count, itemStyle: {color: colorOf(t.trend)}})),
-      label: {fontSize: 11, formatter: '{b} {c}'},
+      radius: ['32%', '58%'],
+      center: ['34%', '50%'],
+      data: types.map(t => ({name: t.typeName, value: t.count, itemStyle: {color: colorOf(t.trend, t.typeName)}})),
+      avoidLabelOverlap: true,
+      minAngle: 2,
+      minShowLabelAngle: 2,
+      label: {
+        fontSize: 11,
+        formatter: '{b} {c}',
+        backgroundColor: 'transparent',
+        padding: 0,
+        color: chartTextColor(),
+        hideOverlap: true,
+      },
+      labelLine: {length: 8, length2: 10, smooth: true, lineStyle: {color: chartMutedColor()}},
     }],
   }, true)
 }
 
 function renderHeatChart(timeHeat) {
   if (!heatChart) return
+  const ax = axisCommon()
   heatChart.setOption({
     tooltip: {trigger: 'axis'},
     grid: {left: 40, right: 16, top: 20, bottom: 30},
-    xAxis: {type: 'category', data: timeHeat.map(t => t.slot)},
-    yAxis: {type: 'value', minInterval: 1},
+    xAxis: {
+      type: 'category', data: timeHeat.map(t => t.slot),
+      axisLine: ax.axisLine, axisTick: ax.axisTick,
+      axisLabel: {...ax.axisLabel, interval: 5, rotate: 0},
+    },
+    yAxis: {
+      type: 'value', minInterval: 1,
+      axisLine: {show: false}, axisTick: {show: false},
+      axisLabel: ax.axisLabel, splitLine: ax.splitLine,
+    },
     series: [{
       name: '异动次数', type: 'bar', barMaxWidth: 22,
       data: timeHeat.map(t => t.count),
@@ -137,10 +205,12 @@ async function fetchData() {
     topTypesToday.value = d.topTypesToday || []
     topSectors.value = d.topSectors || []
     marketDist.value = d.marketDist || []
-    renderTrendChart(d.trend || [])
+    lastTrend.value = d.trend || []
+    lastHeat.value = d.timeHeat || []
+    renderTrendChart(lastTrend.value)
     renderTypeChart(topTypes.value)
     renderTodayTypeChart(topTypesToday.value)
-    renderHeatChart(d.timeHeat || [])
+    renderHeatChart(lastHeat.value)
     if (!d.trend || d.trend.length === 0) {
       errorMsg.value = '暂无异动数据：需在交易时段开启「设置 → 通达信异动通知」进行采集'
     }
@@ -162,6 +232,7 @@ onMounted(() => {
   typeChart = echarts.init(document.getElementById('tdx-type-chart'))
   todayTypeChart = echarts.init(document.getElementById('tdx-today-type-chart'))
   heatChart = echarts.init(document.getElementById('tdx-heat-chart'))
+  window.addEventListener('resize', onWindowResize)
   fetchData()
   fetchEvents()
   loadTypeOptions()
@@ -170,13 +241,33 @@ onMounted(() => {
   refreshTask = setInterval(fetchData, REFRESH_MS)
 })
 
+// 主题是异步取到的（GetConfig 在 onMounted 里返回），首帧一定按浅色渲染。
+// 必须监听变化后重绘，否则深色用户看到的永远是深灰文字。
+watch(darkTheme, async () => {
+  await nextTick()
+  renderTrendChart(lastTrend.value)
+  renderTypeChart(topTypes.value)
+  renderTodayTypeChart(topTypesToday.value)
+  renderHeatChart(lastHeat.value)
+})
+
 onBeforeUnmount(() => {
   if (refreshTask) clearInterval(refreshTask)
+  window.removeEventListener('resize', onWindowResize)
   trendChart?.dispose()
   typeChart?.dispose()
   todayTypeChart?.dispose()
   heatChart?.dispose()
 })
+
+// 窗口尺寸变化时同步图表（ECharts 不会自动跟随容器变化）
+// 弹窗内的图表由公共组件自己监听 resize，这里只管本页四张图
+function onWindowResize() {
+  trendChart?.resize()
+  typeChart?.resize()
+  todayTypeChart?.resize()
+  heatChart?.resize()
+}
 
 // 行业/概念单元格：行业蓝标签 + 概念紫标签（数据来自 all_stock_info 全市场快照，可能为空）
 function sectorCell(row) {
@@ -194,7 +285,7 @@ function sectorCell(row) {
 const hotColumns = [
   {title: '#', key: 'rank', width: 50, render: (row, idx) => idx + 1},
   {title: '代码', key: 'stockCode', width: 80},
-  {title: '名称', key: 'stockName', width: 110, ellipsis: {tooltip: true}},
+  {title: '名称', key: 'stockName', width: 110, ellipsis: {tooltip: true}, render: stockNameCell},
   {title: '行业/概念', key: 'industry', width: 180, ellipsis: {tooltip: true}, render: sectorCell},
   {title: '异动次数', key: 'count', width: 90, sorter: (a, b) => a.count - b.count},
   {title: '连续天数', key: 'streak', width: 90, sorter: (a, b) => a.streak - b.streak,
@@ -213,7 +304,7 @@ const hotColumns = [
 
 const newColumns = [
   {title: '代码', key: 'stockCode', width: 80},
-  {title: '名称', key: 'stockName', width: 110, ellipsis: {tooltip: true}},
+  {title: '名称', key: 'stockName', width: 110, ellipsis: {tooltip: true}, render: stockNameCell},
   {title: '行业/概念', key: 'industry', width: 170, ellipsis: {tooltip: true}, render: sectorCell},
   {title: '今日次数', key: 'count', width: 90, sorter: (a, b) => a.count - b.count},
   {title: '首次异动', key: 'firstSeen', width: 160},
@@ -307,7 +398,7 @@ const eventColumns = [
       type: row.market === 1 ? 'error' : row.market === 2 ? 'warning' : 'info'},
       {default: () => row.market === 1 ? '沪' : row.market === 2 ? '北' : '深'})},
   {title: '代码', key: 'stockCode', width: 90},
-  {title: '名称', key: 'stockName', width: 120, ellipsis: {tooltip: true}},
+  {title: '名称', key: 'stockName', width: 120, ellipsis: {tooltip: true}, render: stockNameCell},
   {title: '行业', key: 'industry', width: 100,
     render: (row) => row.industry
       ? h(NTag, {size: 'tiny', type: 'primary', bordered: false}, {default: () => row.industry})
@@ -410,7 +501,27 @@ function toApiCode(row) {
 }
 
 // 日K弹窗（StockLightweightKlineChart 要求东财后缀格式：600000.SH / 000001.SZ / 830799.BJ）
-const darkTheme = ref(false)
+// darkTheme 已上移至文件顶部统一声明。
+
+// ===== 图表主题配色 =====
+// ECharts 默认标签色是深灰 #333，深色背景下几乎看不见；反过来浅色主题下
+// 用白字又会糊掉。这里按 darkTheme 统一取色，所有图表都用这两个函数，
+// 避免各处硬编码导致某几张图换主题后文字消失。
+const chartTextColor = () => (darkTheme.value ? '#e5e7eb' : '#333')
+const chartMutedColor = () => (darkTheme.value ? '#9aa4b2' : '#6b7280')
+const chartAxisLineColor = () => (darkTheme.value ? '#3f4756' : '#d4d7dd')
+
+// 坐标轴公共样式：轴线、刻度、分割线、轴名都要跟着主题走，
+// 否则默认的深灰在深色背景上会整片看不见。
+function axisCommon() {
+  return {
+    axisLine: {lineStyle: {color: chartAxisLineColor()}},
+    axisTick: {lineStyle: {color: chartAxisLineColor()}},
+    axisLabel: {color: chartMutedColor(), fontSize: 11},
+    splitLine: {lineStyle: {color: chartAxisLineColor(), type: 'dashed', opacity: 0.6}},
+    nameTextStyle: {color: chartMutedColor(), fontSize: 11},
+  }
+}
 const klineModal = reactive({visible: false, title: '', stockCode: '', stockName: ''})
 // 异动行 → 东财后缀格式代码（与 toApiCode 的 sh600000 前缀格式区分）
 function toDotCode(row) {
@@ -428,6 +539,21 @@ function showKline(row) {
   klineModal.stockCode = code
   klineModal.stockName = row.stockName || code
   klineModal.visible = true
+}
+
+// ===== 个股异动画像（公共组件 StockUnusualProfileModal）=====
+const profileModalRef = ref(null)
+
+// 名称列渲染：可点击，点击打开该股异动画像
+function stockNameCell(row) {
+  return h('span', {
+    style: {color: 'var(--n-color-target, #549EC8)', cursor: 'pointer', textDecoration: 'underline dotted'},
+    title: '点击查看该股近 N 日异动分布与多空趋势',
+    onClick: (e) => {
+      e.stopPropagation()
+      profileModalRef.value?.open({stockCode: row.stockCode, stockName: row.stockName, days: days.value})
+    },
+  }, row.stockName || '-')
 }
 
 // 关注分组（参考自选/形态选股）
@@ -780,7 +906,7 @@ function renderTransactionChart() {
         </n-grid-item>
         <n-grid-item span="2 m:1">
           <n-card size="small" title="今日异动类型分布">
-            <div id="tdx-today-type-chart" style="height: 280px"></div>
+            <div id="tdx-today-type-chart" style="height: 340px"></div>
           </n-card>
         </n-grid-item>
       </n-grid>
@@ -799,7 +925,7 @@ function renderTransactionChart() {
         </n-grid-item>
         <n-grid-item span="2 m:1">
           <n-card size="small" title="异动类型分布（近 N 日）">
-            <div id="tdx-type-chart" style="height: 280px"></div>
+            <div id="tdx-type-chart" style="height: 340px"></div>
           </n-card>
         </n-grid-item>
       </n-grid>
@@ -857,6 +983,8 @@ function renderTransactionChart() {
       </n-card>
     </n-spin>
 
+    <!-- 个股异动画像弹窗（公共组件 StockUnusualProfileModal） -->
+    <StockUnusualProfileModal ref="profileModalRef" :dark-theme="darkTheme" :default-days="days"/>
     <!-- K线弹窗（轻量 K 线图，含周期切换/指标/画线工具） -->
     <n-modal v-model:show="klineModal.visible" :title="klineModal.title + ' — K线'" preset="card"
              style="width: 1200px; max-width: calc(100vw - 32px);"

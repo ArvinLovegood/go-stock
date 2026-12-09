@@ -236,3 +236,56 @@ type TdxUnusualEventPage struct {
 	PageSize   int                      `json:"pageSize"`
 	TotalPages int                      `json:"totalPages"`
 }
+
+// TdxUnusualStockProfile 单只股票的近 N 日异动画像（看板点击股票名后的弹窗数据）。
+//
+// 与看板整体口径保持一致：利好/利空/中性仍按 TdxUnusualTrend 的关键词判定，
+// 保证「个股多空」与「大盘多空」可加总对齐，不出现两套算法各说各话。
+type TdxUnusualStockProfile struct {
+	StockCode string `json:"stockCode"` // 6 位裸代码
+	StockName string `json:"stockName"`
+	Industry  string `json:"industry"`
+	Concept   string `json:"concept"`
+	Days      int    `json:"days"`      // 统计窗口（含今日）
+	StartDate string `json:"startDate"` // 窗口起始日 YYYY-MM-DD
+	EndDate   string `json:"endDate"`   // 窗口结束日
+
+	Total   int `json:"total"`   // 窗口内异动总次数
+	Bull    int `json:"bull"`    // 利好异动次数
+	Bear    int `json:"bear"`    // 利空异动次数
+	Neutral int `json:"neutral"` // 中性异动次数
+
+	BullRatio float64 `json:"bullRatio"` // 利好占比（0-100，两位小数）
+	BearRatio float64 `json:"bearRatio"` // 利空占比
+
+	// 多空判定：净多空 = (利好 - 利空) / 总数，据此给出方向与强度标签
+	NetScore  float64 `json:"netScore"`  // -1 ~ 1，正为偏多
+	Direction string  `json:"direction"` // 偏多 / 偏空 / 多空均衡
+	Strength  string  `json:"strength"`  // 强 / 中 / 弱（按 |NetScore|）
+
+	// Types 类型分布（按次数降序），Trend 逐日趋势（按日期升序）
+	Types []TdxUnusualStockType `json:"types"`
+	Trend []TdxUnusualStockDay  `json:"trend"`
+
+	// TopType 最高频异动类型，便于列表/弹窗摘要一行展示
+	TopType string `json:"topType"`
+	// ActiveDays 有异动的天数，ConsecutiveDays 末尾连续有异动的天数
+	ActiveDays      int `json:"activeDays"`
+	ConsecutiveDays int `json:"consecutiveDays"`
+}
+
+// TdxUnusualStockType 个股异动类型分布项。
+type TdxUnusualStockType struct {
+	TypeName string `json:"typeName"`
+	Count    int    `json:"count"`
+	Trend    int    `json:"trend"` // 1=利好 -1=利空 0=中性
+}
+
+// TdxUnusualStockDay 个股逐日多空趋势项。
+type TdxUnusualStockDay struct {
+	Date    string `json:"date"`
+	Total   int    `json:"total"`
+	Bull    int    `json:"bull"`
+	Bear    int    `json:"bear"`
+	Neutral int    `json:"neutral"`
+}

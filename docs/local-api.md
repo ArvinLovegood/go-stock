@@ -320,12 +320,37 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 | `sector_fund_flow` | 板块主力资金流排行 | `top`、`direction`（inflow/outflow） |
 | `market_news` | 财联社电报快讯 | `limit` |
 | `iwencai_query` | 问财自然语言选股 | `query`、`limit` |
-| `ai_recommendations` | 本地 AI 推荐记录 | `limit`、`stock_code`、`stock_name` |
+| `ai_recommendations` | 本地 AI 推荐记录列表（**不含提示词正文**） | `keyword`、`stock_code`、`stock_name`、`bk_name`、`model_name`、`start_date`、`end_date`、`enable_alert`、`page`、`page_size` |
+| `ai_recommendation_get` | 按 ID 读单条推荐的全部决策字段 | `id`、`with_prompts` |
+| `ai_recommendation_prompts` | 按 ID 单独读提示词全文/预览 | `id`、`part`（system/user/both）、`max_length` |
+| `ai_recommendation_stats` | 按股票聚合推荐池（桌面端「当日统计」口径） | `date`、`days` |
 
 两点约定：
 
 - `stock_quote` 的 `changePercent`/`changePrice`/`highRate`/`lowRate` 由接口按昨收价现算（数据层本身不落这几个值），并额外提供小写 `code` 键，方便程序取值。
 - `followed_stocks` 的价格与涨跌幅读自本地缓存，随桌面端刷新；`changePercent` 为 0 可能只是尚未刷新，需要实时值请用 `stock_quote`。
+
+#### AI 推荐记录为什么拆成四个工具
+
+一条推荐记录同时存了 `system_prompt`（实测约 11.4k 字符）与 `user_prompt`（约 8.1k 字符）。旧版 `ai_recommendations` 直接整行返回，`limit=5` 就能产生 100KB+ 响应，超过 MCP 客户端的 token 上限后被截断落盘，等于没法用。现在按「读多少」分层：
+
+| 想做的事 | 用哪个 | 响应规模 |
+| --- | --- | --- |
+| 看今天/某段时间选了哪些票、价位与评级 | `ai_recommendations` | 每条 ~0.7KB，长文本截断 160 字 |
+| 看某一条的完整理由、风险、备注 | `ai_recommendation_get` | 单条 ~1KB |
+| 看这条是哪个提示词版本产出的、正文是什么 | `ai_recommendation_prompts` | 可控，`part` + `max_length` 按需取 |
+| 看推荐池按股票聚合后的全貌 | `ai_recommendation_stats` | 每只 ~0.3KB |
+
+`ai_recommendations` 与 `ai_recommendation_get` 都会给 `systemPromptLength` / `userPromptLength`、`userPromptId`、`sysPromptVersion`、`promptHash`，调用方可据此判断值不值得再拉正文。兼容旧参数：`limit` 等价于 `page_size`，`stock_code` / `stock_name` 仍可用；多个筛选参数会按 `keyword → stock_code → stock_name → bk_name → model_name` 的优先级归并为一个模糊关键词（底层对代码/名称/板块/模型四列做 OR 匹配）。不带任何筛选时默认只查今天。
+
+对应 GET 便捷端点：
+
+```
+GET /api/v1/ai/recommendations                        # 列表，支持 ?limit= / ?page_size=
+GET /api/v1/ai/recommendations/stats?date=&days=      # 聚合统计
+GET /api/v1/ai/recommendations/{id}?with_prompts=     # 单条详情
+GET /api/v1/ai/recommendations/{id}/prompts?part=&max_length=   # 提示词
+```
 
 ### 提示词模板与技能
 
