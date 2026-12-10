@@ -62,7 +62,7 @@ const props = defineProps({
   code: { type: String, default: '' },
   stockName: { type: String, default: '' },
   darkTheme: { type: Boolean, default: false },
-  chartHeight: { type: Number, default: 400 },
+  chartHeight: { type: [Number, String], default: 400 },
   /** 定时拉取当前周期最新 K 线，毫秒；0 关闭；默认 60 秒 */
   realtimeIntervalMs: { type: Number, default: 1000*60 },
   /** 多单开仓价；传入则与内部输入同步，未传入（undefined）时不向父组件 emit */
@@ -73,6 +73,9 @@ const props = defineProps({
   longTakeProfitPrice: { type: [String, Number], default: undefined },
   /** 成本价 */
   costPrice: { type: [String, Number], default: undefined },
+  /** 嵌入可滚动页签（如市场行情-重大指数）时设为 true：
+   *  禁用图表的滚轮缩放/滚动拦截，让鼠标滚轮交给页面滚动，避免「页面无法下拉」 */
+  wheelPanPage: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
@@ -5619,6 +5622,11 @@ function ensureChart() {
   chart = createChart(chartContainerRef.value, {
     autoSize: true,
     height: props.chartHeight,
+    // 嵌入滚动页签时把滚轮让给页面滚动（缩放改用拖拽/坐标轴）
+    ...(props.wheelPanPage ? {
+      handleScroll: { mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true },
+    } : {}),
     ...chartThemeOptions(props.darkTheme),
   })
   candleSeries = chart.addSeries(CandlestickSeries, {
@@ -6231,7 +6239,7 @@ watch(showLongPosition, (newVal) => {
   <div
     class="lw-kline-root"
     :class="{ 'lw-kline--dark': darkTheme }"
-    :style="{ height: chartHeight + 'px' }"
+    :style="{ height: typeof chartHeight === 'string' ? chartHeight : chartHeight + 'px' }"
   >
     <div class="lw-kline-body">
       <div class="lw-kline-sidebar" :class="{ 'lw-kline-sidebar--collapsed': sidebarCollapsed }">

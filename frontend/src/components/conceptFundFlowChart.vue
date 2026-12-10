@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, ref, watch, computed} from "vue";
+import {onBeforeUnmount, onMounted, ref, watch, computed, nextTick} from "vue";
 import {GetConceptFundFlowListByDate, GetConceptFundFlowTopListByDate, GetAllConceptCodes, IsTradingDay, GetLatestTradingDay} from "../../wailsjs/go/main/App";
 import BKConstituentsModal from "./BKConstituentsModal.vue";
 import * as echarts from "echarts";
@@ -17,6 +17,11 @@ const props = defineProps({
   compact: {
     type: Boolean,
     default: false
+  },
+  // 所在页签是否处于激活状态；切回概念页时重建尺寸与数据
+  active: {
+    type: Boolean,
+    default: true
   }
 })
 
@@ -152,7 +157,7 @@ function renderRankChart() {
         const d = Array.isArray(p) ? p[0] : p
         const v = (d.value / 100000000).toFixed(2)
         const sign = d.value > 0 ? '+' : ''
-        const color = d.value > 0 ? '#ee6666' : '#00da3c'
+        const color = d.value > 0 ? '#ef4444' : '#38bdf8'
         return `<b>${d.name}</b><br/>净流入 <b style="color:${color}">${sign}${v}</b> 亿`
       }
     },
@@ -182,7 +187,7 @@ function renderRankChart() {
         value: item.netInflow,
         code: item.code,
         itemStyle: {
-          color: item.netInflow > 0 ? '#ee6666' : '#00da3c',
+          color: item.netInflow > 0 ? '#ef4444' : '#38bdf8',
           borderRadius: item.netInflow > 0 ? [0, 4, 4, 0] : [4, 0, 0, 4]
         },
         label: {
@@ -283,21 +288,21 @@ function isTradingTime(): boolean {
   return (t >= 570 && t <= 690) || (t >= 780 && t <= 900)
 }
 
-// 流入前20用红色系，流出前20用绿色系
+// 流入用暖色系，流出用冷色系
 function getSeriesColor(index: number, isInflow: boolean): string {
-  const redShades = [
-    '#ee6666', '#d14a61', '#fc8452', '#e8534e', '#c23531',
-    '#f4755e', '#d4816a', '#e76f51', '#ef6c4a', '#d9534f',
-    '#e74c3c', '#ff6b6b', '#ee5a24', '#f19066', '#e55039',
-    '#eb4d4b', '#fc5c65', '#ff6348', '#e71d36', '#c0392b'
+  const warmShades = [
+    '#ef4444', '#f97316', '#db2777', '#dc2626', '#ea580c',
+    '#f43f5e', '#be123c', '#fb923c', '#e11d48', '#c2410c',
+    '#fb7185', '#f59e0b', '#b91c1c', '#facc15', '#9f1239',
+    '#fdba74', '#e879f9', '#d97706', '#ff4d4f', '#ff85c0'
   ]
-  const greenShades = [
-    '#00da3c', '#3ba272', '#91cc75', '#2ecc71', '#27ae60',
-    '#52be80', '#58d68d', '#45b39d', '#1abc9c', '#16a085',
-    '#239b56', '#28b463', '#73c0de', '#48b8d0', '#87cefa',
-    '#1dd1a1', '#10ac84', '#0abde3', '#01a3a4', '#00cec9'
+  const coolShades = [
+    '#2563eb', '#06b6d4', '#0891b2', '#4f46e5', '#0ea5e9',
+    '#14b8a6', '#1d4ed8', '#22d3ee', '#0f766e', '#6366f1',
+    '#0284c7', '#5eead4', '#0369a1', '#2dd4bf', '#155e75',
+    '#3b82f6', '#38bdf8', '#0e7490', '#818cf8', '#64748b'
   ]
-  return isInflow ? redShades[index % redShades.length] : greenShades[index % greenShades.length]
+  return isInflow ? warmShades[index % warmShades.length] : coolShades[index % coolShades.length]
 }
 
 // 日期禁用：不能选未来日期
@@ -335,6 +340,7 @@ async function loadAllData() {
     )
 
     stopPlay()
+    await nextTick()
     if (viewMode.value === 'rank') {
       renderRankChart()
     } else {
@@ -409,8 +415,6 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
     if (sector.isInflow) rankNo = ++inflowIdx
     else rankNo = ++outflowIdx
     const color = isFocus ? getSeriesColor(rankNo - 1, sector.isInflow) : dimColor
-    const rankText = sector.isInflow ? `流入${rankNo}` : `流出${rankNo}`
-
     seriesList.push({
       name: sector.name,
       type: 'line',
@@ -418,32 +422,33 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
       smooth: true,
       showSymbol: false,
       z: isFocus ? 10 : 2,
-      lineStyle: {width: isFocus ? 2 : 1.5, color, opacity: isFocus ? 1 : 0.6},
+      lineStyle: {width: isFocus ? 3 : 1.5, color, opacity: isFocus ? 1 : 0.55},
       itemStyle: {color},
+      labelLayout: {hideOverlap: true, moveOverlap: 'shiftY'},
+      labelLine: {
+        show: isFocus,
+        length: 8,
+        length2: 14,
+        smooth: false,
+        lineStyle: {color, width: 1, opacity: 0.85}
+      },
       emphasis: {
-        lineStyle: {width: 3},
+        lineStyle: {width: 4},
         focus: 'series'
       },
       // 折线末尾显示名称+资金量（聚焦概念才显示，避免标签堆叠）
       endLabel: {
-        show: false,
+        show: isFocus,
         formatter: (p: any) => {
           const v = p.value
-          if (v == null) return `{rank|${rankText}} {name|${p.seriesName}}`
+          if (v == null) return `{name|${p.seriesName}}`
           const sign = v > 0 ? '+' : ''
-          return `{rank|${rankText}} {name|${p.seriesName}} {value|${sign}${(v / 100000000).toFixed(2)}亿}`
+          return `{name|${p.seriesName}} {value|${sign}${(v / 100000000).toFixed(2)}亿}`
         },
         fontSize: 12,
         fontWeight: 'bold',
-        distance: 10,
+        distance: 12,
         rich: {
-          rank: {
-            fontSize: 11,
-            color: '#fff',
-            backgroundColor: sector.isInflow ? '#d03050' : '#18a058',
-            borderRadius: 3,
-            padding: [1, 4]
-          },
           name: {fontSize: 11, color},
           value: {fontSize: 11, color, fontWeight: 'bold'}
         }
@@ -493,8 +498,8 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
 
         let html = `<b>${params[0].axisValue}</b><br/>`
         html += '<div style="display:flex;gap:20px;">'
-        html += `<div><div style="color:#ee6666;font-weight:bold;margin-bottom:4px;">流入</div>${renderList(inflowItems) || '-'}</div>`
-        html += `<div><div style="color:#00da3c;font-weight:bold;margin-bottom:4px;">流出</div>${renderList(outflowItems) || '-'}</div>`
+        html += `<div><div style="color:#ef4444;font-weight:bold;margin-bottom:4px;">流入</div>${renderList(inflowItems) || '-'}</div>`
+        html += `<div><div style="color:#38bdf8;font-weight:bold;margin-bottom:4px;">流出</div>${renderList(outflowItems) || '-'}</div>`
         html += '</div>'
         return html
       }
@@ -602,41 +607,38 @@ function renderPlayFrame() {
     if (sector.isInflow) rankNo = ++inflowIdx
     else rankNo = ++outflowIdx
     const color = getSeriesColor(rankNo - 1, sector.isInflow)
-    const rankText = sector.isInflow ? `流入${rankNo}` : `流出${rankNo}`
-
     seriesList.push({
       name: sector.name,
       type: 'line',
       data: values,
       smooth: true,
       showSymbol: false,
-      lineStyle: {width: 2, color},
+      lineStyle: {width: 3, color},
       itemStyle: {color},
+      labelLayout: {hideOverlap: true, moveOverlap: 'shiftY'},
+      labelLine: {
+        show: true,
+        length: 8,
+        length2: 14,
+        smooth: false,
+        lineStyle: {color, width: 1, opacity: 0.85}
+      },
       emphasis: {
-        lineStyle: {width: 3},
+        lineStyle: {width: 4},
         focus: 'series'
       },
       endLabel: {
-        show: false,
+        show: true,
         formatter: (p: any) => {
           const v = p.value
-          if (v == null) return `{rank|${rankText}} {name|${p.seriesName}}`
+          if (v == null) return `{name|${p.seriesName}}`
           const sign = v > 0 ? '+' : ''
-          return `{rank|${rankText}} {name|${p.seriesName}} {value|${sign}${(v / 100000000).toFixed(2)}亿}`
+          return `{name|${p.seriesName}} {value|${sign}${(v / 100000000).toFixed(2)}亿}`
         },
         fontSize: 12,
         fontWeight: 'bold',
-        distance: 10,
+        distance: 12,
         rich: {
-          rank: {
-            fontSize: 11,
-            color: '#fff',
-            backgroundColor: sector.isInflow ? '#d03050' : '#18a058',
-            borderRadius: 3,
-            padding: [1, 4]
-          },
-          name: {fontSize: 11, color},
-          value: {fontSize: 11, color, fontWeight: 'bold'}
         }
       }
     })
@@ -724,6 +726,17 @@ function onDateChange() {
 
 watch(() => props.darkTheme, () => {
   loadAllData()
+})
+
+watch(() => props.active, async (active) => {
+  if (!active) return
+  await nextTick()
+  if (chart) {
+    chart.resize()
+  }
+  if (topList.value.length === 0) {
+    await loadAllData()
+  }
 })
 
 watch(() => props.chartHeight, () => {
@@ -851,27 +864,13 @@ watch(() => props.chartHeight, () => {
     </div>
 
     <!-- 折线图 -->
-    <div style="position: relative; width: 100%;" :style="{height: chartHeight + 'px'}">
-      <div ref="chartRef" style="width: 100%; height: 100%;"></div>
-      <div v-if="viewMode === 'trend'" style="position:absolute;right:8px;top:14px;bottom:58px;width:200px;overflow-y:auto;padding:4px 0;z-index:5;">
-        <n-tag v-for="(item, idx) in inflowList" :key="'in-'+item.code"
-               :bordered="false" type="error" size="small"
-               style="display:flex;justify-content:flex-end;width:100%;margin:1px 0;box-sizing:border-box;">
-          流入{{ idx + 1 }} {{ item.name }} +{{ (item.netInflow / 100000000).toFixed(2)}}亿
-        </n-tag>
-        <n-tag v-for="(item, idx) in outflowList" :key="'out-'+item.code"
-               :bordered="false" type="success" size="small"
-               style="display:flex;justify-content:flex-end;width:100%;margin:1px 0;box-sizing:border-box;">
-          流出{{ idx + 1 }} {{ item.name }} {{ (item.netInflow / 100000000).toFixed(2)}}亿
-        </n-tag>
-      </div>
-    </div>
+    <div ref="chartRef" style="width: 100%;" :style="{height: chartHeight + 'px'}"></div>
 
     <!-- 概念资金排名表格 - 并排展示 -->
     <div v-if="!props.compact" style="margin-top: 20px; display: flex; gap: 20px; align-items: flex-start;">
       <!-- 流入排名 -->
       <div style="flex: 1; min-width: 0;">
-        <n-h3 :style="{color: '#ee6666'}">流入 Top 20</n-h3>
+        <n-h3 :style="{color: '#ef4444'}">流入 Top 20</n-h3>
         <n-table striped size="small">
           <n-thead>
             <n-tr>
@@ -899,7 +898,7 @@ watch(() => props.chartHeight, () => {
       </div>
       <!-- 流出排名 -->
       <div style="flex: 1; min-width: 0;">
-        <n-h3 :style="{color: '#00da3c'}">流出 Top 20</n-h3>
+        <n-h3 :style="{color: '#38bdf8'}">流出 Top 20</n-h3>
         <n-table striped size="small">
           <n-thead>
             <n-tr>

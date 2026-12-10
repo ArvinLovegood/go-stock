@@ -2,7 +2,7 @@
 import { MdPreview } from 'md-editor-v3';
 import 'md-editor-v3/lib/preview.css';
 import {h, computed, nextTick, onBeforeUnmount, onMounted, ref} from 'vue';
-import {CheckUpdate, GetConfig, GetVersionInfo,GetEffectiveSponsorVip,GetUserManual,OpenURL,RestartAsAdmin} from "../../wailsjs/go/main/App";
+import {CheckUpdate, GetConfig, GetVersionInfo,GetEffectiveSponsorVip,GetUserManual,OpenURL,RestartAsAdmin,PromptPlazaRequest} from "../../wailsjs/go/main/App";
 import {EventsOff, EventsOn,Environment} from "../../wailsjs/runtime";
 import {NAvatar, NButton, NTree, useNotification,NText} from "naive-ui";
 import {renderMarkdown} from '../markdown';
@@ -32,6 +32,175 @@ const catalogList = ref([])
 const iframeLoading = ref(true)
 // 支付/赞助页地址：与广场服务同站点，由后端下发的广场地址派生，不写死域名
 const payUrl = ref('')
+// 广场 API 根地址：问题反馈复用同站点服务端 /api/feedback 接口
+const plazaApiBase = ref('')
+
+// ===== 问题建议反馈 =====
+const showFeedback = ref(false)
+const fbSubmitting = ref(false)
+const fbForm = ref({
+  type: 'issue',       // issue=问题 / bug=BUG / suggestion=建议
+  title: '',
+  content: '',
+  contact: ''
+})
+const fbTypeOptions = [
+  {label: '问题', value: 'issue'},
+  {label: 'BUG', value: 'bug'},
+  {label: '建议', value: 'suggestion'}
+]
+
+// 截图上传：先传服务端图床（/api/feedback/images），反馈提交时只带图床链接
+// 与服务端限制对齐：单张≤8MB、最多4张
+const FB_IMG_MAX_SIZE = 8 * 1024 * 1024
+const FB_IMG_MAX_CNT = 4
+const fbImages = ref([]) // {name, size, dataUrl, url, uploading, error}
+const fbFileInput = ref(null)
+
+const triggerFbFileSelect = () => {
+  fbFileInput.value?.click()
+}
+
+// 上传单张截图到服务端图床，成功后回填图床链接
+const uploadFbImage = async (entry) => {
+  entry.uploading = true
+  entry.error = ''
+  try {
+    const token = String(localStorage.getItem('promptPlazaToken') || '')
+    const resp = await PromptPlazaRequest('POST', plazaApiBase.value, '/feedback/images', null, JSON.stringify({
+      image: entry.dataUrl,
+      filename: entry.name
+    }), token)
+    if (resp && resp.code === 0 && resp.data?.url) {
+      entry.url = resp.data.url
+    } else {
+      entry.error = resp?.message || '上传失败'
+      notify.error({title: '截图上传失败', content: entry.error, duration: 5000})
+    }
+  } catch (e) {
+    entry.error = String(e)
+    notify.error({title: '截图上传失败', content: entry.error, duration: 5000})
+  } finally {
+    entry.uploading = false
+  }
+}
+
+const addFbImageFiles = (files) => {
+  for (const f of files || []) {
+    if (!f || !String(f.type || '').startsWith('image/')) continue
+    if (f.size > FB_IMG_MAX_SIZE) {
+      notify.warning({title: '截图过大', content: `${f.name} 超过 8MB，已跳过`, duration: 4000})
+      continue
+    }
+    if (fbImages.value.length >= FB_IMG_MAX_CNT) {
+      notify.warning({title: '数量超限', content: '最多上传 4 张截图', duration: 4000})
+      break
+    }
+    const entry = {name: f.name || 'screenshot.png', size: f.size, dataUrl: '', url: '', uploading: true, error: ''}
+    fbImages.value.push(entry)
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        entry.dataUrl = reader.result
+        uploadFbImage(entry)
+      }
+    }
+    reader.onerror = () => {
+      entry.uploading = false
+      entry.error = '读取图片失败'
+    }
+    reader.readAsDataURL(f)
+  }
+}
+
+const onFbFileChange = (e) => {
+  addFbImageFiles(Array.from(e.target?.files || []))
+  if (e.target) e.target.value = ''
+}
+
+// 支持反馈弹窗内任意位置 Ctrl+V 粘贴截图（截图工具复制后直接粘贴）
+const onGlobalPaste = (e) => {
+  if (!showFeedback.value) return
+  const items = e.clipboardData?.items
+  if (!items) return
+  const files = []
+  for (const it of items) {
+    if (it.kind === 'file') {
+      const f = it.getAsFile()
+      if (f && String(f.type || '').startsWith('image/')) files.push(f)
+    }
+  }
+  if (files.length) {
+    e.preventDefault()
+    addFbImageFiles(files)
+    notify.info({title: '已添加粘贴的截图', content: `共 ${files.length} 张，上传中…`, duration: 3000})
+  }
+}
+
+const removeFbImage = (idx) => {
+  fbImages.value.splice(idx, 1)
+}
+
+const openFeedback = () => {
+  showFeedback.value = true
+}
+
+const submitFeedback = async () => {
+  const form = fbForm.value
+  const title = (form.title || '').trim()
+  const content = (form.content || '').trim()
+  if (!title) {
+    notify.warning({title: '请填写标题', duration: 3000})
+    return
+  }
+  if (!content) {
+    notify.warning({title: '请填写问题描述', duration: 3000})
+    return
+  }
+  fbSubmitting.value = true
+  try {
+    if (fbImages.value.some(i => i.uploading)) {
+      notify.warning({title: '截图正在上传', content: '请等待截图上传完成后再提交', duration: 4000})
+      return
+    }
+    const failed = fbImages.value.filter(i => !i.url)
+    if (failed.length) {
+      notify.error({title: '截图上传失败', content: '请删除上传失败的截图后重新添加再提交', duration: 5000})
+      return
+    }
+    let platform = ''
+    try {
+      platform = (await Environment())?.platform || ''
+    } catch (_) {}
+    const token = String(localStorage.getItem('promptPlazaToken') || '')
+    const resp = await PromptPlazaRequest('POST', plazaApiBase.value, '/feedback', null, JSON.stringify({
+      type: form.type,
+      title,
+      content,
+      contact: (form.contact || '').trim(),
+      clientVersion: versionInfo.value,
+      platform,
+      page: '关于页',
+      images: fbImages.value.map(i => i.url)
+    }), token)
+    if (resp && resp.code === 0) {
+      notify.success({title: '反馈已提交', content: resp.message || '感谢反馈，我们已收到', duration: 5000})
+      showFeedback.value = false
+      fbForm.value = {type: form.type, title: '', content: '', contact: ''}
+      fbImages.value = []
+    } else {
+      notify.error({
+        title: '反馈提交失败',
+        content: resp?.message || '网络异常，请稍后重试',
+        duration: 6000
+      })
+    }
+  } catch (e) {
+    notify.error({title: '反馈提交失败', content: String(e), duration: 6000})
+  } finally {
+    fbSubmitting.value = false
+  }
+}
 
 // 检查更新：后端要在 GitHub API + 代理测速后才能出结果（可能数十秒），
 // 这里点击即给出 loading 反馈，并随 updateCheckStatus 事件更新阶段文案
@@ -178,9 +347,11 @@ const openManual = () => {
 
 onMounted(() => {
   document.title = '关于软件';
+  document.addEventListener('paste', onGlobalPaste);
   GetConfig().then(res => {
     darkTheme.value = res.darkTheme
     if (res.promptPlazaApiBase) {
+      plazaApiBase.value = res.promptPlazaApiBase
       payUrl.value = res.promptPlazaApiBase.replace(/\/api\/?$/, '') + '/pay'
     }
   })
@@ -212,6 +383,7 @@ onMounted(() => {
 
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('paste', onGlobalPaste)
   notify.destroyAll()
   clearCheckIdleTimer()
   EventsOff("updateVersion")
@@ -366,6 +538,10 @@ EventsOn("updateNeedAdmin", (msg) => {
                 <template #icon>📖</template>
                 查看用户手册
               </n-button>
+              <n-button size="small" @click="openFeedback" type="warning" tertiary round>
+                <template #icon>📝</template>
+                问题反馈
+              </n-button>
               <n-button size="small" tag="a" href="https://github.com/ArvinLovegood/go-stock" target="_blank" type="default" tertiary round>
                 <template #icon>⭐</template>
                 GitHub
@@ -397,6 +573,71 @@ EventsOn("updateNeedAdmin", (msg) => {
             ></iframe>
           </div>
         </n-card>
+
+        <!-- 问题建议反馈 -->
+        <n-modal
+          v-model:show="showFeedback"
+          preset="card"
+          title="问题与建议反馈"
+          style="width: 560px"
+          :bordered="false"
+          :segmented="{ footer: true }"
+        >
+          <n-form label-placement="top" size="small">
+            <n-form-item label="反馈类型" required>
+              <n-radio-group v-model:value="fbForm.type">
+                <n-radio-button v-for="opt in fbTypeOptions" :key="opt.value" :value="opt.value" :label="opt.label"/>
+              </n-radio-group>
+            </n-form-item>
+            <n-form-item label="标题（必填，200字以内）" required>
+              <n-input v-model:value="fbForm.title" maxlength="200" show-count placeholder="一句话概括你的问题或建议"/>
+            </n-form-item>
+            <n-form-item label="详细描述（必填，8000字以内）" required>
+              <n-input
+                v-model:value="fbForm.content"
+                type="textarea"
+                maxlength="8000"
+                show-count
+                :rows="6"
+                :autosize="{ minRows: 6, maxRows: 12 }"
+                placeholder="请描述问题现象、复现步骤，或你希望的功能改进；支持在弹窗任意位置 Ctrl+V 粘贴截图；提交后将由开发者跟进处理"
+              />
+            </n-form-item>
+            <n-form-item label="截图（选填，最多4张，单张≤8MB，自动上传）">
+              <div style="width: 100%;">
+                <n-button size="tiny" dashed @click="triggerFbFileSelect">选择图片文件</n-button>
+                <input ref="fbFileInput" type="file" accept="image/*" multiple style="display: none" @change="onFbFileChange"/>
+                <div v-if="fbImages.length" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
+                  <div v-for="(img, idx) in fbImages" :key="idx" style="position: relative; width: 72px; height: 72px; border: 1px solid rgba(128,128,128,0.25); border-radius: 6px; overflow: hidden;">
+                    <n-image-group>
+                      <n-image :src="img.dataUrl || img.url" object-fit="cover" :img-props="{style: {width: '72px', height: '72px', objectFit: 'cover', display: 'block'}}" :title="img.name"/>
+                    </n-image-group>
+                    <div v-if="img.uploading" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.45); color: #fff; font-size: 11px; z-index: 1;">
+                      上传中…
+                    </div>
+                    <div v-else-if="img.error" :title="img.error" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); color: #f87171; font-size: 11px; z-index: 1;">
+                      上传失败
+                    </div>
+                    <n-button size="tiny" quaternary type="error" style="position: absolute; top: 0; right: 0; padding: 0 4px; z-index: 2;"
+                              @click.stop="removeFbImage(idx)">✕</n-button>
+                  </div>
+                </div>
+              </div>
+            </n-form-item>
+            <n-form-item label="联系方式（选填，便于回访）">
+              <n-input v-model:value="fbForm.contact" maxlength="200" placeholder="邮箱 / 微信 / QQ 等"/>
+            </n-form-item>
+          </n-form>
+          <n-text :depth="3" style="font-size: 12px;">将随反馈一并提交客户端版本号与运行平台，便于定位问题</n-text>
+          <template #footer>
+            <n-flex justify="end" :size="10">
+              <n-button size="small" @click="showFeedback = false">取消</n-button>
+              <n-button size="small" type="primary" :loading="fbSubmitting" :disabled="fbSubmitting" @click="submitFeedback">
+                提交反馈
+              </n-button>
+            </n-flex>
+          </template>
+        </n-modal>
 
         <n-modal
           v-model:show="showManual"
@@ -439,7 +680,8 @@ EventsOn("updateNeedAdmin", (msg) => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 1080px;
+  /* 加大默认宽度：给内嵌赞助页的站点导航留足横向空间 */
+  max-width: 1440px;
   margin: 0 auto;
   overflow: hidden;
 }
