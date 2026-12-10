@@ -10,7 +10,7 @@ import {
 } from '../wailsjs/runtime'
 import {h, onBeforeMount, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {RouterLink, useRoute, useRouter} from 'vue-router'
-import {createDiscreteApi,darkTheme,lightTheme , NIcon, NText,NButton,NProgress,dateZhCN,zhCN} from 'naive-ui'
+import {createDiscreteApi,darkTheme,lightTheme , NIcon, NText,NButton,NProgress,NDropdown,dateZhCN,zhCN} from 'naive-ui'
 import {
   AlarmOutline,
   AnalyticsOutline,
@@ -1265,63 +1265,28 @@ const menuOptions = ref([
     },
   {
     label: () =>
-        h(
-            RouterLink,
-            {
-              to: {
-                name: 'settings',
-                query: {
-                  name:"设置",
-                },
-              },
-              onClick: () => {
-                activeKey.value = 'settings'
-              },
-            },
-            {default: () => '设置'}
-        ),
+        h(NDropdown, {
+          trigger: 'click',
+          placement: 'top-start',
+          options: [
+            { label: '基础设置', key: 'settings' },
+            { label: 'AI模型服务', key: 'aiConfigs' },
+            { label: '我的画像', key: 'userProfile' },
+          ],
+          onSelect: (key) => {
+            const names = {
+              settings: '设置',
+              aiConfigs: 'AI模型服务',
+              userProfile: '我的画像',
+            }
+            activeKey.value = key
+            router.push({ name: key, query: { name: names[key] || '' } })
+          },
+        }, {
+          default: () => h('span', { style: 'cursor:pointer' }, '设置')
+        }),
     key: 'settings',
     icon: renderIcon(SettingsOutline),
-  },
-  {
-    label: () =>
-        h(
-            RouterLink,
-            {
-              to: {
-                name: 'aiConfigs',
-                query: {
-                  name:"AI模型服务",
-                },
-              },
-              onClick: () => {
-                activeKey.value = 'aiConfigs'
-              },
-            },
-            {default: () => 'AI模型服务'}
-        ),
-    key: 'aiConfigs',
-    icon: renderIcon(SparklesOutline),
-  },
-  {
-    label: () =>
-        h(
-            RouterLink,
-            {
-              to: {
-                name: 'userProfile',
-                query: {
-                  name:"我的画像",
-                },
-              },
-              onClick: () => {
-                activeKey.value = 'userProfile'
-              },
-            },
-            {default: () => '我的画像'}
-        ),
-    key: 'userProfile',
-    icon: renderIcon(BookmarkOutline),
   },
   {
     label: () =>
