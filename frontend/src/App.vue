@@ -1264,71 +1264,64 @@ const menuOptions = ref([
       ],
     },
   {
-    label: '设置',
-    key: 'settings-group',
+    label: () =>
+        h(
+            RouterLink,
+            {
+              to: {
+                name: 'settings',
+                query: {
+                  name:"设置",
+                },
+              },
+              onClick: () => {
+                activeKey.value = 'settings'
+              },
+            },
+            {default: () => '设置'}
+        ),
+    key: 'settings',
     icon: renderIcon(SettingsOutline),
-    children: [
-      {
-        label: () =>
-            h(
-                RouterLink,
-                {
-                  to: {
-                    name: 'settings',
-                    query: {
-                      name:"设置",
-                    },
-                  },
-                  onClick: () => {
-                    activeKey.value = 'settings'
-                  },
+  },
+  {
+    label: () =>
+        h(
+            RouterLink,
+            {
+              to: {
+                name: 'aiConfigs',
+                query: {
+                  name:"AI模型服务",
                 },
-                {default: () => '基础设置'}
-            ),
-        key: 'settings',
-        icon: renderIcon(SettingsOutline),
-      },
-      {
-        label: () =>
-            h(
-                RouterLink,
-                {
-                  to: {
-                    name: 'aiConfigs',
-                    query: {
-                      name:"AI模型服务",
-                    },
-                  },
-                  onClick: () => {
-                    activeKey.value = 'aiConfigs'
-                  },
+              },
+              onClick: () => {
+                activeKey.value = 'aiConfigs'
+              },
+            },
+            {default: () => 'AI模型服务'}
+        ),
+    key: 'aiConfigs',
+    icon: renderIcon(SparklesOutline),
+  },
+  {
+    label: () =>
+        h(
+            RouterLink,
+            {
+              to: {
+                name: 'userProfile',
+                query: {
+                  name:"我的画像",
                 },
-                {default: () => 'AI模型服务'}
-            ),
-        key: 'aiConfigs',
-        icon: renderIcon(SparklesOutline),
-      },
-      {
-        label: () =>
-            h(
-                RouterLink,
-                {
-                  to: {
-                    name: 'userProfile',
-                    query: {
-                      name:"我的画像",
-                    },
-                  },
-                  onClick: () => {
-                    activeKey.value = 'userProfile'
-                  },
-                },
-                {default: () => '我的画像'}
-            ),
-        key: 'userProfile',
-        icon: renderIcon(BookmarkOutline),
-      },
-    ],
+              },
+              onClick: () => {
+                activeKey.value = 'userProfile'
+              },
+            },
+            {default: () => '我的画像'}
+        ),
+    key: 'userProfile',
+    icon: renderIcon(BookmarkOutline),
   },
   {
     label: () =>
