@@ -10,8 +10,8 @@ import stockView from "../components/stock.vue";
 import marketView from "../components/market.vue";
 import fundView from '../components/fund.vue';
 import research from "../components/researchIndex.vue";
+import settingsView from "../components/settings.vue";
 
-const settingsView = () => import('../components/settings.vue');
 const aboutView = () => import("../components/about.vue");
 const agentChat = () => import("../components/agent-chat.vue");
 const cronTaskManager = () => import("../components/cron-task-manager.vue");

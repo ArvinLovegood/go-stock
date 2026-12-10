@@ -518,6 +518,9 @@ onMounted(() => {
       ? res.promptPlazaApiOptions
       : (res.promptPlazaApiBase ? [res.promptPlazaApiBase] : []);
 
+  }).catch(err => {
+    console.error("GetConfig(settings) error:", err)
+    message.error("加载设置失败，请返回后重试")
   })
 
   GetPromptTemplates("", "").then(res => {

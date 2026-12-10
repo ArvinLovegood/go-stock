@@ -1265,7 +1265,7 @@ const menuOptions = ref([
     },
   {
     label: '设置',
-    key: 'settings',
+    key: 'settings-group',
     icon: renderIcon(SettingsOutline),
     children: [
       {
