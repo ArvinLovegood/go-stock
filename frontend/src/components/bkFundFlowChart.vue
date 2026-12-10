@@ -56,8 +56,8 @@ const inflowList = computed(() => topList.value.filter((item: any) => item.netIn
 // 流出前20
 const outflowList = computed(() => topList.value.filter((item: any) => item.netInflow < 0).slice(-20).reverse())
 
-// ===== 视图模式：rank=发散条形排名（默认，一目了然），trend=聚焦折线趋势 =====
-const viewMode = ref<'rank' | 'trend'>('rank')
+// ===== 视图模式：trend=聚焦折线趋势（默认），rank=发散条形排名 =====
+const viewMode = ref<'rank' | 'trend'>('trend')
 const focusCode = ref('')
 let chartClickBound = false
 const focusSectorName = computed(() => {
