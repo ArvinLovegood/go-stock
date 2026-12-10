@@ -405,7 +405,11 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
     const values = times.map(t => dataMap.has(t) ? dataMap.get(t)! : null)
 
     const isFocus = !focus || sector.code === focus
-    const color = isFocus ? getSeriesColor(sector.isInflow ? inflowIdx++ : outflowIdx++, sector.isInflow) : dimColor
+    let rankNo = 0
+    if (sector.isInflow) rankNo = ++inflowIdx
+    else rankNo = ++outflowIdx
+    const color = isFocus ? getSeriesColor(rankNo - 1, sector.isInflow) : dimColor
+    const rankText = sector.isInflow ? `流入${rankNo}` : `流出${rankNo}`
 
     seriesList.push({
       name: sector.name,
@@ -425,14 +429,24 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
         show: isFocus,
         formatter: (p: any) => {
           const v = p.value
-          if (v == null) return p.seriesName
+          if (v == null) return `{rank|${rankText}} {name|${p.seriesName}}`
           const sign = v > 0 ? '+' : ''
-          return `${p.seriesName} ${sign}${(v / 100000000).toFixed(2)}亿`
+          return `{rank|${rankText}} {name|${p.seriesName}} {value|${sign}${(v / 100000000).toFixed(2)}亿}`
         },
-        color,
         fontSize: 12,
         fontWeight: 'bold',
-        distance: 8
+        distance: 10,
+        rich: {
+          rank: {
+            fontSize: 11,
+            color: '#fff',
+            backgroundColor: sector.isInflow ? '#d03050' : '#18a058',
+            borderRadius: 3,
+            padding: [1, 4]
+          },
+          name: {fontSize: 11, color},
+          value: {fontSize: 11, color, fontWeight: 'bold'}
+        }
       }
     })
   }
@@ -485,21 +499,10 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
         return html
       }
     },
-    legend: {
-      type: compact ? 'scroll' : 'plain',
-      left: 0,
-      top: compact ? 6 : 30,
-      orient: 'horizontal',
-      align: 'left',
-      itemWidth: 14,
-      itemHeight: 10,
-      itemGap: 8,
-      textStyle: {color: textColor, fontSize: compact ? 10 : 11},
-      icon: 'roundRect'
-    },
+    legend: {show: false},
     grid: {
       left: '8%',
-      right: compact ? '14%' : '12%',
+      right: compact ? '18%' : '24%',
       top: compact ? 55 : 120,
       height: compact ? '60%' : '52%'
     },
@@ -595,7 +598,11 @@ function renderPlayFrame() {
     }
 
     const values = times.map(t => dataMap.has(t) ? dataMap.get(t)! : null)
-    const color = getSeriesColor(sector.isInflow ? inflowIdx++ : outflowIdx++, sector.isInflow)
+    let rankNo = 0
+    if (sector.isInflow) rankNo = ++inflowIdx
+    else rankNo = ++outflowIdx
+    const color = getSeriesColor(rankNo - 1, sector.isInflow)
+    const rankText = sector.isInflow ? `流入${rankNo}` : `流出${rankNo}`
 
     seriesList.push({
       name: sector.name,
@@ -613,14 +620,24 @@ function renderPlayFrame() {
         show: true,
         formatter: (p: any) => {
           const v = p.value
-          if (v == null) return p.seriesName
+          if (v == null) return `{rank|${rankText}} {name|${p.seriesName}}`
           const sign = v > 0 ? '+' : ''
-          return `${p.seriesName} ${sign}${(v / 100000000).toFixed(2)}亿`
+          return `{rank|${rankText}} {name|${p.seriesName}} {value|${sign}${(v / 100000000).toFixed(2)}亿}`
         },
-        color,
         fontSize: 12,
         fontWeight: 'bold',
-        distance: 8
+        distance: 10,
+        rich: {
+          rank: {
+            fontSize: 11,
+            color: '#fff',
+            backgroundColor: sector.isInflow ? '#d03050' : '#18a058',
+            borderRadius: 3,
+            padding: [1, 4]
+          },
+          name: {fontSize: 11, color},
+          value: {fontSize: 11, color, fontWeight: 'bold'}
+        }
       }
     })
   }
