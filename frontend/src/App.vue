@@ -1269,9 +1269,21 @@ const menuOptions = ref([
           trigger: 'click',
           placement: 'top-start',
           options: [
-            { label: '基础设置', key: 'settings' },
-            { label: 'AI模型服务', key: 'aiConfigs' },
-            { label: '我的画像', key: 'userProfile' },
+            {
+              label: '基础设置',
+              key: 'settings',
+              icon: () => h(NIcon, { size: 18 }, () => h(SettingsOutline)),
+            },
+            {
+              label: 'AI模型服务',
+              key: 'aiConfigs',
+              icon: () => h(NIcon, { size: 18 }, () => h(SparklesOutline)),
+            },
+            {
+              label: '我的画像',
+              key: 'userProfile',
+              icon: () => h(NIcon, { size: 18 }, () => h(BookmarkOutline)),
+            },
           ],
           onSelect: (key) => {
             const names = {
