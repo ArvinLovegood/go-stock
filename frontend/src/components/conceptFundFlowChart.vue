@@ -426,7 +426,7 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
       },
       // 折线末尾显示名称+资金量（聚焦概念才显示，避免标签堆叠）
       endLabel: {
-        show: isFocus,
+        show: false,
         formatter: (p: any) => {
           const v = p.value
           if (v == null) return `{rank|${rankText}} {name|${p.seriesName}}`
@@ -617,7 +617,7 @@ function renderPlayFrame() {
         focus: 'series'
       },
       endLabel: {
-        show: true,
+        show: false,
         formatter: (p: any) => {
           const v = p.value
           if (v == null) return `{rank|${rankText}} {name|${p.seriesName}}`
@@ -851,7 +851,21 @@ watch(() => props.chartHeight, () => {
     </div>
 
     <!-- 折线图 -->
-    <div ref="chartRef" style="width: 100%;" :style="{height: chartHeight + 'px'}"></div>
+    <div style="position: relative; width: 100%;" :style="{height: chartHeight + 'px'}">
+      <div ref="chartRef" style="width: 100%; height: 100%;"></div>
+      <div v-if="viewMode === 'trend'" style="position:absolute;right:8px;top:14px;bottom:58px;width:200px;overflow-y:auto;padding:4px 0;z-index:5;">
+        <n-tag v-for="(item, idx) in inflowList" :key="'in-'+item.code"
+               :bordered="false" type="error" size="small"
+               style="display:flex;justify-content:flex-end;width:100%;margin:1px 0;box-sizing:border-box;">
+          流入{{ idx + 1 }} {{ item.name }} +{{ (item.netInflow / 100000000).toFixed(2)}}亿
+        </n-tag>
+        <n-tag v-for="(item, idx) in outflowList" :key="'out-'+item.code"
+               :bordered="false" type="success" size="small"
+               style="display:flex;justify-content:flex-end;width:100%;margin:1px 0;box-sizing:border-box;">
+          流出{{ idx + 1 }} {{ item.name }} {{ (item.netInflow / 100000000).toFixed(2)}}亿
+        </n-tag>
+      </div>
+    </div>
 
     <!-- 概念资金排名表格 - 并排展示 -->
     <div v-if="!props.compact" style="margin-top: 20px; display: flex; gap: 20px; align-items: flex-start;">
