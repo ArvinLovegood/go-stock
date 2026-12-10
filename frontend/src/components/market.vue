@@ -1129,20 +1129,22 @@ function ReFlesh(source) {
 
 </template>
 <style scoped>
-/* 页签纵向逐级填充：图表高度不再依赖 window.innerHeight 魔法数，任何窗口尺寸都刚好占满一屏 */
+/* 页签纵向逐级填充：图表高度不再依赖 window.innerHeight 魔法数，任何窗口尺寸都刚好占满一屏
+   注意：必须用直接子代选择器（> :deep(...)），否则 height:100% 会泄漏到子组件内部的页签 pane，
+   导致 animated 页签实测高度为 0 而整块空白（如资资动向表格） */
 .market-tabs-fill {
   height: 100%;
   display: flex;
   flex-direction: column;
 }
-.market-tabs-fill :deep(.n-tabs-nav) {
+.market-tabs-fill > :deep(.n-tabs-nav) {
   flex: 0 0 auto;
 }
-.market-tabs-fill :deep(.n-tabs-pane-wrapper) {
+.market-tabs-fill > :deep(.n-tabs-pane-wrapper) {
   flex: 1 1 0;
   min-height: 0;
 }
-.market-tabs-fill :deep(.n-tab-pane) {
+.market-tabs-fill > :deep(.n-tabs-pane-wrapper > .n-tab-pane) {
   height: 100%;
   box-sizing: border-box;
   padding-bottom: 0;
@@ -1159,14 +1161,14 @@ function ReFlesh(source) {
   display: flex;
   flex-direction: column;
 }
-.major-index-tabs :deep(.n-tabs-nav) {
+.major-index-tabs > :deep(.n-tabs-nav) {
   flex: 0 0 auto;
 }
-.major-index-tabs :deep(.n-tabs-pane-wrapper) {
+.major-index-tabs > :deep(.n-tabs-pane-wrapper) {
   flex: 1 1 0;
   min-height: 0;
 }
-.major-index-tabs :deep(.n-tab-pane) {
+.major-index-tabs > :deep(.n-tabs-pane-wrapper > .n-tab-pane) {
   height: 100%;
   box-sizing: border-box;
   padding: 4px 0 0 0;
