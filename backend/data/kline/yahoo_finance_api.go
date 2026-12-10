@@ -35,13 +35,49 @@ func NewYahooFinanceAPI() *YahooFinanceAPI {
 
 func supportsYahooDailyFallback(code, klt, adjustFlag string) bool {
 	flag := strings.ToLower(strings.TrimSpace(adjustFlag))
-	return (stockcode.IsHKStockCode(code) || stockcode.IsUSStockCode(code)) && klt == "101" &&
-		(flag == "" || flag == "none" || flag == "0")
+	// 海外指数（100.XXX，如恒生/道指/标普/纳指）仅 MAC（无数据）与东方财富两个源，
+	// 东财被限频或网络受限时整条链路为空，故纳入 Yahoo 日线兜底（走全球代理客户端）。
+	return (stockcode.IsHKStockCode(code) || stockcode.IsUSStockCode(code) || stockcode.IsGlobalIndexCode(code)) &&
+		klt == "101" && (flag == "" || flag == "none" || flag == "0")
+}
+
+// globalIndexYahooSymbols 海外指数（东财 secid 100.XXX）到 Yahoo 符号的映射。
+// 东财与 Yahoo 的指数代码并非一一对应（如 SPX→^GSPC、DJIA→^DJI），故显式映射已用到的指数；
+// 未收录的按 "^"+后缀 兜底（Yahoo 绝大多数全球指数以 ^ 开头，如 ^HSI/^NDX/^FTSE）。
+var globalIndexYahooSymbols = map[string]string{
+	"HSI":   "^HSI",   // 恒生指数
+	"DJIA":  "^DJI",   // 道琼斯工业平均指数
+	"SPX":   "^GSPC",  // 标普500
+	"IXIC":  "^IXIC",  // 纳斯达克综合
+	"NDX":   "^NDX",   // 纳斯达克100
+	"FTSE":  "^FTSE",  // 英国富时100
+	"FCHI":  "^FCHI",  // 法国CAC40
+	"GDAXI": "^GDAXI", // 德国DAX
+	"TWII":  "^TWII",  // 台湾加权指数
+	"STI":   "^STI",   // 新加坡海峡时报指数
+}
+
+// yahooSymbolForGlobalIndex 把 100.XXX 海外指数代码转为 Yahoo 指数符号。
+func yahooSymbolForGlobalIndex(code string) (string, bool) {
+	if !stockcode.IsGlobalIndexCode(code) {
+		return "", false
+	}
+	suffix := strings.ToUpper(strings.TrimSpace(code))[len("100."):]
+	if suffix == "" {
+		return "", false
+	}
+	if sym, ok := globalIndexYahooSymbols[suffix]; ok {
+		return sym, true
+	}
+	return "^" + suffix, true
 }
 
 func yahooSymbol(code string) (string, error) {
 	original := strings.TrimSpace(code)
 	code = strings.ToUpper(original)
+	if sym, ok := yahooSymbolForGlobalIndex(original); ok {
+		return sym, nil
+	}
 	switch {
 	case strings.HasSuffix(code, ".HK"):
 		code = strings.TrimSuffix(code, ".HK")

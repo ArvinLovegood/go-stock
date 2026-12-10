@@ -568,7 +568,7 @@ func eastMoneyAdjustFromFlag(adjustFlag string) string {
 	}
 }
 
-// FetchKLineWithFallback 按降级链获取 K 线数据：MAC→东方财富→(港美股日线 Yahoo)→新浪→腾讯→通达信。
+// FetchKLineWithFallback 按降级链获取 K 线数据：MAC→东方财富→(港美股/海外指数日线 Yahoo)→新浪→腾讯→通达信。
 // 分页请求支持 MAC、东方财富、通达信和港美股 Yahoo 日线。
 // adjustFlag 可选，控制复权类型："qfq"前复权、"hfq"后复权、"none"/"0"不复权；
 // 未传时各数据源保持原有默认行为（A股 MAC/通达信默认前复权，港股默认不复权，EastMoney 走 API 默认）。
@@ -647,7 +647,8 @@ func FetchKLineWithFallback(stockCode, stockName, klt string, limit int, end str
 		return &stockdata.KLineSourceResult{Data: &[]stockdata.KLineData{}, Source: ""}
 	}
 
-	// 港美股/中证指数/海外指数：MAC失败后仅走东方财富，新浪/腾讯/通达信不支持港美股/.CSI/100.XXX海外指数
+	// 港美股/中证指数/海外指数：MAC失败后仅走东方财富；海外指数日线已由上方 Yahoo 兜底，
+	// 新浪/腾讯/通达信不支持港美股/.CSI/100.XXX海外指数
 	if stockcode.IsHKStockCode(stockCode) || stockcode.IsUSStockCode(stockCode) || stockcode.IsCSIIndexCode(stockCode) || stockcode.IsGlobalIndexCode(stockCode) {
 		if macResult != nil {
 			macResult.Source = "tdx-mac-ex"

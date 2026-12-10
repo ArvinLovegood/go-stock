@@ -16,7 +16,7 @@ import { ChevronDownOutline, CloseOutline, PulseOutline, StatsChartOutline } fro
 import { GetStockList, GetConfig, GetVersionInfo, GetBinanceFuturesSymbols, GetBitgetFuturesSymbols, GetOKXTradingOverview, GetOkxInstruments, GetSignalTradePage, ClearSignalTradeRecords } from '../../wailsjs/go/main/App'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import MarketSignalScanPanel from './MarketSignalScanPanel.vue'
-import MassZoneScanPanel from './MassZoneScanPanel.vue'
+// MASS 预警扫描入口已移除（组件保留，需要时恢复 tab 与此处引用即可）：import MassZoneScanPanel from './MassZoneScanPanel.vue'
 import MassBacktestPanel from './MassBacktestPanel.vue'
 import { useEdgeTriggerDrag } from './useEdgeTriggerDrag'
 import { BUY_SELL_SCORE_OPTIONS } from './kline/constants'
@@ -817,7 +817,7 @@ onBeforeUnmount(() => {
             <NTabPane v-if="!isCustomBuild" name="bn" tab="币安模拟盘池" />
             <NTabPane v-if="!isCustomBuild" name="bnLive" tab="币安实盘池" />
             <NTabPane name="marketScan" tab="全市场扫描" />
-            <NTabPane name="massScan" tab="MASS预警扫描" />
+            <!-- MASS 预警扫描入口已移除（组件保留，需要时恢复此行即可）：<NTabPane name="massScan" tab="MASS预警扫描" /> -->
             <!-- 隐藏 MASS 策略回测入口（组件保留，需要时恢复此行即可）：<NTabPane name="massBacktest" tab="MASS策略回测" /> -->
           </NTabs>
         </div>
@@ -825,7 +825,7 @@ onBeforeUnmount(() => {
         <NScrollbar class="panel-body">
           <!-- 全市场扫描类页签：独立组件，不依赖上面三套监控实例 -->
           <MarketSignalScanPanel v-if="activeTab === 'marketScan'" />
-          <MassZoneScanPanel v-else-if="activeTab === 'massScan'" />
+          <!-- MASS 预警扫描入口已移除：<MassZoneScanPanel v-else-if="activeTab === 'massScan'" /> -->
           <MassBacktestPanel v-else-if="activeTab === 'massBacktest'" />
           <template v-else>
           <div class="section">

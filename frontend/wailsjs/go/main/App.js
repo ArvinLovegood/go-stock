@@ -1254,6 +1254,10 @@ export function InitializeGroupSort() {
   return window['go']['main']['App']['InitializeGroupSort']();
 }
 
+export function InterpretNewsStream(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['InterpretNewsStream'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function InvestCalendarTimeLine(arg1) {
   return window['go']['main']['App']['InvestCalendarTimeLine'](arg1);
 }

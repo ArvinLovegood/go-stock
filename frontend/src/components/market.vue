@@ -25,7 +25,6 @@ import {EventsOff, EventsOn} from "../../wailsjs/runtime";
 import NewsList from "./newsList.vue";
 import PolicyNewsList from "./PolicyNewsList.vue";
 import BloombergMarketNews from "./BloombergMarketNews.vue";
-import KLineChart from "./KLineChart.vue";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import { CaretDown, CaretUp, PulseOutline,} from "@vicons/ionicons5";
 import {NAvatar, NButton, NFlex, NText, useMessage, useNotification} from "naive-ui";
@@ -685,32 +684,32 @@ function ReFlesh(source) {
             </n-grid>
           </n-tab-pane>
           <n-tab-pane name="上证指数" tab="上证指数">
-            <k-line-chart code="sh000001" :chart-height="panelHeight" stockName="上证指数" :k-days="20"
-                          :dark-theme="true"></k-line-chart>
+            <StockLightweightKlineChart wheel-pan-page code="000001.SH" :chart-height="panelHeight" stock-name="上证指数"
+                                        :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
           <n-tab-pane name="深证成指" tab="深证成指">
-            <k-line-chart code="sz399001" :chart-height="panelHeight" stockName="深证成指" :k-days="20"
-                          :dark-theme="true"></k-line-chart>
+            <StockLightweightKlineChart wheel-pan-page code="399001.SZ" :chart-height="panelHeight" stock-name="深证成指"
+                                        :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
           <n-tab-pane name="创业板指" tab="创业板指">
-            <k-line-chart code="sz399006" :chart-height="panelHeight" stockName="创业板指" :k-days="20"
-                          :dark-theme="true"></k-line-chart>
+            <StockLightweightKlineChart wheel-pan-page code="399006.SZ" :chart-height="panelHeight" stock-name="创业板指"
+                                        :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
           <n-tab-pane name="恒生指数" tab="恒生指数">
-            <k-line-chart code="hkHSI" :chart-height="panelHeight" stockName="恒生指数" :k-days="20"
-                          :dark-theme="true"></k-line-chart>
+            <StockLightweightKlineChart wheel-pan-page code="100.HSI" :chart-height="panelHeight" stock-name="恒生指数"
+                                        :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
           <n-tab-pane name="纳斯达克" tab="纳斯达克">
-            <k-line-chart code="us.IXIC" :chart-height="panelHeight" stockName="纳斯达克" :k-days="20"
-                          :dark-theme="true"></k-line-chart>
+            <StockLightweightKlineChart wheel-pan-page code="100.IXIC" :chart-height="panelHeight" stock-name="纳斯达克"
+                                        :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
           <n-tab-pane name="道琼斯" tab="道琼斯">
-            <k-line-chart code="us.DJI" :chart-height="panelHeight" stockName="道琼斯" :k-days="20"
-                          :dark-theme="true"></k-line-chart>
+            <StockLightweightKlineChart wheel-pan-page code="100.DJIA" :chart-height="panelHeight" stock-name="道琼斯"
+                                        :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
           <n-tab-pane name="标普500" tab="标普500">
-            <k-line-chart code="us.INX" :chart-height="panelHeight" stockName="标普500" :k-days="20"
-                          :dark-theme="true"></k-line-chart>
+            <StockLightweightKlineChart wheel-pan-page code="100.SPX" :chart-height="panelHeight" stock-name="标普500"
+                                        :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
         </n-tabs>
       </n-tab-pane>
@@ -784,12 +783,12 @@ function ReFlesh(source) {
             <StockLightweightKlineChart wheel-pan-page code="399997.SZ" chart-height="100%" stock-name="中证白酒" :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
           <n-tab-pane name="富时中国三倍做多" tab="富时中国三倍做多">
-            <k-line-chart code="usYINN.AM" :chart-height="panelHeight" stockName="富时中国三倍做多" :k-days="20"
-                          :dark-theme="true"></k-line-chart>
+            <StockLightweightKlineChart wheel-pan-page code="106.YINN" :chart-height="panelHeight" stock-name="富时中国三倍做多"
+                                        :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
           <n-tab-pane name="VIX恐慌指数" tab="VIX恐慌指数">
-            <k-line-chart code="usUVXY.AM" :chart-height="panelHeight" stockName="VIX恐慌指数" :k-days="20"
-                          :dark-theme="true"></k-line-chart>
+            <StockLightweightKlineChart wheel-pan-page code="106.UVXY" :chart-height="panelHeight" stock-name="VIX恐慌指数"
+                                        :dark-theme="true"></StockLightweightKlineChart>
           </n-tab-pane>
         </n-tabs>
       </n-tab-pane>

@@ -135,6 +135,68 @@ func (s *AgentService) NewChatStream(stock, stockCode, question string, aiConfig
 	runtime.EventsEmit(s.app.ctx, "newChatStream", "DONE")
 }
 
+// InterpretNewsStream AI 解读单条资讯并挖掘潜在投资机会（流式输出）。
+// 事件名 newsAIStream：增量消息为 map（content/reasoning_content/extraContent），结束时发送 "DONE"。
+// 与 NewChatStream 的全局 newChatStream 事件相互独立，避免与个股 AI 分析监听互相串扰。
+// 挂载全局 AI 工具（行情/板块/资金流等实时数据查询），模型可先取证再输出结论；结束不落库推荐记录。
+func (s *AgentService) InterpretNewsStream(title, content, source, dataTime string, aiConfigId int) {
+	event := "newsAIStream"
+	defer func() {
+		if err := recover(); err != nil {
+			logger.SugaredLogger.Errorf("InterpretNewsStream panic: %v", err)
+			runtime.EventsEmit(s.app.ctx, event, map[string]any{
+				"code":    0,
+				"content": fmt.Sprintf("AI解读异常: %v", err),
+			})
+			runtime.EventsEmit(s.app.ctx, event, "DONE")
+		}
+	}()
+	systemPrompt := `你是一名资深A股投资分析师，擅长从海量资讯中快速识别投资信号，可以调用工具查询实时行情、板块与资金流数据来核实判断。
+用户会给你一条市场资讯，请输出：
+1. **资讯速读**：用 2~3 句话概括这条资讯的核心事实（是谁、做了什么、影响谁）。
+2. **影响分析**：利好/利空哪些方向，逻辑链条是什么；区分短期情绪影响与中期基本面影响。
+3. **潜在机会**：受益的行业/概念板块与代表性个股方向（如资讯中已提及个股则展开分析），并给出关注思路（事件驱动跟踪、逢低布局、等待确认等）。
+4. **风险提示**：需要警惕的证伪条件与不确定性。
+
+要求：
+- 涉及具体行情/资金数据时优先调用工具核实，不要凭记忆编造；工具调用控制在 4 次以内，无关数据不要查询。
+- 直接输出 Markdown，四个部分用小标题分隔；如资讯信息量过少，如实说明而不是强行编造。
+- 涉及个股仅作分析参考，不构成投资建议，最后一行注明「以上分析由 AI 生成，仅供参考，不构成投资建议」。
+- 语言简洁凝练，总长度控制在 500 字以内。`
+	var sb strings.Builder
+	sb.WriteString("请解读以下资讯：\n")
+	if strings.TrimSpace(source) != "" {
+		sb.WriteString("【来源】" + source + "\n")
+	}
+	if strings.TrimSpace(dataTime) != "" {
+		sb.WriteString("【时间】" + dataTime + "\n")
+	}
+	if strings.TrimSpace(title) != "" {
+		sb.WriteString("【标题】" + title + "\n")
+	}
+	sb.WriteString("【正文】" + content)
+	messages := []map[string]interface{}{
+		{"role": "system", "content": systemPrompt},
+		{"role": "user", "content": sb.String()},
+	}
+	ch := make(chan map[string]any, 512)
+	o := llmapi.NewDeepSeekOpenAi(s.app.ctx, aiConfigId)
+	go func() {
+		defer func() {
+			if err := recover(); err != nil {
+				logger.SugaredLogger.Errorf("InterpretNewsStream goroutine panic: %v", err)
+			}
+		}()
+		// 挂载全局 AI 工具（行情/板块/资金流等）：模型可调用工具核实实时数据再下结论
+		llmapi.AskAiWithTools(o, nil, messages, ch, title, s.app.getAiTools(), false)
+		close(ch)
+	}()
+	for msg := range ch {
+		runtime.EventsEmit(s.app.ctx, event, msg)
+	}
+	runtime.EventsEmit(s.app.ctx, event, "DONE")
+}
+
 func (s *AgentService) SaveAIResponseResult(stockCode, stockName, result, chatId, question string, aiConfigId int) {
 	llmapi.NewDeepSeekOpenAi(s.app.ctx, aiConfigId).SaveAIResponseResult(stockCode, stockName, result, chatId, question)
 }

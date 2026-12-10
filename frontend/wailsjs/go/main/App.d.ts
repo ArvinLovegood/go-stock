@@ -635,6 +635,8 @@ export function InitCronTasks():Promise<void>;
 
 export function InitializeGroupSort():Promise<boolean>;
 
+export function InterpretNewsStream(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<void>;
+
 export function InvestCalendarTimeLine(arg1:string):Promise<Array<any>>;
 
 export function IsHKTradingTime():Promise<boolean>;
