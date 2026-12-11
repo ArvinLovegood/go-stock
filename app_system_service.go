@@ -1333,6 +1333,42 @@ func (s *SystemService) SaveAsMarkdown(stockCode, stockName string) string {
 	return "分析结果异常,无法保存。"
 }
 
+// SaveNewsAIMarkdown 保存资讯 AI 解读内容为 Markdown 文件（跨平台文件对话框）。
+func (s *SystemService) SaveNewsAIMarkdown(title, content string) string {
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return "内容为空,无法保存。"
+	}
+	name := strings.TrimSpace(title)
+	if name == "" {
+		name = "AI解读"
+	}
+	// 文件名中剔除 Windows 非法字符
+	name = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`\/:*?"<>|`, r) {
+			return -1
+		}
+		return r
+	}, name)
+	file, err := runtime.SaveFileDialog(s.app.ctx, runtime.SaveDialogOptions{
+		Title:           "保存为Markdown",
+		DefaultFilename: fmt.Sprintf("%s_AI解读_%s.md", name, time.Now().Format("2006-01-02_15_04_05")),
+		Filters: []runtime.FileFilter{
+			{
+				DisplayName: "Markdown",
+				Pattern:     "*.md;*.markdown",
+			},
+		},
+	})
+	if err != nil || file == "" {
+		return "已取消保存。"
+	}
+	if err := os.WriteFile(file, []byte(content), 0644); err != nil {
+		return "保存结果异常,无法保存。" + err.Error()
+	}
+	return "已保存至：" + file
+}
+
 // OpenURL
 //
 //	@Description:  跨平台打开默认浏览器

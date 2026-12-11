@@ -10,6 +10,10 @@ export function AbortChatWithAgentBySession(arg1) {
   return window['go']['main']['App']['AbortChatWithAgentBySession'](arg1);
 }
 
+export function AbortNewsAI() {
+  return window['go']['main']['App']['AbortNewsAI']();
+}
+
 export function AbortSummaryStockNews() {
   return window['go']['main']['App']['AbortSummaryStockNews']();
 }
@@ -850,6 +854,10 @@ export function GetMorningStrategyList(arg1, arg2) {
   return window['go']['main']['App']['GetMorningStrategyList'](arg1, arg2);
 }
 
+export function GetNewsAIHistory(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['GetNewsAIHistory'](arg1, arg2, arg3, arg4);
+}
+
 export function GetOKXAccountConfigVM() {
   return window['go']['main']['App']['GetOKXAccountConfigVM']();
 }
@@ -1254,6 +1262,10 @@ export function InitializeGroupSort() {
   return window['go']['main']['App']['InitializeGroupSort']();
 }
 
+export function InterpretNewsFollowUpStream(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['InterpretNewsFollowUpStream'](arg1, arg2, arg3, arg4);
+}
+
 export function InterpretNewsStream(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['InterpretNewsStream'](arg1, arg2, arg3, arg4, arg5);
 }
@@ -1476,6 +1488,10 @@ export function SaveHotMoneySeats(arg1) {
 
 export function SaveImage(arg1, arg2) {
   return window['go']['main']['App']['SaveImage'](arg1, arg2);
+}
+
+export function SaveNewsAIMarkdown(arg1, arg2) {
+  return window['go']['main']['App']['SaveNewsAIMarkdown'](arg1, arg2);
 }
 
 export function SaveKeyDepartments(arg1) {

@@ -13,6 +13,8 @@ export function AbortChatWithAgent():Promise<void>;
 
 export function AbortChatWithAgentBySession(arg1:string):Promise<void>;
 
+export function AbortNewsAI():Promise<void>;
+
 export function AbortSummaryStockNews():Promise<void>;
 
 export function AbortSummaryStockNewsByEvent(arg1:string):Promise<void>;
@@ -433,6 +435,8 @@ export function GetMorningStrategyByDate(arg1:string):Promise<models.MorningStra
 
 export function GetMorningStrategyList(arg1:number,arg2:number):Promise<models.MorningStrategyPageData>;
 
+export function GetNewsAIHistory(arg1:string,arg2:string,arg3:string,arg4:string):Promise<main.NewsAIHistory>;
+
 export function GetOKXAccountConfigVM():Promise<futures.OKXAccountConfig>;
 
 export function GetOKXAccountConfigVMEnv(arg1:boolean):Promise<futures.OKXAccountConfig>;
@@ -635,7 +639,9 @@ export function InitCronTasks():Promise<void>;
 
 export function InitializeGroupSort():Promise<boolean>;
 
-export function InterpretNewsStream(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<void>;
+export function InterpretNewsFollowUpStream(arg1:number,arg2:string,arg3:string,arg4:number):Promise<models.NewsAIFollowUp>;
+
+export function InterpretNewsStream(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<models.NewsAIInterpretation>;
 
 export function InvestCalendarTimeLine(arg1:string):Promise<Array<any>>;
 
@@ -746,6 +752,8 @@ export function SaveDailyOperationPlan(arg1:models.DailyOperationPlan):Promise<s
 export function SaveHotMoneySeats(arg1:data.HotMoneySeatFile):Promise<void>;
 
 export function SaveImage(arg1:string,arg2:string):Promise<string>;
+
+export function SaveNewsAIMarkdown(arg1:string,arg2:string):Promise<string>;
 
 export function SaveKeyDepartments(arg1:Array<string>):Promise<string>;
 

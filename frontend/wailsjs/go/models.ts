@@ -5594,6 +5594,38 @@ export namespace main {
 	        this.disabled = source["disabled"];
 	    }
 	}
+	export class NewsAIHistory {
+	    interpretation?: models.NewsAIInterpretation;
+	    followUps: models.NewsAIFollowUp[];
+	
+	    static createFrom(source: any = {}) {
+	        return new NewsAIHistory(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.interpretation = this.convertValues(source["interpretation"], models.NewsAIInterpretation);
+	        this.followUps = this.convertValues(source["followUps"], models.NewsAIFollowUp);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class OKXTradingOverview {
 	    instruments: futures.OKXInstrument[];
 	    tickers: futures.OKXTicker[];
@@ -7549,6 +7581,112 @@ export namespace models {
 	        this.page = source["page"];
 	        this.pageSize = source["pageSize"];
 	        this.totalPages = source["totalPages"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class NewsAIFollowUp {
+	    ID: number;
+	    // Go type: time
+	    CreatedAt: any;
+	    // Go type: time
+	    UpdatedAt: any;
+	    // Go type: gorm
+	    DeletedAt: any;
+	    interpretationId: number;
+	    question: string;
+	    answer: string;
+	    modelName: string;
+	    aiConfigId: number;
+	    IsDel: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new NewsAIFollowUp(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
+	        this.CreatedAt = this.convertValues(source["CreatedAt"], null);
+	        this.UpdatedAt = this.convertValues(source["UpdatedAt"], null);
+	        this.DeletedAt = this.convertValues(source["DeletedAt"], null);
+	        this.interpretationId = source["interpretationId"];
+	        this.question = source["question"];
+	        this.answer = source["answer"];
+	        this.modelName = source["modelName"];
+	        this.aiConfigId = source["aiConfigId"];
+	        this.IsDel = source["IsDel"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class NewsAIInterpretation {
+	    ID: number;
+	    // Go type: time
+	    CreatedAt: any;
+	    // Go type: time
+	    UpdatedAt: any;
+	    // Go type: gorm
+	    DeletedAt: any;
+	    title: string;
+	    source: string;
+	    dataTime: string;
+	    newsContent: string;
+	    modelName: string;
+	    aiConfigId: number;
+	    answer: string;
+	    IsDel: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new NewsAIInterpretation(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
+	        this.CreatedAt = this.convertValues(source["CreatedAt"], null);
+	        this.UpdatedAt = this.convertValues(source["UpdatedAt"], null);
+	        this.DeletedAt = this.convertValues(source["DeletedAt"], null);
+	        this.title = source["title"];
+	        this.source = source["source"];
+	        this.dataTime = source["dataTime"];
+	        this.newsContent = source["newsContent"];
+	        this.modelName = source["modelName"];
+	        this.aiConfigId = source["aiConfigId"];
+	        this.answer = source["answer"];
+	        this.IsDel = source["IsDel"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

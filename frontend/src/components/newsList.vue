@@ -1,7 +1,8 @@
 <script setup>
-import {GetAiConfigs, GetConfig, InterpretNewsStream} from "../../wailsjs/go/main/App";
+import {AbortNewsAI, GetAiConfigs, GetConfig, GetNewsAIHistory, InterpretNewsFollowUpStream, InterpretNewsStream, SaveImage, SaveNewsAIMarkdown, ShareText} from "../../wailsjs/go/main/App";
 import {EventsOff, EventsOn} from '../../wailsjs/runtime'
-import {RefreshCircle, RefreshCircleSharp, RefreshOutline, SparklesOutline} from "@vicons/ionicons5";
+import html2canvas from "html2canvas";
+import {RefreshCircle, RefreshCircleSharp, RefreshOutline, SparklesOutline, StopCircleOutline} from "@vicons/ionicons5";
 import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref, watch} from 'vue'
 import {useMessage} from 'naive-ui'
 import {MdPreview} from 'md-editor-v3'
@@ -34,16 +35,18 @@ const aiModal = ref({
   show: false,
   loading: false,
   title: '',
-  content: '',
+  blocks: [{q: '', a: ''}], // 多轮解读块：q 为追问内容（首轮为空），a 为 AI 回答
   rawItem: null,
+  recordId: 0, // 解读记录 ID（news_ai_interpretation.id），追问入库用
 })
 let aiStreamActive = ref(false)
+const followUpInput = ref('')
 const darkTheme = ref(false)
 const mdPreviewTheme = computed(() => darkTheme.value ? 'dark' : 'light')
 const aiScrollbarRef = ref(null)
 
-// 流式输出自动滚动到底部
-watch(() => aiModal.value.content, () => {
+// 流式输出自动滚动到底部（任一块内容增长时触发）
+watch(() => aiModal.value.blocks.map(b => b.a.length).join(','), () => {
   nextTick(() => {
     const sb = aiScrollbarRef.value
     if (sb) {
@@ -92,14 +95,12 @@ onMounted(() => {
     }
     if (msg && (msg.content || msg.reasoning_content || msg.extraContent)) {
       aiModal.value.loading = false
-      if (msg.content) {
-        aiModal.value.content += msg.content
-      }
-      if (msg.reasoning_content) {
-        aiModal.value.content += msg.reasoning_content
-      }
-      if (msg.extraContent) {
-        aiModal.value.content += msg.extraContent
+      let delta = ''
+      if (msg.content) delta += msg.content
+      if (msg.reasoning_content) delta += msg.reasoning_content
+      if (msg.extraContent) delta += msg.extraContent
+      if (delta && aiModal.value.blocks.length > 0) {
+        aiModal.value.blocks[aiModal.value.blocks.length - 1].a += delta
       }
     }
   })
@@ -113,6 +114,64 @@ onBeforeUnmount(() => {
 let configsLoaded = false
 let pendingItem = null
 
+// 手动中止当前解读流
+function abortNewsAI() {
+  AbortNewsAI().catch(() => {})
+  aiStreamActive.value = false
+  aiModal.value.loading = false
+  const blocks = aiModal.value.blocks
+  if (blocks.length > 0 && blocks[blocks.length - 1].a) {
+    blocks[blocks.length - 1].a += "\n\n> ⚠️ 已手动中止"
+  }
+}
+
+// 组装首轮用户消息（与后端 newsAIUserMessage 保持一致，用于追问历史重建）
+function composeNewsMessage(item) {
+  let s = "请解读以下资讯：\n"
+  if (headerTitle) s += "【来源】" + headerTitle + "\n"
+  if (item?.dataTime) s += "【时间】" + item.dataTime + "\n"
+  if (item?.title) s += "【标题】" + item.title + "\n"
+  s += "【正文】" + (item?.content || '')
+  return s
+}
+
+// 由 blocks 重建多轮对话历史（交替 user/assistant，不含 system）
+function buildFollowUpHistory() {
+  const blocks = aiModal.value.blocks
+  const history = [{role: 'user', content: composeNewsMessage(aiModal.value.rawItem)}]
+  blocks.forEach((b, i) => {
+    if (i === 0) {
+      history.push({role: 'assistant', content: b.a})
+    } else {
+      history.push({role: 'user', content: "请基于以上解读与对话，回答我的追问：\n" + b.q})
+      history.push({role: 'assistant', content: b.a})
+    }
+  })
+  return history
+}
+
+// 发送追问
+function sendFollowUp() {
+  const q = followUpInput.value.trim()
+  if (!q || aiStreamActive.value) return
+  if (!aiConfigId.value) {
+    message.error("请先在设置中配置AI模型")
+    return
+  }
+  followUpInput.value = ''
+  aiModal.value.blocks.push({q: q, a: ''})
+  aiStreamActive.value = true
+  aiModal.value.loading = true
+  InterpretNewsFollowUpStream(aiModal.value.recordId || 0, q, JSON.stringify(buildFollowUpHistory()), aiConfigId.value).catch(err => {
+    aiStreamActive.value = false
+    aiModal.value.loading = false
+    const errMsg = err?.message || err || "未知错误"
+    message.error("追问请求失败: " + errMsg)
+    const blocks = aiModal.value.blocks
+    if (blocks.length > 0) blocks[blocks.length - 1].a = "❌ 追问请求失败: " + errMsg
+  })
+}
+
 function interpretNews(item) {
   if (!aiConfigId.value) {
     if (!configsLoaded) {
@@ -121,29 +180,167 @@ function interpretNews(item) {
         show: true,
         loading: true,
         title: item.title || item.content?.substring(0, 40) || '',
-        content: '',
+        blocks: [{q: '', a: ''}],
         rawItem: item,
+        recordId: 0,
       }
       return
     }
     message.error("请先在设置中配置AI模型")
     return
   }
-  aiStreamActive.value = true
   const title = item.title || item.content?.substring(0, 40) || ''
+  // 优先加载已入库的历史解读与追问；没有历史记录则自动发起新解读
+  GetNewsAIHistory(item.title || '', headerTitle, item.dataTime || '', item.content || '').then(history => {
+    if (history && history.interpretation && (history.interpretation.answer || (history.followUps && history.followUps.length > 0))) {
+      aiModal.value = {
+        show: true,
+        loading: false,
+        title: title,
+        blocks: [
+          {q: '', a: history.interpretation.answer || ''},
+          ...(history.followUps || []).map(fu => ({q: fu.question, a: fu.answer || ''})),
+        ],
+        rawItem: item,
+        recordId: history.interpretation.ID || 0,
+      }
+      return
+    }
+    startNewsAIStream(item, title)
+  }).catch(() => {
+    // 查询历史失败时降级为直接发起新解读
+    startNewsAIStream(item, title)
+  })
+}
+
+// 发起新的解读流
+function startNewsAIStream(item, title) {
+  aiStreamActive.value = true
   aiModal.value = {
     show: true,
     loading: true,
     title: title,
-    content: '',
+    blocks: [{q: '', a: ''}],
     rawItem: item,
+    recordId: 0,
   }
-  InterpretNewsStream(item.title || '', item.content || '', headerTitle, item.dataTime || '', aiConfigId.value).catch(err => {
+  InterpretNewsStream(item.title || '', item.content || '', headerTitle, item.dataTime || '', aiConfigId.value).then(record => {
+    // 解读记录 ID（流开始时已落库），用于关联追问入库
+    if (record && record.ID) {
+      aiModal.value.recordId = record.ID
+    }
+  }).catch(err => {
     aiStreamActive.value = false
     aiModal.value.loading = false
     const errMsg = err?.message || err || "未知错误"
     message.error("AI解读请求失败: " + errMsg)
-    aiModal.value.content = "❌ AI解读请求失败: " + errMsg
+    aiModal.value.blocks[0].a = "❌ AI解读请求失败: " + errMsg
+  })
+}
+
+// 重新解读：忽略已入库历史，强制发起新的解读流
+function reInterpret() {
+  const item = aiModal.value.rawItem
+  if (!item || aiStreamActive.value) return
+  startNewsAIStream(item, aiModal.value.title)
+}
+
+// ==================== 导出与分享 ====================
+const aiContentRef = ref(null)
+
+// 构建导出/分享用的完整 Markdown 文本（解读 + 全部追问）
+function buildExportMarkdown() {
+  const item = aiModal.value.rawItem || {}
+  let s = `# ${aiModal.value.title}\n\n`
+  const meta = []
+  if (headerTitle) meta.push(`来源：${headerTitle}`)
+  if (item.dataTime) meta.push(`时间：${item.dataTime}`)
+  if (meta.length > 0) s += `> ${meta.join(' | ')}\n\n---\n\n`
+  aiModal.value.blocks.forEach((b, i) => {
+    if (i === 0) {
+      s += b.a + '\n\n'
+    } else {
+      s += `**追问：** ${b.q}\n\n${b.a}\n\n`
+    }
+  })
+  s += '---\n\n以上内容由 go-stock AI 解读生成，仅供参考，不构成投资建议。\n\n'
+  s += '[go-stock - AI赋能股票分析](https://github.com/ArvinLovegood/go-stock)\n'
+  return s
+}
+
+// 导出 Markdown 文件（系统保存对话框）
+function saveNewsMarkdown() {
+  SaveNewsAIMarkdown(aiModal.value.title, buildExportMarkdown()).then(result => {
+    if (result && result.includes('已保存至')) {
+      message.success(result)
+    } else {
+      message.info(result || '已取消保存')
+    }
+  }).catch(err => {
+    message.error('导出Markdown失败: ' + (err?.message ?? err))
+  })
+}
+
+// 导出图片：对解读内容区整体截图（含追问），展开父级滚动限制后恢复
+function saveNewsImage() {
+  const element = aiContentRef.value
+  if (!element) {
+    message.error('无法找到解读内容')
+    return
+  }
+  const savedStyles = []
+  let el = element.parentElement
+  while (el && el !== document.body) {
+    const style = getComputedStyle(el)
+    if (style.overflow === 'hidden' || style.overflowY === 'hidden' || style.overflowY === 'auto' || style.overflowY === 'scroll') {
+      savedStyles.push({el, overflow: el.style.overflow, overflowY: el.style.overflowY, height: el.style.height, maxHeight: el.style.maxHeight})
+      el.style.overflow = 'visible'
+      el.style.overflowY = 'visible'
+      el.style.height = 'auto'
+      el.style.maxHeight = 'none'
+    }
+    el = el.parentElement
+  }
+  const restore = () => {
+    savedStyles.forEach(({el, overflow, overflowY, height, maxHeight}) => {
+      el.style.overflow = overflow
+      el.style.overflowY = overflowY
+      el.style.height = height
+      el.style.maxHeight = maxHeight
+    })
+  }
+  nextTick(async () => {
+    const isDark = document.documentElement.getAttribute('theme-mode') === 'dark'
+    try {
+      const canvas = await html2canvas(element, {
+        useCORS: true,
+        scale: 2,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: isDark ? '#1e1e1e' : '#ffffff'
+      })
+      restore()
+      const dataUrl = canvas.toDataURL('image/png')
+      const base64 = dataUrl.replace(/^data:image\/png;base64,/, '')
+      const result = await SaveImage(aiModal.value.title, base64)
+      if (result && !result.includes('异常') && !result.includes('无法') && !result.includes('取消')) {
+        message.success('已导出为 PNG 图片：' + result)
+      } else {
+        message.info(result || '导出取消')
+      }
+    } catch (e) {
+      restore()
+      message.error('导出图片失败: ' + (e?.message ?? e))
+    }
+  })
+}
+
+// 分享解读内容到项目社区
+function shareNews() {
+  ShareText(buildExportMarkdown(), aiModal.value.title).then(result => {
+    message.info(result || '分享失败')
+  }).catch(err => {
+    message.error('分享失败: ' + (err?.message ?? err))
   })
 }
 </script>
@@ -215,26 +412,52 @@ function interpretNews(item) {
         <n-text depth="3" style="font-size: 12px">{{ headerTitle }}</n-text>
       </template>
       <n-spin :show="aiModal.loading">
-        <n-scrollbar ref="aiScrollbarRef" style="max-height: 60vh" v-if="aiModal.content">
-          <MdPreview :model-value="aiModal.content" :theme="mdPreviewTheme" preview-theme="github"
-                     :code-foldable="false" class="ai-news-md" style="background: transparent"/>
+        <n-scrollbar ref="aiScrollbarRef" style="max-height: 60vh" v-if="aiModal.blocks.some(b => b.a)">
+          <div ref="aiContentRef" style="padding: 2px 4px">
+            <div v-for="(b, i) in aiModal.blocks" :key="i" style="margin-bottom: 12px">
+              <n-alert v-if="b.q" type="info" :bordered="false" style="padding: 6px 10px; font-size: 12.5px">
+                <b>追问：</b>{{ b.q }}
+              </n-alert>
+              <MdPreview :model-value="b.a" :theme="mdPreviewTheme" preview-theme="github"
+                         :code-foldable="false" class="ai-news-md" style="background: transparent"/>
+            </div>
+          </div>
         </n-scrollbar>
         <n-empty v-else description="AI 正在解读，请稍候…（首次响应可能需要几秒）" style="padding: 60px 0"/>
       </n-spin>
+      <!-- 追问输入：仅在已有回答且未在流式输出中时显示 -->
+      <div v-if="!aiStreamActive && aiModal.blocks.some(b => b.a)" style="margin-top: 10px">
+        <n-input v-model:value="followUpInput" type="textarea" size="small" round
+                 placeholder="针对这条资讯追问，如：相关板块哪些个股最受益？（Enter 发送，Shift+Enter 换行）"
+                 maxlength="500" :disabled="aiModal.loading" :autosize="{minRows: 2, maxRows: 6}"
+                 @keydown.enter.prevent="sendFollowUp"/>
+        <n-space justify="end" style="margin-top: 6px">
+          <n-button size="small" type="primary" :loading="aiModal.loading" @click="sendFollowUp">追问</n-button>
+        </n-space>
+      </div>
       <template #footer>
         <n-space justify="space-between" align="center" :wrap="false">
           <n-space :size="8" align="center" :wrap="false">
+            <template v-if="aiModal.blocks.some(b => b.a) && !aiStreamActive">
+              <n-button size="tiny" text type="primary" @click="saveNewsImage">导出图片</n-button>
+              <n-button size="tiny" text type="primary" @click="saveNewsMarkdown">Markdown</n-button>
+              <n-button size="tiny" text type="primary" @click="shareNews">分享</n-button>
+              <n-divider vertical/>
+            </template>
             <n-text depth="3" style="font-size: 12px; white-space: nowrap">模型</n-text>
             <n-select v-model:value="aiConfigId" :options="aiConfigs" label-field="name" value-field="ID"
                       size="small" style="width: 260px" placeholder="选择AI模型"/>
           </n-space>
           <n-space :size="8" :wrap="false">
             <n-text depth="3" style="font-size: 12px">仅供参考，不构成投资建议</n-text>
-            <n-button size="small" v-if="!aiStreamActive" @click="interpretNews(aiModal.rawItem)">
+            <n-button size="small" v-if="!aiStreamActive" @click="reInterpret">
               重新解读
             </n-button>
-            <n-button size="small" v-else :loading="true" type="primary" ghost>
-              解读中
+            <n-button size="small" v-else type="warning" @click="abortNewsAI">
+              <template #icon>
+                <n-icon :component="StopCircleOutline" size="15"/>
+              </template>
+              停止
             </n-button>
             <n-button size="small" type="primary" @click="aiModal.show = false">关闭</n-button>
           </n-space>
