@@ -454,32 +454,43 @@ function shareNews() {
         </n-space>
       </div>
       <template #footer>
-        <n-space justify="space-between" align="center" :wrap="false">
-          <n-space :size="8" align="center" :wrap="false">
-            <template v-if="aiModal.blocks.some(b => b.a) && !aiStreamActive">
-              <n-button size="tiny" text type="primary" @click="saveNewsImage">导出图片</n-button>
-              <n-button size="tiny" text type="primary" @click="saveNewsMarkdown">Markdown</n-button>
-              <n-button size="tiny" text type="primary" @click="shareNews">分享</n-button>
-              <n-divider vertical/>
-            </template>
-            <n-text depth="3" style="font-size: 12px; white-space: nowrap">模型</n-text>
-            <n-select v-model:value="aiConfigId" :options="aiConfigs" label-field="name" value-field="ID"
-                      size="small" style="width: 260px" placeholder="选择AI模型"/>
+        <n-flex vertical :size="10">
+          <!-- 第一行：导出/分享（左） + 重新解读/关闭（右） -->
+          <n-space justify="space-between" align="center" :wrap="false">
+            <n-space :size="4" align="center" :wrap="false">
+              <n-button size="tiny" text type="primary" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsImage">
+                导出图片
+              </n-button>
+              <n-button size="tiny" text type="primary" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsMarkdown">
+                Markdown
+              </n-button>
+              <n-button size="tiny" text type="primary" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNews">
+                分享
+              </n-button>
+            </n-space>
+            <n-space :size="8" :wrap="false">
+              <n-button size="small" v-if="!aiStreamActive" @click="reInterpret">
+                重新解读
+              </n-button>
+              <n-button size="small" v-else type="warning" @click="abortNewsAI">
+                <template #icon>
+                  <n-icon :component="StopCircleOutline" size="15"/>
+                </template>
+                停止
+              </n-button>
+              <n-button size="small" type="primary" @click="aiModal.show = false">关闭</n-button>
+            </n-space>
           </n-space>
-          <n-space :size="8" :wrap="false">
-            <n-text depth="3" style="font-size: 12px">仅供参考，不构成投资建议</n-text>
-            <n-button size="small" v-if="!aiStreamActive" @click="reInterpret">
-              重新解读
-            </n-button>
-            <n-button size="small" v-else type="warning" @click="abortNewsAI">
-              <template #icon>
-                <n-icon :component="StopCircleOutline" size="15"/>
-              </template>
-              停止
-            </n-button>
-            <n-button size="small" type="primary" @click="aiModal.show = false">关闭</n-button>
+          <!-- 第二行：模型选择（左） + 免责声明（右） -->
+          <n-space justify="space-between" align="center" :wrap="false">
+            <n-space :size="8" align="center" :wrap="false">
+              <n-text depth="3" style="font-size: 12px; white-space: nowrap">模型</n-text>
+              <n-select v-model:value="aiConfigId" :options="aiConfigs" label-field="name" value-field="ID"
+                        size="small" style="width: 260px" placeholder="选择AI模型"/>
+            </n-space>
+            <n-text depth="3" style="font-size: 11px; white-space: nowrap">仅供参考，不构成投资建议</n-text>
           </n-space>
-        </n-space>
+        </n-flex>
       </template>
     </n-modal>
   </n-list>
