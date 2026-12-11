@@ -457,14 +457,14 @@ function shareNews() {
         <n-flex vertical :size="10">
           <!-- 第一行：导出/分享（左） + 重新解读/关闭（右） -->
           <n-space justify="space-between" align="center" :wrap="false">
-            <n-space :size="4" align="center" :wrap="false">
-              <n-button size="tiny" text type="primary" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsImage">
+            <n-space :size="8" align="center" :wrap="false">
+              <n-button size="small" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsImage">
                 导出图片
               </n-button>
-              <n-button size="tiny" text type="primary" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsMarkdown">
+              <n-button size="small" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsMarkdown">
                 Markdown
               </n-button>
-              <n-button size="tiny" text type="primary" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNews">
+              <n-button size="small" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNews">
                 分享
               </n-button>
             </n-space>
