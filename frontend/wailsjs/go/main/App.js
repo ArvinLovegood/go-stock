@@ -1490,12 +1490,12 @@ export function SaveImage(arg1, arg2) {
   return window['go']['main']['App']['SaveImage'](arg1, arg2);
 }
 
-export function SaveNewsAIMarkdown(arg1, arg2) {
-  return window['go']['main']['App']['SaveNewsAIMarkdown'](arg1, arg2);
-}
-
 export function SaveKeyDepartments(arg1) {
   return window['go']['main']['App']['SaveKeyDepartments'](arg1);
+}
+
+export function SaveNewsAIMarkdown(arg1, arg2) {
+  return window['go']['main']['App']['SaveNewsAIMarkdown'](arg1, arg2);
 }
 
 export function SaveSignalRecords(arg1) {

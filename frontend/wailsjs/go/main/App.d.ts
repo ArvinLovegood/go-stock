@@ -753,9 +753,9 @@ export function SaveHotMoneySeats(arg1:data.HotMoneySeatFile):Promise<void>;
 
 export function SaveImage(arg1:string,arg2:string):Promise<string>;
 
-export function SaveNewsAIMarkdown(arg1:string,arg2:string):Promise<string>;
-
 export function SaveKeyDepartments(arg1:Array<string>):Promise<string>;
+
+export function SaveNewsAIMarkdown(arg1:string,arg2:string):Promise<string>;
 
 export function SaveSignalRecords(arg1:Array<models.SignalRecord>):Promise<string>;
 

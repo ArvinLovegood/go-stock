@@ -293,33 +293,50 @@ function saveNewsImage() {
   while (el && el !== document.body) {
     const style = getComputedStyle(el)
     if (style.overflow === 'hidden' || style.overflowY === 'hidden' || style.overflowY === 'auto' || style.overflowY === 'scroll') {
-      savedStyles.push({el, overflow: el.style.overflow, overflowY: el.style.overflowY, height: el.style.height, maxHeight: el.style.maxHeight})
+      savedStyles.push({el, overflow: el.style.overflow, overflowY: el.style.overflowY, height: el.style.height, maxHeight: el.style.maxHeight, scrollTop: el.scrollTop})
       el.style.overflow = 'visible'
       el.style.overflowY = 'visible'
       el.style.height = 'auto'
       el.style.maxHeight = 'none'
+      // 重置滚动位置：html2canvas 克隆文档保留 scrollTop，否则顶部内容会被裁掉
+      el.scrollTop = 0
     }
     el = el.parentElement
   }
   const restore = () => {
-    savedStyles.forEach(({el, overflow, overflowY, height, maxHeight}) => {
+    savedStyles.forEach(({el, overflow, overflowY, height, maxHeight, scrollTop}) => {
       el.style.overflow = overflow
       el.style.overflowY = overflowY
       el.style.height = height
       el.style.maxHeight = maxHeight
+      el.scrollTop = scrollTop
     })
   }
   nextTick(async () => {
-    const isDark = document.documentElement.getAttribute('theme-mode') === 'dark'
     try {
+      // 明暗主题检测：md-editor-v3 暗色主题在组件根上设置 data-theme="dark"，
+      // 找不到根元素时回退为按实际文字亮度判断（theme-mode 属性并非全局设置，不可靠）：
+      // 文字亮度高说明是暗色主题（浅色文字），背景应铺深色，否则浅色文字会隐形
+      const mdRoot = element.querySelector('.md-editor')
+      let isDark = mdRoot?.getAttribute('data-theme') === 'dark'
+      if (!isDark && !mdRoot) {
+        const previewEl = element.querySelector('.md-editor-preview') || element
+        const rgb = (getComputedStyle(previewEl).color.match(/\d+/g) || []).map(Number)
+        const luminance = rgb.length >= 3 ? 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] : 0
+        isDark = luminance > 140
+      }
+      const bg = isDark ? '#1e1e1e' : '#ffffff'
+      const savedBg = element.style.background
+      element.style.background = bg
       const canvas = await html2canvas(element, {
         useCORS: true,
         scale: 2,
         allowTaint: true,
         logging: false,
-        backgroundColor: isDark ? '#1e1e1e' : '#ffffff'
+        backgroundColor: bg
       })
       restore()
+      element.style.background = savedBg
       const dataUrl = canvas.toDataURL('image/png')
       const base64 = dataUrl.replace(/^data:image\/png;base64,/, '')
       const result = await SaveImage(aiModal.value.title, base64)
@@ -330,6 +347,7 @@ function saveNewsImage() {
       }
     } catch (e) {
       restore()
+      element.style.background = ''
       message.error('导出图片失败: ' + (e?.message ?? e))
     }
   })
