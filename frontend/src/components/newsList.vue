@@ -451,7 +451,7 @@ function shareNews() {
                  maxlength="500" :disabled="aiModal.loading" :autosize="{minRows: 2, maxRows: 6}"
                  style="flex: 1"
                  @keydown.enter.prevent="sendFollowUp"/>
-        <n-button size="small" type="primary" style="height: 100%" :loading="aiModal.loading" @click="sendFollowUp">追问</n-button>
+        <n-button size="small" type="primary" style="height: auto" :loading="aiModal.loading" @click="sendFollowUp">追问</n-button>
       </div>
       <template #footer>
         <n-flex vertical :size="10">
