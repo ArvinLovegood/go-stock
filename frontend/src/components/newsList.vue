@@ -443,33 +443,33 @@ function shareNews() {
         </n-scrollbar>
         <n-empty v-else description="AI 正在解读，请稍候…（首次响应可能需要几秒）" style="padding: 60px 0"/>
       </n-spin>
-      <!-- 追问输入：仅在已有回答且未在流式输出中时显示 -->
-      <div v-if="!aiStreamActive && aiModal.blocks.some(b => b.a)" style="margin-top: 10px">
+      <!-- 追问输入：仅在已有回答且未在流式输出中时显示；按钮固定在输入框右侧并与之等高 -->
+      <div v-if="!aiStreamActive && aiModal.blocks.some(b => b.a)"
+           style="margin-top: 10px; display: flex; align-items: stretch; gap: 8px">
         <n-input v-model:value="followUpInput" type="textarea" size="small" round
                  placeholder="针对这条资讯追问，如：相关板块哪些个股最受益？（Enter 发送，Shift+Enter 换行）"
                  maxlength="500" :disabled="aiModal.loading" :autosize="{minRows: 2, maxRows: 6}"
+                 style="flex: 1"
                  @keydown.enter.prevent="sendFollowUp"/>
-        <n-space justify="end" style="margin-top: 6px">
-          <n-button size="small" type="primary" :loading="aiModal.loading" @click="sendFollowUp">追问</n-button>
-        </n-space>
+        <n-button size="small" type="primary" style="height: 100%" :loading="aiModal.loading" @click="sendFollowUp">追问</n-button>
       </div>
       <template #footer>
         <n-flex vertical :size="10">
           <!-- 第一行：导出/分享（左） + 重新解读/关闭（右） -->
           <n-space justify="space-between" align="center" :wrap="false">
             <n-space :size="8" align="center" :wrap="false">
-              <n-button size="small" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsImage">
+              <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsImage">
                 导出图片
               </n-button>
-              <n-button size="small" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsMarkdown">
+              <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsMarkdown">
                 Markdown
               </n-button>
-              <n-button size="small" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNews">
+              <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNews">
                 分享
               </n-button>
             </n-space>
             <n-space :size="8" :wrap="false">
-              <n-button size="small" v-if="!aiStreamActive" @click="reInterpret">
+              <n-button size="small" type="info" v-if="!aiStreamActive" @click="reInterpret">
                 重新解读
               </n-button>
               <n-button size="small" v-else type="warning" @click="abortNewsAI">
