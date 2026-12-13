@@ -2797,10 +2797,9 @@ watch(activeDataSource, () => setupPoll())
                 + 关注
               </NButton>
             </NDropdown>
-            <NTooltip :delay="500">
+            <NTooltip v-if="isFollowed" :delay="500">
               <template #trigger>
                 <NButton
-                  v-if="isFollowed"
                   size="tiny"
                   type="success"
                   :loading="followLoading"
