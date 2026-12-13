@@ -33,14 +33,13 @@ import {
   WindowReload,
   WindowUnfullscreen
 } from '../../wailsjs/runtime'
-import {Add, ChatboxOutline, CreateOutline} from '@vicons/ionicons5'
+import {Add, CreateOutline} from '@vicons/ionicons5'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 // preview.css相比style.css少了编辑器那部分样式
 //import 'md-editor-v3/lib/preview.css';
 
 import { AsyncExportPDF as ExportPDF } from '../utils/mdEditorAsync';
 
-import vueDanmaku from 'vue3-danmaku'
 import {keys, padStart} from "lodash";
 import {useRoute, useRouter} from 'vue-router'
 import MoneyTrend from "./moneyTrend.vue";
@@ -52,7 +51,6 @@ import {renderMarkdown} from '../markdown';
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
 import { resolveStockName } from "./kline/stockName";
 import { getEffectiveVip } from '../utils/vipStatus'
-import { createDanmuSocket } from '../utils/danmuSocket'
 // 从 stock.vue 拆分出的子模块（composables / 纯函数工具）
 import { useTdxTransaction } from './stock/useTdxTransaction'
 import { useFeishiChart } from './stock/useFeishiChart'
@@ -76,9 +74,7 @@ function openUnusualProfile(row) {
   unusualProfileRef.value?.open({stockCode: code, stockName: name})
 }
 
-const danmus = ref([])
-const ws = ref(null)
-const dialog = useDialog()
+const dialog = useDialog();
 const toolbars = [0];
 
 const upColor = '#ec0000';
@@ -176,7 +172,6 @@ const data = reactive({
   openAiEnable: false,
   loading: true,
   analysisStatus: "",
-  enableDanmu: false,
   darkTheme: false,
   changePercent: 0
 })
@@ -607,9 +602,6 @@ onBeforeMount(() => {
     if (result.openAiEnable) {
       data.openAiEnable = true
     }
-    if (result.enableDanmu) {
-      data.enableDanmu = true
-    }
     if (result.darkTheme) {
       data.darkTheme = true
     }
@@ -834,22 +826,10 @@ onMounted(() => {
     icon.value = res.icon
     refreshEffectiveVip()
   })
-  // 创建弹幕 WebSocket 连接（断线自动重连）
-  ws.value = createDanmuSocket(
-    (event) => {
-      if (data.enableDanmu) {
-        danmus.value.push(event.data);
-      }
-    },
-    (error) => {
-      console.error('WebSocket 错误:', error);
-    }
-  );
 })
 onBeforeUnmount(() => {
   // //console.log(`the component is now unmounted.`)
   //clearInterval(ticker.value)
-  ws.value.close()
   message.destroyAll()
   notify.destroyAll()
   clearInterval(feishiInterval.value)
@@ -916,13 +896,6 @@ function removeMonitor(code, name, key) {
   })
 }
 
-
-function SendDanmu() {
-  //danmus.value.push(data.name)
-  //console.log("SendDanmu",data.name)
-  //console.log("SendDanmu-readyState", ws.value.readyState)
-  ws.value.send(data.name)
-}
 
 // 在线搜索防抖（用于场内 ETF 等本地缓存未覆盖的标的）
 let stockSearchTimer = null
@@ -1630,7 +1603,7 @@ function getHeight() {
 }
 
 window.onerror = function (msg, source, lineno, colno, error) {
-  // 将错误信息发送给后端
+  // 将错误信息发送给后端（仅传可序列化的原始字段，响应式对象会导致 JSON 循环引用报错）
   EventsEmit("frontendError", {
     page: "stock.vue",
     message: msg,
@@ -1638,12 +1611,6 @@ window.onerror = function (msg, source, lineno, colno, error) {
     lineno: lineno,
     colno: colno,
     error: error ? error.stack : null,
-    data: data,
-    results: results,
-    followList: followList,
-    stockList: stockList,
-    stocks: stocks,
-    formModel: formModel,
   });
   message.error("发生错误:" + msg)
   return true;
@@ -1685,15 +1652,6 @@ watch(modalShow6, (newVal) => {
 </script>
 
 <template>
-  <vue-danmaku v-model:danmus="danmus" useSlot
-               style="height:100px; width:100%;z-index: 9;position:absolute; top: 400px; pointer-events: none;">
-    <template v-slot:dm="{ index, danmu }">
-      <n-gradient-text type="info">
-        <n-icon :component="ChatboxOutline"/>
-        {{ danmu }}
-      </n-gradient-text>
-    </template>
-  </vue-danmaku>
   <n-tabs class="stock-page-tabs" type="card" style="--wails-draggable:no-drag"
           :style="{ '--stock-tab-nav-bg': tabNavBgColor }"
           addable :data-currentGroupId="currentGroupId"
@@ -1927,10 +1885,6 @@ watch(modalShow6, (newVal) => {
         </template>
         <span>输入股票名称/代码关键词开始吧~~~</span>
       </n-popover>
-
-      <n-button type="info" @click="SendDanmu" v-if="data.enableDanmu">
-        <n-icon :component="ChatboxOutline"/> &nbsp;发送弹幕
-      </n-button>
     </n-input-group>
     <!--    </n-card>-->
   </div>

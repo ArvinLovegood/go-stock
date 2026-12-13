@@ -30,8 +30,7 @@
     "vue": "^3.5.33",
     "vue-codemirror": "^6.1.1",
     "vue-json-pretty": "^2.6.0",
-    "vue-router": "^4.6.4",
-    "vue3-danmaku": "^1.6.7"
+    "vue-router": "^4.6.4"
   },
   "devDependencies": {
     "@tdesign-vue-next/auto-import-resolver": "^0.1.6",

@@ -1,18 +1,14 @@
 <script setup>
 import {h, onBeforeMount, onBeforeUnmount, onMounted, reactive, ref, computed, watch} from "vue";
-import {Add, ChatboxOutline, RefreshOutline} from "@vicons/ionicons5";
+import {Add, RefreshOutline} from "@vicons/ionicons5";
 import {NButton, NEllipsis, NText, useMessage, NTag, NModal, NDataTable, NPopover, NIcon} from "naive-ui";
 import { GetConfig, GetVersionInfo, OpenURL } from '../../wailsjs/go/main/SystemService'
 import { FollowFund, GetFollowedFundPaged, GetfundList, UnFollowFund, GetFundHistoryNetValue, GetFundTop10Holdings } from '../../wailsjs/go/main/StockService';
 import {Environment} from "../../wailsjs/runtime";
-import vueDanmaku from 'vue3-danmaku'
 import FundKlineChart from "./FundKlineChart.vue";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
-import { createDanmuSocket } from "../utils/danmuSocket";
 
-const danmus = ref([])
-const ws = ref(null)
 const icon = ref(null)
 const message = useMessage()
 const chartModalShow = ref(false)
@@ -47,7 +43,6 @@ const data = reactive({
   airesult: "",
   openAiEnable: false,
   loading: true,
-  enableDanmu: false,
 })
 
 const followList = ref([])
@@ -131,7 +126,6 @@ const netValueColumns = computed(() => {
 onBeforeMount(() => {
   GetConfig().then(result => {
     if (result.openAiEnable) data.openAiEnable = true
-    if (result.enableDanmu) data.enableDanmu = true
     if (result.darkTheme) darkTheme.value = true
   })
   loadFollowedFunds()
@@ -141,13 +135,6 @@ onMounted(() => {
   GetVersionInfo().then((res) => {
     icon.value = res.icon
   })
-
-  ws.value = createDanmuSocket(
-    (event) => {
-      if (data.enableDanmu) danmus.value.push(event.data)
-    },
-    (error) => { console.error('WebSocket 错误:', error) }
-  )
 
   ticker.value = setInterval(() => {
     refreshAllFunds()
@@ -163,7 +150,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   clearInterval(ticker.value)
   clearInterval(countdownTimer.value)
-  if (ws.value) ws.value.close()
   message.destroyAll()
 })
 
@@ -181,10 +167,6 @@ function manualRefresh() {
 
 function preloadHoldings() {
   loadCurrentPageHoldings()
-}
-
-function SendDanmu() {
-  ws.value.send(data.name)
 }
 
 function AddFund() {
@@ -334,14 +316,6 @@ function blinkBorder(findId) {
 </script>
 
 <template>
-  <vue-danmaku v-model:danmus="danmus" useSlot style="height:100px; width:100%;z-index: 9;position:absolute; top: 400px; pointer-events: none;">
-    <template v-slot:dm="{ danmu }">
-      <n-gradient-text type="info">
-        <n-icon :component="ChatboxOutline"/>{{ danmu }}
-      </n-gradient-text>
-    </template>
-  </vue-danmaku>
-
   <n-divider style="margin: 4px 0 8px 0"/>
 
   <n-input
@@ -540,9 +514,6 @@ function blinkBorder(findId) {
         </template>
         <span>输入基金名称/代码关键词开始吧~~~</span>
       </n-popover>
-      <n-button type="info" @click="SendDanmu" v-if="data.enableDanmu">
-        <n-icon :component="ChatboxOutline"/>&nbsp;发送弹幕
-      </n-button>
     </n-input-group>
   </div>
 </template>

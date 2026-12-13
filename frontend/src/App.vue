@@ -35,6 +35,7 @@ import { RestartApp } from '../wailsjs/go/main/SystemService'
 import { IsTradingTime, IsHKTradingTime, IsUSTradingTime } from '../wailsjs/go/main/MarketService'
 import { AnalyzeSentiment } from '../wailsjs/go/main/AgentService';
 import FloatingAiAssistant from "./components/FloatingAiAssistant.vue";
+import DanmuChatDrawer from "./components/DanmuChatDrawer.vue";
 import FloatingAgentAssistant from "./components/FloatingAgentAssistant.vue";
 import SignalMonitorPanel from "./components/SignalMonitorPanel.vue";
 import {Dragon, Fire, FirefoxBrowser, Gripfire, Robot} from "@vicons/fa";
@@ -1775,6 +1776,7 @@ onMounted(() => {
             >
 <!--              <FloatingAiAssistant />-->
               <FloatingAgentAssistant />
+              <DanmuChatDrawer />
               <!-- 信号监控面板在 custom 编译中保留（面板内部自行隐藏 OKX 双池页签与自动交易流水）；
                    普通编译完整显示 -->
               <SignalMonitorPanel />
