@@ -1,15 +1,7 @@
 <script setup>
 import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue'
 import {
-  AddConcept,
-  AddGroup,
-  AddStockConcept,
-  AddStockGroup,
-  Follow,
   GetAiConfigs,
-  GetAIResponseResult,
-  GetAllGroupStocks,
-  GetAllStockConcepts,
   GetConceptList,
   GetConfig,
   GetEffectiveSponsorVip,
@@ -20,13 +12,7 @@ import {
   GetStockConceptsByStockCode,
   GetStockList,
   GetVersionInfo,
-  InitializeGroupSort,
-  NewChatStream,
   OpenURL,
-  RemoveConcept,
-  RemoveGroup,
-  RemoveStockConcept,
-  RemoveStockGroup,
   RestartAsAdmin,
   SaveAIResponseResult,
   SendDingDingMessageByType,
@@ -35,10 +21,7 @@ import {
   SetStockAICron,
   SetStockSort,
   SetTradingPrice,
-  UnFollow,
-  UpdateConcept,
-  UpdateGroup,
-  UpdateGroupSort
+  UnFollow
 } from '../../wailsjs/go/main/App'
 import {
   NAvatar,
@@ -94,6 +77,9 @@ import { useDailyKlineChart } from './stock/useDailyKlineChart'
 import { useHolderData } from './stock/useHolderData'
 import { useAiResultExport } from './stock/useAiResultExport'
 import { toEastMoneyCode, fromEastMoneyCode } from './stock/eastmoneyCode'
+import { useDraggableTabs } from './stock/useDraggableTabs'
+import { useGroupManager } from './stock/useGroupManager'
+import { useAiAnalysis } from './stock/useAiAnalysis'
 
 const route = useRoute()
 const router = useRouter()
@@ -582,113 +568,27 @@ const allTableColumns = [
 ]
 
 const showPopover = ref(false)
-// 拖拽相关变量
-const dragSourceIndex = ref(null)
-const dragTargetIndex = ref(null)
+// —— 以下子模块从 stock.vue 拆分至 components/stock/ 目录（composables）——
+const { initDraggableTabs, cleanupDraggableTabs } = useDraggableTabs({ groupList, message })
 
-// 拖拽处理函数
-function handleTabDragStart(event, name) {
-  // "全部"标签（name=0）不应该触发拖拽
-  if (name === 0) {
-    event.preventDefault();
-    return;
-  }
-  dragSourceIndex.value = name;
-  event.dataTransfer.effectAllowed = 'move';
-  event.target.classList.add('tab-dragging');
-}
+const {
+  addTabModel, addTabPane, addConceptModel, addConceptPane, renameTabPane, renameModel,
+  followGroupOptions, setGroupOptions, setConceptOptions,
+  fetchGroupList, refreshCodeToGroups, refreshCodeToConcepts,
+  handleFollowSelect, saveTabPane, saveConceptPane,
+  openRenameGroup, saveRenameGroup, handleSetGroupSelect, renderSetGroupLabel,
+  handleSetConceptSelect, renderSetConceptLabel,
+  addTab, updateTab, delTab, delStockGroup,
+} = useGroupManager({
+  groupList, conceptList, codeToGroupNames, codeToGroupIds, codeToConceptNames, codeToConceptIds,
+  currentGroupId, stocks, followList, tableGroupFilter, showPopover, pendingAddStockConcept,
+  data, message, dialog, route,
+  monitor, loadFollowStocks,
+})
 
-
-function handleTabDragOver(event) {
-  event.preventDefault()
-  event.dataTransfer.dropEffect = 'move'
-}
-
-function handleTabDragEnter(event, name) {
-  event.preventDefault();
-  // "全部"标签（name=0）不应该作为拖拽目标
-  if (name > 0) {
-    dragTargetIndex.value = name;
-    if (event.target.classList) {
-      // 查找最近的标签元素并添加高亮样式
-      let tabElement = event.target.closest('.n-tabs-tab');
-      if (tabElement) {
-        tabElement.classList.add('tab-drag-over');
-      }
-    }
-  }
-}
-
-function handleTabDragLeave(event) {
-  // 查找最近的标签元素并移除高亮样式
-  let tabElement = event.target.closest('.n-tabs-tab')
-  if (tabElement && tabElement.classList) {
-    tabElement.classList.remove('tab-drag-over')
-  }
-  // 不要重置 dragTargetIndex，因为可能会在元素间快速移动
-}
-
-function handleTabDrop(event) {
-  event.preventDefault();
-
-  // 移除所有高亮样式
-  const tabs = document.querySelectorAll('.n-tabs-tab');
-  if(!tabs || tabs.length === 0){
-    return
-  }
-  tabs.forEach(tab => {
-    tab.classList.remove('tab-drag-over');
-  });
-
-  if (dragSourceIndex.value !== null && dragTargetIndex.value !== null &&
-      dragSourceIndex.value !== dragTargetIndex.value) {
-
-    // 确保索引有效（排除"全部"选项卡）
-    if (dragSourceIndex.value > 0 && dragTargetIndex.value > 0) {
-      // 查找源分组和目标分组
-      const sourceGroup = groupList.value.find(g => g.ID === dragSourceIndex.value);
-      const targetGroup = groupList.value.find(g => g.ID === dragTargetIndex.value);
-
-      if (sourceGroup && targetGroup) {
-        // 计算新的位置序号（使用目标分组的sort值）
-        const newSortPosition = targetGroup.sort;
-
-        // 调用后端API更新组排序
-        UpdateGroupSort(sourceGroup.ID, newSortPosition).then(result => {
-          if (result) {
-            message.success('分组排序更新成功');
-            // 重新获取分组列表以更新界面
-            GetGroupList().then(result => {
-              groupList.value = result;
-            });
-          } else {
-            message.error('分组排序更新失败');
-          }
-        }).catch(error => {
-          message.error('分组排序更新失败: ' + error.message);
-        });
-      }
-    }
-  }
-
-  // 重置状态
-  dragSourceIndex.value = null;
-  dragTargetIndex.value = null;
-}
-
-function handleTabDragEnd(event) {
-  // 移除所有高亮样式
-  const tabs = document.querySelectorAll('.n-tabs-tab')
-  if(!tabs || tabs.length === 0){
-    return
-  }
-  tabs.forEach(tab => {
-    tab.classList.remove('tab-drag-over', 'tab-dragging')
-  })
-
-  dragSourceIndex.value = null
-  dragTargetIndex.value = null
-}
+const { aiReCheckStock, aiCheckStock } = useAiAnalysis({
+  data, aiAnalysisTimeout, enableTools, thinkingMode, modalShow4, message,
+})
 
 onBeforeMount(() => {
   GetGroupList().then(result => {
@@ -963,55 +863,6 @@ onMounted(() => {
     }
   );
 })
-// 清理拖拽事件监听器
-// 清理拖拽事件监听器
-function cleanupDraggableTabs() {
-  const tabs = document.querySelectorAll('.n-tabs-tab');
-  if(!tabs || tabs.length === 0){
-    return
-  }
-  tabs.forEach((tab) => {
-    // 移除所有可能的拖拽事件监听器
-    tab.removeEventListener('dragstart', handleTabDragStart);
-    tab.removeEventListener('dragover', handleTabDragOver);
-    tab.removeEventListener('dragenter', handleTabDragEnter);
-    tab.removeEventListener('dragleave', handleTabDragLeave);
-    tab.removeEventListener('drop', handleTabDrop);
-    tab.removeEventListener('dragend', handleTabDragEnd);
-    // 移除draggable属性
-    tab.removeAttribute('draggable');
-  });
-}
-
-// 初始化可拖拽选项卡
-function initDraggableTabs() {
-  // 移除之前可能添加的事件监听器
-  cleanupDraggableTabs();
-
-  // 添加拖拽事件监听器到选项卡元素
-  setTimeout(() => {
-    const tabs = document.querySelectorAll('.n-tabs-tab');
-    if(!tabs || tabs.length === 0){
-      return
-    }
-    tabs.forEach((tab, index) => {
-      const dataIndex = tab.getAttribute('data-name');
-      const name = parseInt(dataIndex);
-
-      // 只为分组标签（name > 0）添加拖拽功能
-      if (name > 0) {
-        tab.setAttribute('draggable', 'true');
-        tab.addEventListener('dragstart', (e) => handleTabDragStart(e, name));
-        tab.addEventListener('dragover', handleTabDragOver);
-        tab.addEventListener('dragenter', (e) => handleTabDragEnter(e, name));
-        tab.addEventListener('dragleave', handleTabDragLeave);
-        tab.addEventListener('drop', handleTabDrop);
-        tab.addEventListener('dragend', handleTabDragEnd);
-      }
-    });
-  }, 100);
-}
-
 onBeforeUnmount(() => {
   // //console.log(`the component is now unmounted.`)
   //clearInterval(ticker.value)
@@ -1066,168 +917,6 @@ function isTradingTime() {
   }
   return false;
 }
-
-// 添加一个获取分组列表的函数，用于处理初始化逻辑
-function fetchGroupList() {
-  InitializeGroupSort().then(initResult => {
-    if (initResult) {
-      GetGroupList().then(result => {
-        groupList.value = result
-        if (route.query.groupId) {
-          message.success("切换分组:" + route.query.groupName)
-          currentGroupId.value = Number(route.query.groupId)
-        }
-      })
-    } else {
-      message.error("初始化分组序号失败")
-    }
-  })
-}
-
-// 刷新「股票代码 -> 所属分组名/ID 数组」映射，供「全部」标签页表格分组列与分组筛选使用。
-// 一次拉取全量 group_stock_info（含 GroupInfo），前端按 stockCode 聚合。
-function refreshCodeToGroups() {
-  GetAllGroupStocks().then(list => {
-    const nameMap = new Map()
-    const idMap = new Map()
-    if (Array.isArray(list)) {
-      for (const gs of list) {
-        const code = gs.stockCode
-        if (!code) continue
-        const gname = gs.groupInfo && gs.groupInfo.name ? gs.groupInfo.name : ''
-        const gid = gs.groupInfo && gs.groupInfo.ID ? gs.groupInfo.ID : 0
-        if (gname && gid) {
-          if (!nameMap.has(code)) nameMap.set(code, [])
-          nameMap.get(code).push({ id: gid, name: gname })
-        }
-        if (gid) {
-          if (!idMap.has(code)) idMap.set(code, [])
-          idMap.get(code).push(gid)
-        }
-      }
-    }
-    codeToGroupNames.value = nameMap
-    codeToGroupIds.value = idMap
-  }).catch(err => { console.error("GetAllGroupStocks error:", err) })
-}
-
-// 刷新「股票代码 -> 所属概念名/ID 数组」映射，供「全部」标签页表格概念列与概念筛选使用。
-// 一次拉取全量 stock_concept_relation（含 ConceptInfo），前端按 stockCode 聚合。
-function refreshCodeToConcepts() {
-  GetAllStockConcepts().then(list => {
-    const nameMap = new Map()
-    const idMap = new Map()
-    if (Array.isArray(list)) {
-      for (const cs of list) {
-        const code = cs.stockCode
-        if (!code) continue
-        const cname = cs.conceptInfo && cs.conceptInfo.name ? cs.conceptInfo.name : ''
-        const cid = cs.conceptInfo && cs.conceptInfo.ID ? cs.conceptInfo.ID : 0
-        if (cname && cid) {
-          if (!nameMap.has(code)) nameMap.set(code, [])
-          nameMap.get(code).push({ id: cid, name: cname })
-        }
-        if (cid) {
-          if (!idMap.has(code)) idMap.set(code, [])
-          idMap.get(code).push(cid)
-        }
-      }
-    }
-    codeToConceptNames.value = nameMap
-    codeToConceptIds.value = idMap
-  }).catch(err => { console.error("GetAllStockConcepts error:", err) })
-}
-
-// 关注时的分组选择下拉选项（参考形态选股 allStockList.vue）
-const followGroupOptions = computed(() => {
-  const opts = [{label: '默认（不分组）', key: 0}]
-  groupList.value.forEach(g => opts.push({label: g.name, key: g.ID}))
-  opts.push({type: 'divider', key: 'divider'})
-  opts.push({label: '新建分组', key: 'new'})
-  return opts
-})
-
-// 「设置分组」下拉选项：分组列表 + 分隔符 + 新建分组（与关注下拉一致，复用 new 流程）
-const setGroupOptions = computed(() => {
-  const opts = []
-  groupList.value.forEach(g => opts.push({label: g.name, key: g.ID}))
-  opts.push({type: 'divider', key: 'divider'})
-  opts.push({label: '新建分组', key: 'new'})
-  return opts
-})
-
-// 「设置概念」下拉选项：概念列表 + 分隔符 + 新建概念（概念不产生页签）
-const setConceptOptions = computed(() => {
-  const opts = []
-  conceptList.value.forEach(c => opts.push({label: c.name, key: c.ID}))
-  opts.push({type: 'divider', key: 'divider'})
-  opts.push({label: '新建概念', key: 'new'})
-  return opts
-})
-
-// 新建分组后待关注的股票（null 表示非关注流程打开的分组弹窗）
-const pendingFollow = ref(null)
-// 「设置分组」时新建分组后待加入的股票（null 表示非设置分组流程打开的分组弹窗）
-const pendingAddStockGroup = ref(null)
-
-function groupNameById(id) {
-  const g = groupList.value.find(item => item.ID === id)
-  return g ? g.name : ''
-}
-
-function handleFollowSelect(key) {
-  if (key === 'new') {
-    if (!data?.code) {
-      message.error("请输入有效股票代码")
-      showPopover.value = true
-      return
-    }
-    pendingFollow.value = {code: data.code, name: data.name}
-    addTabModel.value = {name: '', sort: 1}
-    addTabPane.value = true
-    return
-  }
-  doFollowStock(Number(key))
-}
-
-// 关注并加入分组（groupId=0 表示不分组），参考形态选股 doFollow
-function doFollowStock(groupId) {
-  if (!data?.code) {
-    message.error("请输入有效股票代码")
-    showPopover.value = true
-    return
-  }
-  if (stocks.value.includes(data.code)) {
-    message.error("已经关注了")
-    return
-  }
-  Follow(data.code).then(result => {
-    if (result === "关注成功") {
-      // 后端 Follow 把 us 前缀归一化为 gb_，前端 stocks 数组需同步
-      if (data.code.startsWith("us")) {
-        data.code = "gb_" + data.code.replace("us", "").toLowerCase()
-      }
-      stocks.value.push(data.code)
-      message.success(groupId > 0 ? `已关注，并加入分组「${groupNameById(groupId)}」` : '关注成功')
-      // 加入分组（code 用 gb_ 格式，与后端 followed_stock.stock_code 一致）
-      if (groupId > 0) {
-        AddStockGroup(groupId, data.code).then(() => {
-          GetGroupList().then(gList => { groupList.value = gList })
-          // 刷新「全部」标签页表格的分组列映射
-          refreshCodeToGroups()
-          if (currentGroupId.value === groupId) {
-            updateTab(currentGroupId.value)
-          }
-        }).catch(err => message.error('加入分组失败: ' + (err?.message || err)))
-      }
-      GetFollowList(currentGroupId.value).then(result => { followList.value = result })
-      monitor()
-    } else {
-      message.error(result)
-    }
-  }).catch(err => message.error('关注失败: ' + (err?.message || err)))
-}
-
 
 function removeMonitor(code, name, key) {
   //console.log("removeMonitor",name,code,key)
@@ -1939,91 +1628,6 @@ function checkPriceLineAlerts(result) {
   }
 }
 
-function aiReCheckStock(stock, stockCode) {
-  if (!data.aiConfigId) {
-    message.error("请先选择AI模型配置")
-    return
-  }
-  // 清除之前的超时定时器
-  if (aiAnalysisTimeout.value) {
-    clearTimeout(aiAnalysisTimeout.value)
-    aiAnalysisTimeout.value = null
-  }
-  data.modelName = ""
-  data.airesult = ""
-  data.time = ""
-  data.name = stock
-  data.code = stockCode
-  data.loading = true
-  modalShow4.value = true
-  data.analysisStatus = "正在连接AI服务..."
-  message.loading("ai检测中...", {
-    duration: 0,
-  })
-  //
-
-  //message.info("sysPromptId:"+data.sysPromptId)
-  NewChatStream(stock, stockCode, data.question, data.aiConfigId, data.sysPromptId, enableTools.value,thinkingMode.value)
-    .catch(err => {
-      data.loading = false
-      data.analysisStatus = ""
-      message.destroyAll()
-      const errMsg = err?.message || err || "未知错误"
-      message.error("AI分析请求失败: " + errMsg)
-      data.airesult = "❌ AI分析请求失败: " + errMsg
-    })
-
-  // 设置超时兜底（5分钟）
-  aiAnalysisTimeout.value = setTimeout(() => {
-    if (data.loading) {
-      data.loading = false
-      data.analysisStatus = ""
-      message.destroyAll()
-      message.error("AI分析超时，请检查网络连接或AI服务配置")
-      if (!data.airesult) {
-        data.airesult = "❌ AI分析超时，请检查网络连接或AI服务配置是否正确。"
-      }
-    }
-    aiAnalysisTimeout.value = null
-  }, 5 * 60 * 1000)
-}
-
-function aiCheckStock(stock, stockCode) {
-  GetAIResponseResult(stockCode).then(result => {
-    if (result.content) {
-      data.modelName = result.modelName
-      data.chatId = result.chatId
-      data.question = result.question
-      data.name = stock
-      data.code = stockCode
-      data.loading = false
-      modalShow4.value = true
-      data.airesult = result.content
-      const date = new Date(result.CreatedAt);
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, '0');
-      const day = String(date.getDate()).padStart(2, '0');
-      const hours = String(date.getHours()).padStart(2, '0');
-      const minutes = String(date.getMinutes()).padStart(2, '0');
-      const seconds = String(date.getSeconds()).padStart(2, '0');
-      data.time = `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
-    } else {
-      data.modelName = ""
-      data.question = ""
-      data.airesult = ""
-      data.time = ""
-      data.name = stock
-      data.code = stockCode
-      data.loading = false
-      modalShow4.value = true
-      // message.loading("ai检测中...", {
-      //   duration: 0,
-      // })
-      // NewChatStream(stock, stockCode, "", data.sysPromptId)
-    }
-  })
-}
-
 function getTypeName(type) {
   switch (type) {
     case 1:
@@ -2061,249 +1665,6 @@ window.onerror = function (msg, source, lineno, colno, error) {
   message.error("发生错误:" + msg)
   return true;
 };
-
-const addTabModel = ref({
-  name: '',
-  sort: 1,
-})
-const addTabPane = ref(false)
-
-function addTab() {
-  addTabPane.value = true
-}
-
-function saveTabPane() {
-  AddGroup(addTabModel.value).then(result => {
-    message.info(result)
-    addTabPane.value = false
-    GetGroupList().then(gList => {
-      groupList.value = gList
-      // 通知 App.vue 菜单栏立即刷新分组子项
-      EventsEmit("groupListChanged")
-      // 若来自关注流程的新建分组，创建成功后执行关注+加分组
-      if (pendingFollow.value) {
-        const created = gList.find(g => g.name === addTabModel.value.name)
-        const pf = pendingFollow.value
-        pendingFollow.value = null
-        if (created) {
-          data.code = pf.code
-          data.name = pf.name
-          doFollowStock(created.ID)
-        }
-      }
-      // 若来自「设置分组」流程的新建分组，创建成功后把股票加入新分组
-      if (pendingAddStockGroup.value) {
-        const created = gList.find(g => g.name === addTabModel.value.name)
-        const ps = pendingAddStockGroup.value
-        pendingAddStockGroup.value = null
-        if (created) {
-          AddStockGroupInfo(created.ID, ps.code, ps.name)
-        }
-      }
-    })
-  })
-}
-
-// 概念标签：新建概念弹窗状态与保存逻辑（名称忽略大小写去重，复用已存在概念）
-const addConceptModel = ref({
-  name: '',
-  sort: 1,
-})
-const addConceptPane = ref(false)
-
-function saveConceptPane() {
-  const rawName = (addConceptModel.value.name || '').trim()
-  if (!rawName) {
-    message.warning('请输入概念名称')
-    return
-  }
-  // AddConcept 后端做大小写无关去重（幂等），成功后刷新列表
-  AddConcept({ name: rawName, sort: addConceptModel.value.sort }).then(result => {
-    message.info(result)
-    addConceptPane.value = false
-    GetConceptList().then(cList => {
-      conceptList.value = cList
-      // 若来自「设置概念」流程，把股票加入新建（或已存在同名）概念
-      if (pendingAddStockConcept.value) {
-        const ps = pendingAddStockConcept.value
-        pendingAddStockConcept.value = null
-        // 大小写无关查找，复用已存在概念（去重的关键）
-        const created = cList.find(c => (c.name || '').toLowerCase() === rawName.toLowerCase())
-        if (created) {
-          AddStockConceptInfo(created.ID, ps.code, ps.name)
-        }
-      }
-    })
-  }).catch(err => message.error('添加概念失败: ' + (err?.message || err)))
-}
-
-// 修改分组名称
-const renameTabPane = ref(false)
-const renameModel = reactive({id: 0, name: ''})
-
-function openRenameGroup() {
-  const g = groupList.value.find(item => item.ID === currentGroupId.value)
-  if (!g) {
-    message.warning('请先选择一个分组')
-    return
-  }
-  renameModel.id = g.ID
-  renameModel.name = g.name
-  renameTabPane.value = true
-}
-
-function saveRenameGroup() {
-  const newName = renameModel.name.trim()
-  if (!newName) {
-    message.warning('请输入分组名称')
-    return
-  }
-  UpdateGroup(renameModel.id, newName).then(result => {
-    message.info(result)
-    renameTabPane.value = false
-    GetGroupList().then(gList => {
-      groupList.value = gList
-      // 通知 App.vue 菜单栏立即刷新分组子项
-      EventsEmit("groupListChanged")
-    })
-  }).catch(err => message.error('修改失败: ' + (err?.message || err)))
-}
-
-function AddStockGroupInfo(groupId, code, name) {
-  // 注意：不要把 gb_ 前缀转成 us。后端 Follow 已把美股存为 gb_aapl（us→gb_ + ToLower），
-  // AddStockGroup 原样写入 group_stock_info.stock_code，GetFollowList(groupId) 再用该字段
-  // IN 匹配 followed_stock.stock_code。若转成 usaapl 会导致美股分组关联失败（卡片上看不到）。
-  AddStockGroup(groupId, code).then(result => {
-    message.info(result)
-    GetGroupList().then(gList => {
-      groupList.value = gList
-    })
-    // 刷新「全部」标签页表格的分组列映射
-    refreshCodeToGroups()
-    // 当前正处于目标分组时，刷新该分组，让新成员立即可见
-    if (currentGroupId.value === groupId) {
-      updateTab(currentGroupId.value)
-    }
-  }).catch(err => {
-    message.error('设置分组失败: ' + (err?.message || err))
-  })
-}
-
-// 「设置分组」下拉的统一选中处理：new → 打开新建分组弹窗（创建后把股票加入）；普通项 → 切换（未所属加入 / 已所属移出）
-function handleSetGroupSelect(groupId, stockCode, stockName) {
-  if (groupId === 'new') {
-    pendingAddStockGroup.value = {code: stockCode, name: stockName}
-    addTabModel.value = {name: '', sort: 1}
-    addTabPane.value = true
-    return
-  }
-  const belongSet = new Set(codeToGroupIds.value.get(stockCode) || [])
-  if (belongSet.has(groupId)) {
-    // 已所属该分组 → 移出（不切换页签，仅刷新映射）
-    RemoveStockGroup(stockCode, stockName, groupId).then(result => {
-      message.info(result)
-      refreshCodeToGroups()
-    })
-  } else {
-    AddStockGroupInfo(groupId, stockCode, stockName)
-  }
-}
-
-// 「设置分组」下拉的统一 option 渲染：new 项蓝色加 ➕；普通项右侧显示绿色 ✓（若已所属）
-function renderSetGroupLabel(option, stockCode) {
-  if (option.key === 'new') {
-    return h('div', {style: 'color:#2080f0; font-weight:bold;'}, '➕ 新建分组')
-  }
-  const belongSet = new Set(codeToGroupIds.value.get(stockCode) || [])
-  return h('div', {style: 'display:flex; justify-content:space-between; align-items:center; min-width:120px;'}, [
-    h('span', null, option.label),
-    belongSet.has(option.key) ? h('span', {style: 'color:#18a058; margin-left:8px; font-weight:bold;'}, '✓') : null
-  ])
-}
-
-// 把股票加入概念（概念不产生页签，仅刷新映射）
-function AddStockConceptInfo(conceptId, code, name) {
-  AddStockConcept(conceptId, code).then(result => {
-    message.info(result)
-    GetConceptList().then(cList => { conceptList.value = cList })
-    // 刷新「全部」标签页表格的概念列映射
-    refreshCodeToConcepts()
-  }).catch(err => {
-    message.error('设置概念失败: ' + (err?.message || err))
-  })
-}
-
-// 「设置概念」下拉的统一选中处理：new → 打开新建概念弹窗（创建后把股票加入）；普通项 → 切换（未所属加入 / 已所属移出）
-function handleSetConceptSelect(conceptId, stockCode, stockName) {
-  if (conceptId === 'new') {
-    pendingAddStockConcept.value = {code: stockCode, name: stockName}
-    addConceptModel.value = {name: '', sort: 1}
-    addConceptPane.value = true
-    return
-  }
-  const belongSet = new Set(codeToConceptIds.value.get(stockCode) || [])
-  if (belongSet.has(conceptId)) {
-    // 已所属该概念 → 移出
-    RemoveStockConcept(stockCode, stockName, conceptId).then(result => {
-      message.info(result)
-      refreshCodeToConcepts()
-    })
-  } else {
-    AddStockConceptInfo(conceptId, stockCode, stockName)
-  }
-}
-
-// 「设置概念」下拉的统一 option 渲染：new 项蓝色加 ➕；普通项右侧显示绿色 ✓（若已所属）
-function renderSetConceptLabel(option, stockCode) {
-  if (option.key === 'new') {
-    return h('div', {style: 'color:#2080f0; font-weight:bold;'}, '➕ 新建概念')
-  }
-  const belongSet = new Set(codeToConceptIds.value.get(stockCode) || [])
-  return h('div', {style: 'display:flex; justify-content:space-between; align-items:center; min-width:120px;'}, [
-    h('span', null, option.label),
-    belongSet.has(option.key) ? h('span', {style: 'color:#18a058; margin-left:8px; font-weight:bold;'}, '✓') : null
-  ])
-}
-
-function updateTab(name) {
-  const tabId= Number(name)
-  currentGroupId.value = tabId;
-  loadFollowStocks(tabId, true)
-}
-
-function delTab(groupId) {
-  let infos = groupList.value = groupList.value.filter(item => item.ID === Number(groupId))
-  dialog.create({
-    title: '删除分组',
-    type: 'warning',
-    content: '确定要删除[' + infos[0].name + ']分组吗？分组数据将不能恢复哟！',
-    positiveText: '确定',
-    negativeText: '取消',
-    onPositiveClick: () => {
-      RemoveGroup(Number(groupId)).then(result => {
-        message.info(result)
-        // 若「全部」标签页正在按被删分组筛选，重置为「全部分组」
-        if (tableGroupFilter.value === Number(groupId)) tableGroupFilter.value = 0
-        GetGroupList().then(result => {
-          groupList.value = result
-          // 通知 App.vue 菜单栏立即刷新分组子项
-          EventsEmit("groupListChanged")
-        })
-        // 分组删除后成员关系变化，刷新「全部」标签页表格的分组列映射
-        refreshCodeToGroups()
-      })
-    }
-  })
-}
-
-function delStockGroup(code, name, groupId) {
-  RemoveStockGroup(code, name, groupId).then(result => {
-    updateTab(groupId)
-    // 刷新「全部」标签页表格的分组列映射
-    refreshCodeToGroups()
-    message.info(result)
-  })
-}
 
 function searchNotice(stockCode) {
   router.push({
