@@ -5,7 +5,7 @@ import { nextTick, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue'
 import { NButton, NEmpty, NIcon, NInput, NTag, useThemeVars } from 'naive-ui'
 import { useMessage } from 'naive-ui'
 import { ChatboxOutline, CloseOutline } from '@vicons/ionicons5'
-import { GetConfig, OpenURL } from '../../wailsjs/go/main/SystemService'
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
 import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
 import { createDanmuSocket } from '../utils/danmuSocket'
 import { useEdgeTriggerDrag } from './useEdgeTriggerDrag'
@@ -29,6 +29,8 @@ const uploadingImg = ref(0)
 const IMG_MAX_SIZE = 8 * 1024 * 1024
 // 待发送图片（上传成功后的图床链接，输入框只显示缩略图，发送时随文字一并以链接形式入消息）
 const pendingImages = ref([])
+// 图片放大预览：抽屉内部弹出层（z-index 高于抽屉面板），点击空白处关闭
+const previewUrl = ref('')
 
 const statusText = { connecting: '连接中', open: '已连接', reconnecting: '重连中', closed: '未连接' }
 const statusType = { connecting: 'warning', open: 'success', reconnecting: 'warning', closed: 'default' }
@@ -172,7 +174,7 @@ function parseSegments(msgText) {
 }
 
 function openImage(url) {
-  OpenURL(url)
+  previewUrl.value = url
 }
 
 /** textarea 输入框：回车发送、Shift+回车换行 */
@@ -264,7 +266,7 @@ function onTriggerClick() {
 
       <div v-if="pendingImages.length" class="danmu-pending">
         <div v-for="(img, i) in pendingImages" :key="img.url" class="danmu-pending-item">
-          <img :src="img.url" class="danmu-pending-img" title="点击查看原图" @click="openImage(img.url)"/>
+          <img :src="img.url" class="danmu-pending-img" title="点击放大预览" @click="previewUrl = img.url"/>
           <NButton size="tiny" circle quaternary class="danmu-pending-remove"
                    title="移除" @click="pendingImages.splice(i, 1)">
             <template #icon>
@@ -284,6 +286,19 @@ function onTriggerClick() {
       </div>
     </div>
   </div>
+
+  <!-- 图片放大预览：抽屉内部弹出层，点击任意处关闭 -->
+  <Transition name="fade">
+    <div v-if="previewUrl" class="danmu-preview" @click="previewUrl = ''" title="点击关闭">
+      <img :src="previewUrl" class="danmu-preview-img" @click.stop/>
+      <NButton quaternary circle size="small" class="danmu-preview-close" title="关闭"
+               @click.stop="previewUrl = ''">
+        <template #icon>
+          <NIcon :component="CloseOutline"/>
+        </template>
+      </NButton>
+    </div>
+  </Transition>
 </template>
 
 <style scoped>
@@ -537,5 +552,33 @@ function onTriggerClick() {
 }
 .fade-enter-from, .fade-leave-to {
   opacity: 0;
+}
+
+/* 图片放大预览层：z-index 高于抽屉面板(9999) */
+.danmu-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  background: rgba(0, 0, 0, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+}
+.danmu-preview-img {
+  max-width: 92vw;
+  max-height: 88vh;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  cursor: default;
+  user-select: none;
+}
+.danmu-preview-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.4);
 }
 </style>
