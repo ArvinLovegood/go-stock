@@ -2582,11 +2582,9 @@ function pricePropToInputStr(v) {
 watch(
   () => [props.longEntryPrice, props.longStopLossPrice, props.longTakeProfitPrice, props.costPrice],
   ([e, s, t, c]) => {
-    console.log('[DEBUG props watch] triggered, e:', e, 's:', s, 't:', t, 'c:', c, 'candleSeries:', !!candleSeries)
     let needReleaseSuppress = false
     if (e !== undefined) {
       const se = pricePropToInputStr(e)
-      console.log('[DEBUG props watch] entry: propVal=', e, 'converted=', se, 'current longEntryStr=', longEntryStr.value)
       if (se !== longEntryStr.value) {
         suppressLongPriceEmit.value = true
         needReleaseSuppress = true
@@ -2623,11 +2621,9 @@ watch(
       })
     }
     const hasPrice = Number.isFinite(parseNumStr(longEntryStr.value)) || Number.isFinite(parseNumStr(longStopStr.value)) || Number.isFinite(parseNumStr(longTakeProfitStr.value)) || Number.isFinite(parseNumStr(longCostStr.value))
-    console.log('[DEBUG props watch] hasPrice:', hasPrice, 'showLongPosition:', showLongPosition.value)
     if (hasPrice) {
       showLongPosition.value = true
       nextTick(() => {
-        console.log('[DEBUG props watch] nextTick: calling syncLongPositionPriceLines, candleSeries:', !!candleSeries)
         syncLongPositionPriceLines()
       })
     }
@@ -2636,22 +2632,18 @@ watch(
 )
 
 watch(longEntryStr, (v) => {
-  console.log('[DEBUG longEntryStr watch] v:', v, 'suppress:', suppressLongPriceEmit.value, 'props.longEntryPrice:', props.longEntryPrice)
   if (suppressLongPriceEmit.value) return
   emit('update:longEntryPrice', v)
 })
 watch(longStopStr, (v) => {
-  console.log('[DEBUG longStopStr watch] v:', v, 'suppress:', suppressLongPriceEmit.value, 'props.longStopLossPrice:', props.longStopLossPrice)
   if (suppressLongPriceEmit.value) return
   emit('update:longStopLossPrice', v)
 })
 watch(longTakeProfitStr, (v) => {
-  console.log('[DEBUG longTakeProfitStr watch] v:', v, 'suppress:', suppressLongPriceEmit.value, 'props.longTakeProfitPrice:', props.longTakeProfitPrice)
   if (suppressLongPriceEmit.value) return
   emit('update:longTakeProfitPrice', v)
 })
 watch(longCostStr, (v) => {
-  console.log('[DEBUG longCostStr watch] v:', v, 'suppress:', suppressLongPriceEmit.value, 'props.costPrice:', props.costPrice)
   if (suppressLongPriceEmit.value) return
   emit('update:costPrice', v)
 })
