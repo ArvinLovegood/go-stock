@@ -131,10 +131,8 @@ import {
   NEmpty, NGradientText, NModal, NPagination, NSelect, NSpace, NTag, NTable, NText,
   useDialog, useMessage
 } from 'naive-ui'
-import {
-  CreatePromptBacktestTask, DeletePromptBacktestTask, GetAiConfigs, GetPromptBacktestPicks,
-  GetPromptBacktestTaskDetail, GetPromptBacktestTaskList, GetPromptTemplates
-} from '../../wailsjs/go/main/App'
+import { GetAiConfigs, GetPromptTemplates } from '../../wailsjs/go/main/AgentService'
+import { CreatePromptBacktestTask, DeletePromptBacktestTask, GetPromptBacktestPicks, GetPromptBacktestTaskDetail, GetPromptBacktestTaskList } from '../../wailsjs/go/main/StrategyService'
 import {EventsOn, EventsOff} from '../../wailsjs/runtime'
 import * as echarts from 'echarts'
 

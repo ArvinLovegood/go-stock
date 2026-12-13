@@ -121,11 +121,8 @@
 import {ref, h, onMounted, computed} from 'vue'
 import {useMessage} from 'naive-ui'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
-import {
-  GetConfig, GetUserProfile, SaveUserProfile, RelearnUserProfile, ClearUserProfile,
-  GetAgentFeedbackStats, ListAgentFeedback, GetUserProfileEnabled, SetUserProfileEnabled,
-  GetUserProfileUpdatedAt, GetProfileLearnAiConfigId, SetProfileLearnAiConfigId,
-} from "../../wailsjs/go/main/App"
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetUserProfile, SaveUserProfile, RelearnUserProfile, ClearUserProfile, GetAgentFeedbackStats, ListAgentFeedback, GetUserProfileEnabled, SetUserProfileEnabled, GetUserProfileUpdatedAt, GetProfileLearnAiConfigId, SetProfileLearnAiConfigId } from '../../wailsjs/go/main/AgentService'
 
 const message = useMessage()
 

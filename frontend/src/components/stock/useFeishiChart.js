@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import * as echarts from 'echarts'
-import { GetStockMinutePriceLineData } from '../../../wailsjs/go/main/App'
+import { GetStockMinutePriceLineData } from '../../../wailsjs/go/main/StockService'
 
 // 分时图（echarts 版）：showFsChart 渲染价格/成交量 + 10 秒轮询刷新（handleFeishi）
 export function useFeishiChart({ data, kLineChartRef2, modalShow2, message }) {

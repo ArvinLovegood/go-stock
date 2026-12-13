@@ -246,18 +246,7 @@ import {
   EyeOutline,
   LockClosedOutline
 } from '@vicons/ionicons5'
-import {
-  CreateMCPServer,
-  UpdateMCPServer,
-  DeleteMCPServer,
-  GetMCPServerByID,
-  GetMCPServerList,
-  EnableMCPServer,
-  TestMCPServer,
-  StartMCPOAuth,
-  GetMCPToolsByServerID,
-  GetAllMCPTools
-} from '../../wailsjs/go/main/App'
+import { CreateMCPServer, UpdateMCPServer, DeleteMCPServer, GetMCPServerByID, GetMCPServerList, EnableMCPServer, TestMCPServer, StartMCPOAuth, GetMCPToolsByServerID, GetAllMCPTools } from '../../wailsjs/go/main/AgentService'
 
 const message = useMessage()
 

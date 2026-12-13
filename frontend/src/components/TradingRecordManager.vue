@@ -1,18 +1,8 @@
 <script setup>
 import { h, onMounted, onUnmounted, ref, reactive, watch } from 'vue'
-import {
-  AddTradingRecord,
-  GetTradingRecordList,
-  GetTradingRecordStatistics,
-  UpdateTradingRecord,
-  DeleteTradingRecord,
-  CheckFrequentTrading,
-  GetAllStockInfoList,
-  GetStockRealTimePrice,
-  GetConfig,
-  ImportTradingRecordsFromExcel,
-  ExportTradingRecordTemplate
-} from '../../wailsjs/go/main/App'
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { AddTradingRecord, GetTradingRecordList, GetTradingRecordStatistics, UpdateTradingRecord, DeleteTradingRecord, CheckFrequentTrading, ImportTradingRecordsFromExcel, ExportTradingRecordTemplate } from '../../wailsjs/go/main/TradeService'
+import { GetAllStockInfoList, GetStockRealTimePrice } from '../../wailsjs/go/main/App'
 import {
   NButton,
   NDataTable,
@@ -38,7 +28,7 @@ import {
 import sparkLine from "./stockSparkLine.vue";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
-import { GetEffectiveSponsorVip } from '../../wailsjs/go/main/App'
+import { GetEffectiveSponsorVip } from '../../wailsjs/go/main/SystemService'
 import { getEffectiveVip } from '../utils/vipStatus'
 
 const message = useMessage()

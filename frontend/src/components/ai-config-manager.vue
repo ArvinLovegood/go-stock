@@ -1,7 +1,7 @@
 <script setup>
 import {computed, h, onMounted, ref} from "vue";
 import {useRouter} from "vue-router";
-import {GetAiConfigs, UpdateAiConfigs, FetchAiModels, FetchAiModelInfo} from "../../wailsjs/go/main/App";
+import { GetAiConfigs, UpdateAiConfigs, FetchAiModels, FetchAiModelInfo } from '../../wailsjs/go/main/AgentService';
 import {NButton, NSpace, NTag, useMessage} from "naive-ui";
 import {data} from "../../wailsjs/go/models";
 import {EventsEmit} from "../../wailsjs/runtime";

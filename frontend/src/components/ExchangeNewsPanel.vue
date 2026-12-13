@@ -3,7 +3,7 @@
 // 后端 FetchExchangeAnnouncements 双通道（直连优先 → 合约代理），国内直连受限时自动降级。
 import {computed, h, onBeforeMount, ref} from 'vue'
 import {NTooltip} from 'naive-ui'
-import {GetExchangeAnnouncements} from "../../wailsjs/go/main/App";
+import { GetExchangeAnnouncements } from '../../wailsjs/go/main/MarketService';
 import {BrowserOpenURL} from "../../wailsjs/runtime";
 
 const props = defineProps({

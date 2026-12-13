@@ -2,7 +2,7 @@
 // 币安 USDT-M 永续合约衍生指标面板：资金费率（当期 + 下次结算倒计时）、标记价/指数价/基差、
 // 未平仓量（OI）曲线、多空比曲线。数据来自 /fapi/v1/premiumIndex、/futures/data/* 等端点。
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import {GetBinanceFuturesDerivatives} from "../../wailsjs/go/main/App";
+import { GetBinanceFuturesDerivatives } from '../../wailsjs/go/main/MarketService';
 import * as echarts from "echarts";
 
 const props = defineProps({

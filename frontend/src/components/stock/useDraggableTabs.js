@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { GetGroupList, UpdateGroupSort } from '../../../wailsjs/go/main/App'
+import { GetGroupList, UpdateGroupSort } from '../../../wailsjs/go/main/StockService'
 
 // 分组标签页拖拽排序：HTML5 drag events + 后端 sort 持久化（"全部"标签 name=0 不可拖）
 export function useDraggableTabs({ groupList, message }) {

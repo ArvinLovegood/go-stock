@@ -29,7 +29,9 @@ import {
   StatsChartOutline, SwapHorizontalOutline,
   Wallet, WarningOutline, TimeOutline, SearchOutline, BookmarkOutline,
 } from '@vicons/ionicons5'
-import {AnalyzeSentiment, GetConfig, GetEffectiveSponsorVip, GetGroupList, GetVersionInfo, IsTradingTime, IsHKTradingTime, IsUSTradingTime, RestartApp} from "../wailsjs/go/main/App";
+import { GetConfig, GetEffectiveSponsorVip, GetVersionInfo } from '../wailsjs/go/main/SystemService'
+import { GetGroupList } from '../wailsjs/go/main/StockService'
+import { AnalyzeSentiment, IsTradingTime, IsHKTradingTime, IsUSTradingTime, RestartApp } from '../wailsjs/go/main/App';
 import FloatingAiAssistant from "./components/FloatingAiAssistant.vue";
 import FloatingAgentAssistant from "./components/FloatingAgentAssistant.vue";
 import SignalMonitorPanel from "./components/SignalMonitorPanel.vue";

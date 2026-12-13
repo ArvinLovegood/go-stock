@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref, watch} from "vue";
-import {GetBKConstituentStocks} from "../../wailsjs/go/main/App";
+import { GetBKConstituentStocks } from '../../wailsjs/go/main/App';
 
 // 板块/概念成分股弹窗：bkFundFlowChart 与 conceptFundFlowChart 共用
 const props = defineProps({

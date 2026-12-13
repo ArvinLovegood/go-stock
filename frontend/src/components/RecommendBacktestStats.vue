@@ -292,10 +292,7 @@
 <script setup>
 import {computed, h, onMounted, ref} from 'vue'
 import {NTag, NText, useNotification} from 'naive-ui'
-import {
-  RunRecommendBacktest, ListRecommendBacktest, ListRecommendBacktestByPrompt,
-  ListRecommendBacktestByTemplate, ListRecommendBacktestBySkill, GetRecommendBacktestStats
-} from '../../wailsjs/go/main/App'
+import { RunRecommendBacktest, ListRecommendBacktest, ListRecommendBacktestByPrompt, ListRecommendBacktestByTemplate, ListRecommendBacktestBySkill, GetRecommendBacktestStats } from '../../wailsjs/go/main/StrategyService'
 
 const notify = useNotification()
 

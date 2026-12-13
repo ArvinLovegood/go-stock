@@ -7,8 +7,9 @@
 // 板块概念异动统计（行业/概念，今日与近 N 日对比）→ 异动明细查询。
 import {computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import * as echarts from "echarts";
-import {GetTdxUnusualDashboard, GetTdxUnusualEventList, GetTdxUnusualTypeOptions} from "../../wailsjs/go/main/App";
-import {GetConfig, GetGroupList, Follow, AddStockGroup, AddGroup, GetTdxMinuteTimeData, GetAllTdxTransactionData} from "../../wailsjs/go/main/App";
+import { GetTdxUnusualDashboard, GetTdxUnusualEventList, GetTdxUnusualTypeOptions } from '../../wailsjs/go/main/App';
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetGroupList, Follow, AddStockGroup, AddGroup, GetTdxMinuteTimeData, GetAllTdxTransactionData } from '../../wailsjs/go/main/StockService';
 import {NButton, NDropdown, NIcon, NModal, NSpin, NTag, useMessage} from "naive-ui";
 import {AddOutline, FolderOpenOutline} from "@vicons/ionicons5";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";

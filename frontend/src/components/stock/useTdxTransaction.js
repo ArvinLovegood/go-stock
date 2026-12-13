@@ -1,17 +1,8 @@
 import { computed, h, nextTick, ref, watch } from 'vue'
 import { NTag } from 'naive-ui'
 import * as echarts from 'echarts'
-import {
-  GetAllTdxTransactionData,
-  GetHistoryTdxMinuteTimeData,
-  GetHistoryTdxTransactionData,
-  GetLatestTradingDay,
-  GetStockRealTimePrice,
-  GetTdxMinuteTimeData,
-  IsTradingDay,
-  RefreshAllTdxTransactionData,
-  RefreshHistoryTdxTransactionData
-} from '../../../wailsjs/go/main/App'
+import { GetAllTdxTransactionData, GetHistoryTdxMinuteTimeData, GetHistoryTdxTransactionData, GetTdxMinuteTimeData, RefreshAllTdxTransactionData, RefreshHistoryTdxTransactionData } from '../../../wailsjs/go/main/StockService'
+import { GetLatestTradingDay, GetStockRealTimePrice, IsTradingDay } from '../../../wailsjs/go/main/App'
 
 // gotdx 分时明细/成交明细弹窗：日期范围选择、单日/多日分时图、大单分档统计、
 // 各档位累计净流入折线图、实时价格轮询与成交明细自动刷新

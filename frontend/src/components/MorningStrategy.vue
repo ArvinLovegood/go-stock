@@ -6,10 +6,9 @@ import {
   NSelect, NSpace, NSpin, NTag, NTooltip, useMessage
 } from 'naive-ui'
 import {EventsEmit, EventsOff, EventsOn} from '../../wailsjs/runtime'
-import {
-  DeleteMorningStrategy, GenerateMorningStrategyNow, GetAiConfigs, GetConfig,
-  GetMorningStrategyByDate, GetMorningStrategyList, GetPromptTemplates
-} from '../../wailsjs/go/main/App'
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetAiConfigs, GetPromptTemplates } from '../../wailsjs/go/main/AgentService'
+import { DeleteMorningStrategy, GenerateMorningStrategyNow, GetMorningStrategyByDate, GetMorningStrategyList } from '../../wailsjs/go/main/StrategyService'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 
 const message = useMessage()

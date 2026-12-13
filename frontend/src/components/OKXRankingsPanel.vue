@@ -3,7 +3,7 @@
 // - 公共行情数据，无需交易密钥；后端统一缓存，模拟盘/实盘共用
 // - 仅在页签激活时轮询（60 秒），切走即暂停
 import {ref, watch, onBeforeUnmount} from 'vue'
-import {GetOKXRankings} from '../../wailsjs/go/main/App'
+import { GetOKXRankings } from '../../wailsjs/go/main/App'
 
 const props = defineProps<{ darkTheme: boolean; active: boolean }>()
 

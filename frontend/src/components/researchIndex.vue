@@ -1,6 +1,6 @@
 <script setup>
 import {computed, h, defineAsyncComponent, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref,reactive} from 'vue'
-import {GetAIResponseResultList} from "../../wailsjs/go/main/App";
+import { GetAIResponseResultList } from '../../wailsjs/go/main/App';
 import {NButton, NEllipsis, NText} from "naive-ui";
 import ResearchReport from "./researchReport.vue";
 import AiRecommendStocksList from "./aiRecommendStocksList.vue";

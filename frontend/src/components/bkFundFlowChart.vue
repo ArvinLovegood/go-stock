@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {onBeforeUnmount, onMounted, ref, watch, computed} from "vue";
-import {GetBKFundFlowListByDate, GetBKFundFlowTopListByDate, GetAllBKCodes, IsTradingDay, GetLatestTradingDay} from "../../wailsjs/go/main/App";
+import { GetBKFundFlowListByDate, GetBKFundFlowTopListByDate, GetAllBKCodes, IsTradingDay, GetLatestTradingDay } from '../../wailsjs/go/main/App';
 import BKConstituentsModal from "./BKConstituentsModal.vue";
 import * as echarts from "echarts";
 

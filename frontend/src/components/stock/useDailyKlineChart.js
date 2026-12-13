@@ -1,5 +1,5 @@
 import * as echarts from 'echarts'
-import { GetStockKLine } from '../../../wailsjs/go/main/App'
+import { GetStockKLine } from '../../../wailsjs/go/main/StockService'
 
 const upColor = '#ec0000';
 const downColor = '#00da3c';

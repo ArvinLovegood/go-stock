@@ -7,7 +7,7 @@
 // - 币安模拟盘 / 实盘：同一 BinanceTradingPanel 渲染两份实例，分别固定走币安测试网 / 实盘环境（与 OKX 同模式）。
 // 显隐由设置页「启用合约行情」开关控制（enableContracts）。
 import {onBeforeMount, ref} from 'vue'
-import {GetConfig} from '../../wailsjs/go/main/App'
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
 import BinanceFuturesList from './BinanceFuturesList.vue'
 import BinanceTradingPanel from './BinanceTradingPanel.vue'
 import OKXTradingPanel from './OKXTradingPanel.vue'

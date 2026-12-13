@@ -583,22 +583,8 @@ import {
   FlashOutline,
   TimeOutline
 } from '@vicons/ionicons5'
-import {
-  CreateCronTask,
-  UpdateCronTask,
-  DeleteCronTask,
-  GetCronTaskByID,
-  GetCronTaskList,
-  EnableCronTask,
-  ExecuteCronTaskNow,
-  GetCronTaskTypes,
-  ValidateCronExpr,
-  SearchCronTasks,
-  GetAiConfigs,
-  CalculateNextRunTime,
-  CalculateNextRunTimes,
-  GetPromptTemplates
-} from '../../wailsjs/go/main/App'
+import { GetAiConfigs, GetPromptTemplates } from '../../wailsjs/go/main/AgentService'
+import { CreateCronTask, UpdateCronTask, DeleteCronTask, GetCronTaskByID, GetCronTaskList, EnableCronTask, ExecuteCronTaskNow, GetCronTaskTypes, ValidateCronExpr, SearchCronTasks, CalculateNextRunTime, CalculateNextRunTimes } from '../../wailsjs/go/main/StrategyService'
 
 const message = useMessage()
 

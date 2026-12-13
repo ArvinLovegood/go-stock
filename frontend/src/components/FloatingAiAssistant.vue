@@ -314,7 +314,9 @@ import {
   ShareSocialOutline,
   ImageOutline
 } from '@vicons/ionicons5'
-import { AbortSummaryStockNews, GetAiAssistantSession, GetAiConfigs, GetConfig, GetEffectiveSponsorVip, GetPromptTemplates, GetVersionInfo, SaveAiAssistantSession, ShareText, SummaryStockNews } from '../../wailsjs/go/main/App'
+import { GetConfig, GetEffectiveSponsorVip, GetVersionInfo, ShareText } from '../../wailsjs/go/main/SystemService'
+import { AbortSummaryStockNews, SummaryStockNews } from '../../wailsjs/go/main/MarketService'
+import { GetAiAssistantSession, GetAiConfigs, GetPromptTemplates, SaveAiAssistantSession } from '../../wailsjs/go/main/AgentService'
 import { EventsOn, EventsOff } from '../../wailsjs/runtime'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 import html2canvas from 'html2canvas'

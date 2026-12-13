@@ -16,7 +16,8 @@ import {
   NButton, NEmpty, NFlex, NModal, NProgress, NSelect, NTag, NText, NTooltip, useMessage,
 } from 'naive-ui'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime'
-import { ExportTableToXLSX, GetConfig, GetMassZoneScanStatus, StartMassZoneScan, StopMassZoneScan } from '../../wailsjs/go/main/App'
+import { ExportTableToXLSX, GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetMassZoneScanStatus, StartMassZoneScan, StopMassZoneScan } from '../../wailsjs/go/main/MonitorService'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from './kline/useKlineModalFit'
 

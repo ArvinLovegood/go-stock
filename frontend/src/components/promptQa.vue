@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeMount, onMounted, ref, reactive} from 'vue'
-import {GetConfig, PromptPlazaRequest} from "../../wailsjs/go/main/App";
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService';
 import {useMessage, useDialog} from "naive-ui"
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 

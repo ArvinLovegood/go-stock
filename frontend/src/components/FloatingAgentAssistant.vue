@@ -549,20 +549,10 @@ import {
   EyeOffOutline,
   DownloadOutline
 } from '@vicons/ionicons5'
-import {
-  ListFilesystemSkills,
-  GetAiConfigs,
-  GetConfig,
-  GetFollowList,
-  GetPromptTemplates,
-  GetEffectiveSponsorVip,
-  SearchStock,
-  ShareText,
-  SaveImage,
-  SubmitAgentFeedback,
-  UploadImageToImageBed,
-  ExportSessionMarkdown
-} from '../../wailsjs/go/main/App'
+import { GetConfig, GetEffectiveSponsorVip, ShareText, SaveImage } from '../../wailsjs/go/main/SystemService'
+import { GetFollowList } from '../../wailsjs/go/main/StockService'
+import { ListFilesystemSkills, GetAiConfigs, GetPromptTemplates, SubmitAgentFeedback, UploadImageToImageBed } from '../../wailsjs/go/main/AgentService'
+import { SearchStock, ExportSessionMarkdown } from '../../wailsjs/go/main/App'
 import { models } from '../../wailsjs/go/models'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime'
 import html2canvas from 'html2canvas'

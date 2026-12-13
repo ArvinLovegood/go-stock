@@ -26,11 +26,8 @@
  * 返回结构与 GetEffectiveSponsorVip() 对齐（额外附 source 字段），各门控点判断逻辑无需改动。
  */
 
-import {
-  GetConfig,
-  GetEffectiveSponsorVip,
-  PromptPlazaRequest
-} from '../../wailsjs/go/main/App'
+import { GetConfig, GetEffectiveSponsorVip } from '../../wailsjs/go/main/SystemService'
+import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
 
 /** 单次联网校验的硬超时：绑定调用若挂起，不能让门控点无限等待 */
 const VIP_ONLINE_TIMEOUT_MS = 5000

@@ -20,23 +20,9 @@
  */
 import { reactive, watch } from 'vue'
 import { EventsOn } from '../../../wailsjs/runtime'
-import {
-  ClearSignalRecords,
-  GetConfig,
-  GetEffectiveSponsorVip,
-  GetOKXPositionListEnv,
-  GetSignalRecordPage,
-  GetSignalStats,
-  GetStockKLineWithFallback,
-  GetVersionInfo,
-  IsHKTradingTime,
-  IsTradingTime,
-  IsUSTradingTime,
-  GetSignalScanInterval,
-  SetSignalScanInterval,
-  NotifySignal,
-  SaveSignalRecords,
-} from '../../../wailsjs/go/main/App'
+import { GetConfig, GetEffectiveSponsorVip, GetVersionInfo } from '../../../wailsjs/go/main/SystemService'
+import { GetStockKLineWithFallback } from '../../../wailsjs/go/main/StockService'
+import { ClearSignalRecords, GetOKXPositionListEnv, GetSignalRecordPage, GetSignalStats, IsHKTradingTime, IsTradingTime, IsUSTradingTime, GetSignalScanInterval, SetSignalScanInterval, NotifySignal, SaveSignalRecords } from '../../../wailsjs/go/main/App'
 import { buySellPointsValues, temaTurnPointsValues, hullTurnPointsValues, BUY_SELL_MAX_SCORE, BUY_SELL_ROUTES } from './calc'
 import { runOkxTrendScan, scanOneTrend } from './okxTrendScanner'
 import { extractOHLCV } from './bars'

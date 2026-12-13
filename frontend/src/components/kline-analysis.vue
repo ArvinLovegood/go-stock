@@ -1,13 +1,8 @@
 <script setup>
-import {
-  GetStockList,
-  GetConfig,
-  GetEffectiveSponsorVip,
-  GetVersionInfo,
-  GetBinanceFuturesSymbols,
-  GetBitgetFuturesSymbols,
-  GetOkxInstruments,
-} from '../../wailsjs/go/main/App'
+import { GetConfig, GetEffectiveSponsorVip, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
+import { GetStockList } from '../../wailsjs/go/main/StockService'
+import { GetBinanceFuturesSymbols, GetBitgetFuturesSymbols } from '../../wailsjs/go/main/MarketService'
+import { GetOkxInstruments } from '../../wailsjs/go/main/App'
 import { EventsOn } from '../../wailsjs/runtime'
 import { pinyin } from 'pinyin-pro'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'

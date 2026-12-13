@@ -1,6 +1,7 @@
 <script setup>
 import {onBeforeMount, onBeforeUnmount, onMounted, ref, computed} from 'vue'
-import {GetConfig, GetTelegraphList, ReFleshTelegraphList} from "../../wailsjs/go/main/App";
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetTelegraphList, ReFleshTelegraphList } from '../../wailsjs/go/main/MarketService';
 import {EventsOff, EventsOn} from "../../wailsjs/runtime";
 import {format} from 'date-fns';
 import {zhCN} from 'date-fns/locale';

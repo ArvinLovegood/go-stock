@@ -1,21 +1,5 @@
 import { computed, h, reactive, ref } from 'vue'
-import {
-  AddConcept,
-  AddGroup,
-  AddStockConcept,
-  AddStockGroup,
-  Follow,
-  GetAllGroupStocks,
-  GetAllStockConcepts,
-  GetConceptList,
-  GetFollowList,
-  GetGroupList,
-  InitializeGroupSort,
-  RemoveGroup,
-  RemoveStockConcept,
-  RemoveStockGroup,
-  UpdateGroup
-} from '../../../wailsjs/go/main/App'
+import { AddConcept, AddGroup, AddStockConcept, AddStockGroup, Follow, GetAllGroupStocks, GetAllStockConcepts, GetConceptList, GetFollowList, GetGroupList, InitializeGroupSort, RemoveGroup, RemoveStockConcept, RemoveStockGroup, UpdateGroup } from '../../../wailsjs/go/main/StockService'
 import { EventsEmit } from '../../../wailsjs/runtime'
 
 // 分组/概念管理：分组 CRUD 与排序初始化、股票-分组/股票-概念归属映射刷新、

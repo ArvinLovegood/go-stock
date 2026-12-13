@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { GetBloombergMarketNews, OpenURL } from '../../wailsjs/go/main/App'
+import { OpenURL } from '../../wailsjs/go/main/SystemService'
+import { GetBloombergMarketNews } from '../../wailsjs/go/main/App'
 import { usePolling } from '../utils/usePolling'
 
 const items = ref([])

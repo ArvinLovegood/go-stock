@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { GetStockHolderNumData } from '../../../wailsjs/go/main/App'
+import { GetStockHolderNumData } from '../../../wailsjs/go/main/StockService'
 
 // 股东户数/筹码集中度：季度级低频数据，按自然月缓存到 localStorage（每月底报告期更新，跨月自动失效重拉）
 export function useHolderData(stocks) {

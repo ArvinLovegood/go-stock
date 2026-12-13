@@ -1,4 +1,4 @@
-import { GetAIResponseResult, NewChatStream } from '../../../wailsjs/go/main/App'
+import { GetAIResponseResult, NewChatStream } from '../../../wailsjs/go/main/AgentService'
 
 // AI 分析调用：发起流式分析（带 5 分钟超时兜底）与读取历史分析结果
 export function useAiAnalysis({ data, aiAnalysisTimeout, enableTools, thinkingMode, modalShow4, message }) {

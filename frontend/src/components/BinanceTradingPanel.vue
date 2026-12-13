@@ -11,21 +11,7 @@ import { createChart, CandlestickSeries, HistogramSeries, LineSeries, ColorType 
 import { emaFinite } from './kline/calc'
 import { priceDecimalsFor } from './kline/format'
 import { NButton, NTag, useMessage } from 'naive-ui'
-import {
-  GetBinanceTradingOverviewEnv,
-  GetBinanceCandleListEnv,
-  GetBinanceLeverageMapEnv,
-  GetBinanceWalletEnv,
-  GetBinanceAccountConfigVMEnv,
-  GetBinancePositionListEnv,
-  GetBinanceOpenOrdersEnv,
-  GetBinanceHistoryOrdersEnv,
-  GetBinanceFillsHistoryEnv,
-  SubmitBinanceOrderEnv,
-  RevokeBinanceOrderEnv,
-  CloseBinancePositionEnv,
-  SetBinanceLeverageEnv,
-} from '../../wailsjs/go/main/App'
+import { GetBinanceTradingOverviewEnv, GetBinanceCandleListEnv, GetBinanceLeverageMapEnv, GetBinanceWalletEnv, GetBinanceAccountConfigVMEnv, GetBinancePositionListEnv, GetBinanceOpenOrdersEnv, GetBinanceHistoryOrdersEnv, GetBinanceFillsHistoryEnv, SubmitBinanceOrderEnv, RevokeBinanceOrderEnv, CloseBinancePositionEnv, SetBinanceLeverageEnv } from '../../wailsjs/go/main/App'
 
 const props = defineProps({
   darkTheme: { type: Boolean, default: false },

@@ -1,6 +1,6 @@
 <script setup>
 import {reactive, ref, watch} from 'vue'
-import {PromptPlazaRequest} from "../../wailsjs/go/main/App"
+import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
 import {useMessage} from "naive-ui"
 
 /**

@@ -2,17 +2,8 @@
 import {h, onBeforeMount, onBeforeUnmount, onMounted, reactive, ref, computed, watch} from "vue";
 import {Add, ChatboxOutline, RefreshOutline} from "@vicons/ionicons5";
 import {NButton, NEllipsis, NText, useMessage, NTag, NModal, NDataTable, NPopover, NIcon} from "naive-ui";
-import {
-  FollowFund,
-  GetConfig,
-  GetFollowedFundPaged,
-  GetfundList,
-  GetVersionInfo,
-  OpenURL,
-  UnFollowFund,
-  GetFundHistoryNetValue,
-  GetFundTop10Holdings
-} from "../../wailsjs/go/main/App";
+import { GetConfig, GetVersionInfo, OpenURL } from '../../wailsjs/go/main/SystemService'
+import { FollowFund, GetFollowedFundPaged, GetfundList, UnFollowFund, GetFundHistoryNetValue, GetFundTop10Holdings } from '../../wailsjs/go/main/StockService';
 import {Environment} from "../../wailsjs/runtime";
 import vueDanmaku from 'vue3-danmaku'
 import FundKlineChart from "./FundKlineChart.vue";

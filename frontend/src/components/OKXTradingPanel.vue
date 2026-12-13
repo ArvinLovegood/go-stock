@@ -9,24 +9,8 @@ import { NButton, NSelect, NSwitch, NTag, useMessage } from 'naive-ui'
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, ColorType, createSeriesMarkers, LineStyle } from 'lightweight-charts'
 import { emaFinite, trixValues, emaLeadingNull } from './kline/calc'
 import { priceDecimalsFor } from './kline/format'
-import {
-  GetOKXTradingOverviewEnv,
-  GetOKXCandleList,
-  GetSignalRecordPage,
-  GetOKXInstTicker,
-  GetOKXWalletEnv,
-  GetOKXAccountConfigVMEnv,
-  GetOKXPositionListEnv,
-  GetOKXPositionTPSLEnv,
-  GetOKXOpenOrdersEnv,
-  GetOKXFillsHistoryEnv,
-  GetOKXHistoryOrdersEnv,
-  SubmitOKXOrderEnv,
-  RevokeOKXOrderEnv,
-  CloseOKXPositionEnv,
-  SetOKXLeverageEnv,
-  GetConfig,
-} from '../../wailsjs/go/main/App'
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetOKXTradingOverviewEnv, GetOKXCandleList, GetSignalRecordPage, GetOKXInstTicker, GetOKXWalletEnv, GetOKXAccountConfigVMEnv, GetOKXPositionListEnv, GetOKXPositionTPSLEnv, GetOKXOpenOrdersEnv, GetOKXFillsHistoryEnv, GetOKXHistoryOrdersEnv, SubmitOKXOrderEnv, RevokeOKXOrderEnv, CloseOKXPositionEnv, SetOKXLeverageEnv } from '../../wailsjs/go/main/App'
 import { BUY_SELL_SCORE_OPTIONS } from './kline/constants'
 import { AUTO_TREND_INTERVAL_OPTIONS, canUseSignalMonitor, okxMonitor, okxLiveMonitor, SIGNAL_INTERVAL_OPTIONS, SIGNAL_POOL_LIMIT } from './kline/signalMonitor'
 import { runOkxTrendScan, TREND_SCAN_MIN_SCORES } from './kline/okxTrendScanner'

@@ -1,28 +1,11 @@
 <script setup>
 import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue'
-import {
-  GetAiConfigs,
-  GetConceptList,
-  GetConfig,
-  GetEffectiveSponsorVip,
-  GetFollowList,
-  GetFollowStockInfos,
-  GetGroupList,
-  GetPromptTemplates,
-  GetStockConceptsByStockCode,
-  GetStockList,
-  GetVersionInfo,
-  OpenURL,
-  RestartAsAdmin,
-  SaveAIResponseResult,
-  SendDingDingMessageByType,
-  SetAlarmChangePercent,
-  SetCostPriceAndVolume,
-  SetStockAICron,
-  SetStockSort,
-  SetTradingPrice,
-  UnFollow
-} from '../../wailsjs/go/main/App'
+import { GetConfig, GetEffectiveSponsorVip, GetVersionInfo, OpenURL } from '../../wailsjs/go/main/SystemService'
+import { GetConceptList, GetFollowList, GetFollowStockInfos, GetGroupList, GetStockConceptsByStockCode, GetStockList, SetAlarmChangePercent, SetCostPriceAndVolume, SetStockSort, SetTradingPrice, UnFollow } from '../../wailsjs/go/main/StockService'
+import { GetAiConfigs, GetPromptTemplates, SaveAIResponseResult } from '../../wailsjs/go/main/AgentService'
+import { SetStockAICron } from '../../wailsjs/go/main/StrategyService'
+import { SendDingDingMessageByType } from '../../wailsjs/go/main/NotifyService'
+import { RestartAsAdmin } from '../../wailsjs/go/main/App'
 import {
   NAvatar,
   NButton,

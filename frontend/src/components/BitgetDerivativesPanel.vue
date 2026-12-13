@@ -3,7 +3,7 @@
 // 当前未平仓量（OI）、资金费率历史曲线。数据来自 /current-fund-rate、/funding-time、/open-interest、/history-fund-rate。
 // 说明：Bitget 美股永续不提供多空持仓比，也无 OI 历史端点，故本面板不含多空比曲线与 OI 历史曲线。
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import {GetBitgetFuturesDerivatives, GetBitgetFundingRateHistory} from "../../wailsjs/go/main/App";
+import { GetBitgetFuturesDerivatives, GetBitgetFundingRateHistory } from '../../wailsjs/go/main/MarketService';
 import * as echarts from "echarts";
 
 const props = defineProps({

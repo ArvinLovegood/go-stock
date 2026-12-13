@@ -1,4 +1,4 @@
-import { GetStockList } from '../../../wailsjs/go/main/App'
+import { GetStockList } from '../../../wailsjs/go/main/StockService'
 
 /**
  * 股票名称补全：只传代码没传名称时（如 AI 消息里点击代码打开 K 线），

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onBeforeMount, onUnmounted, ref} from 'vue'
-import {HotTopic, OpenURL} from "../../wailsjs/go/main/App";
+import { OpenURL } from '../../wailsjs/go/main/SystemService'
+import { HotTopic } from '../../wailsjs/go/main/App';
 import {Environment} from "../../wailsjs/runtime";
 const list  = ref([])
 const task =ref()

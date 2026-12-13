@@ -1,6 +1,8 @@
 <script setup>
 import {onBeforeMount, onBeforeUnmount, ref, computed, h, watch} from 'vue'
-import {GetConfig, GetUplimitHot, IsTradingTime, IsTradingDay, GetLatestTradingDay, GetStocksRealtimeQuotes} from "../../wailsjs/go/main/App";
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetStocksRealtimeQuotes } from '../../wailsjs/go/main/StockService'
+import { GetUplimitHot, IsTradingTime, IsTradingDay, GetLatestTradingDay } from '../../wailsjs/go/main/App';
 import {NButton, NText, NTag, NTooltip, NProgress, useMessage} from "naive-ui";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";

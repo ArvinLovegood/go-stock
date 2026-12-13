@@ -9,11 +9,9 @@ import {
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue"
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit"
 import sparkLine from "./stockSparkLine.vue"
-import {
-  GetDailyOperationPlanList, SaveDailyOperationPlan, DeleteDailyOperationPlan,
-  UpdateDailyOperationPlanStatus, UpdateDailyOperationPlanAlert, GetStockRealTimePrice,
-  GetTdxMinuteTimeData, GetAllTdxTransactionData, GetConfig
-} from "../../wailsjs/go/main/App"
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetTdxMinuteTimeData, GetAllTdxTransactionData } from '../../wailsjs/go/main/StockService'
+import { GetDailyOperationPlanList, SaveDailyOperationPlan, DeleteDailyOperationPlan, UpdateDailyOperationPlanStatus, UpdateDailyOperationPlanAlert, GetStockRealTimePrice } from '../../wailsjs/go/main/App'
 
 const message = useMessage()
 

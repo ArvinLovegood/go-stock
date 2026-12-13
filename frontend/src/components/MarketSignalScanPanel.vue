@@ -13,7 +13,8 @@ import {
   NButton, NEmpty, NFlex, NModal, NProgress, NSelect, NTag, NText, NTooltip, useMessage,
 } from 'naive-ui'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime'
-import { ExportTableToXLSX, GetConfig, GetMarketSignalScanStatus, StartMarketSignalScan, StopMarketSignalScan } from '../../wailsjs/go/main/App'
+import { ExportTableToXLSX, GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetMarketSignalScanStatus, StartMarketSignalScan, StopMarketSignalScan } from '../../wailsjs/go/main/MonitorService'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import { boardByCodeRef, codeDigits, conceptOptionsRef, ensureBoardData, industryOptionsRef } from './useStockBoard'
 import { BUY_SELL_SCORE_OPTIONS } from './kline/constants'

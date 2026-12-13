@@ -1,26 +1,10 @@
 <script setup>
 import * as echarts from "echarts";
 import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref} from 'vue'
-import {
-  GetAIResponseResult,
-  GetConfig,
-  GetIndustryRank,
-  GetPromptTemplates,
-  GetTelegraphList,
-  GlobalStockIndexes,
-  IsTradingTime,
-  IsHKTradingTime,
-  IsUSTradingTime,
-  OpenURL,
-  ReFleshTelegraphList,
-  SaveAIResponseResult,
-  SaveAsMarkdown,
-  ShareAnalysis,
-  SummaryStockNews,
-  AbortSummaryStockNewsByEvent,
-  GetVersionInfo,
-  GetAiConfigs,
-} from "../../wailsjs/go/main/App";
+import { GetConfig, OpenURL, SaveAsMarkdown, ShareAnalysis, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
+import { GetIndustryRank, GetTelegraphList, GlobalStockIndexes, ReFleshTelegraphList, SummaryStockNews, AbortSummaryStockNewsByEvent } from '../../wailsjs/go/main/MarketService'
+import { GetAIResponseResult, GetPromptTemplates, SaveAIResponseResult, GetAiConfigs } from '../../wailsjs/go/main/AgentService'
+import { IsTradingTime, IsHKTradingTime, IsUSTradingTime } from '../../wailsjs/go/main/App';
 import {EventsOff, EventsOn} from "../../wailsjs/runtime";
 import NewsList from "./newsList.vue";
 import PolicyNewsList from "./PolicyNewsList.vue";

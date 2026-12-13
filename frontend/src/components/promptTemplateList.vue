@@ -1,16 +1,9 @@
 <script setup>
 import {computed, h, onBeforeMount, onMounted, ref, reactive, nextTick} from 'vue'
-import {
-  GetPromptTemplateList,
-  GetConfig,
-  AddPromptTemplate,
-  DeletePromptTemplate,
-  UpdatePromptTemplate,
-  GetPromptTemplateBacktestDetail,
-  RunRecommendBacktest,
-  BackfillTemplateAttribution,
-  PromptPlazaRequest
-} from "../../wailsjs/go/main/App";
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
+import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
+import { GetPromptTemplateBacktestDetail, RunRecommendBacktest, BackfillTemplateAttribution } from '../../wailsjs/go/main/StrategyService'
+import { GetPromptTemplateList, AddPromptTemplate, DeletePromptTemplate, UpdatePromptTemplate } from '../../wailsjs/go/main/App';
 import { EventsEmit } from "../../wailsjs/runtime";
 import { getEffectiveVip } from '../utils/vipStatus'
 import {NButton, NInput, NTag, NText, NSwitch, useMessage, useNotification,useDialog, NModal, NCard, NForm, NFormItem, NSpace, NPopover, NTable, NTooltip, NStatistic, NGrid, NGridItem, NDivider, NGradientText, NAlert, NSelect} from "naive-ui";

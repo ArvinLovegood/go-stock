@@ -1,6 +1,6 @@
 <script setup>
 
-import {GetStockKLine} from "../../wailsjs/go/main/App";
+import { GetStockKLine } from '../../wailsjs/go/main/StockService';
 import * as echarts from "echarts";
 import {onMounted, ref} from "vue";
 import _ from "lodash";

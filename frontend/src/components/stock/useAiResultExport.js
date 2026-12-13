@@ -2,12 +2,7 @@ import { h, nextTick } from 'vue'
 import { NAvatar } from 'naive-ui'
 import html2canvas from "html2canvas";
 import {asBlob} from 'html-docx-js-typescript';
-import {
-  SaveAsMarkdown,
-  SaveImage,
-  SaveWordFile,
-  ShareAnalysis
-} from '../../../wailsjs/go/main/App'
+import { SaveAsMarkdown, SaveImage, SaveWordFile, ShareAnalysis } from '../../../wailsjs/go/main/SystemService'
 import { Environment } from '../../../wailsjs/runtime'
 
 // AI 分析结果导出：PNG 图片 / Markdown / Word / 复制到剪切板 / 滚动到底部 / 分享到社区

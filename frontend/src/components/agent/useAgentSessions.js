@@ -4,14 +4,7 @@
 // 纯状态管理：不含流式事件处理（见 ./useAgentStream.js）与 UI 交互（留在宿主组件）。
 import { reactive, ref, computed, nextTick, onBeforeUnmount } from 'vue'
 import { useMessage } from 'naive-ui'
-import {
-  SaveAiAssistantSession,
-  GetAiAssistantSession,
-  ListAiAssistantSessions,
-  RenameAiAssistantSession,
-  SetAiAssistantSessionPinned,
-  DeleteAiAssistantSession
-} from '../../../wailsjs/go/main/App'
+import { SaveAiAssistantSession, GetAiAssistantSession, ListAiAssistantSessions, RenameAiAssistantSession, SetAiAssistantSessionPinned, DeleteAiAssistantSession } from '../../../wailsjs/go/main/AgentService'
 
 const STORAGE_KEY_ACTIVE_SESSION = 'go-stock-agent-active-session'
 

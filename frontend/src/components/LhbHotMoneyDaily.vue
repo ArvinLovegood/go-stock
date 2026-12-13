@@ -116,7 +116,7 @@
 
 <script setup lang="ts">
 import {onMounted, ref} from 'vue'
-import {GetLhbDailySummary} from '../../wailsjs/go/main/App'
+import { GetLhbDailySummary } from '../../wailsjs/go/main/App'
 import {useMessage} from 'naive-ui'
 import KLineChart from './KLineChart.vue'
 

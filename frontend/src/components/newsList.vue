@@ -1,5 +1,6 @@
 <script setup>
-import {AbortNewsAI, GetAiConfigs, GetConfig, GetNewsAIHistory, InterpretNewsFollowUpStream, InterpretNewsStream, SaveImage, SaveNewsAIMarkdown, ShareText} from "../../wailsjs/go/main/App";
+import { GetConfig, SaveImage, SaveNewsAIMarkdown, ShareText } from '../../wailsjs/go/main/SystemService'
+import { AbortNewsAI, GetAiConfigs, GetNewsAIHistory, InterpretNewsFollowUpStream, InterpretNewsStream } from '../../wailsjs/go/main/AgentService';
 import {EventsOff, EventsOn} from '../../wailsjs/runtime'
 import html2canvas from "html2canvas";
 import {RefreshCircle, RefreshCircleSharp, RefreshOutline, SparklesOutline, StopCircleOutline} from "@vicons/ionicons5";

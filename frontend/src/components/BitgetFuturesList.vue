@@ -2,10 +2,7 @@
 // Bitget 美股永续合约（RWA）榜单：24h 行情 + 资金费率/标记价/基差，支持搜索、排序与详情查看。
 // 数据来自 api.bitget.com/api/v2/mix/market；国内直连受限时由后端自动降级「Bitget 合约代理」，仍不可达则提示配置代理。
 import {computed, h, onBeforeUnmount, onBeforeMount, ref} from 'vue'
-import {
-  GetBitgetFuturesSymbols,
-  GetBitgetFuturesTicker,
-} from "../../wailsjs/go/main/App";
+import { GetBitgetFuturesSymbols, GetBitgetFuturesTicker } from '../../wailsjs/go/main/MarketService';
 import BitgetDerivativesPanel from "./BitgetDerivativesPanel.vue";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 

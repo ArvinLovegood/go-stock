@@ -1,28 +1,10 @@
 <script setup>
 import {computed, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref} from "vue";
 import {useRouter} from "vue-router";
-import {
-  AddPrompt,
-  DelPrompt,
-  ExportConfig,
-  GetConfig,
-  GetPromptTemplates,
-  TestDingDingNotice,
-  TestFeishuNotice,
-  StartFeishuBot,
-  StopFeishuBot,
-  GetFeishuBotStatus,
-  UpdateConfig,
-  UpdateAiConfigs,
-  CheckSponsorCode,
-  PromptPlazaRequest,
-  GetVersionInfo,
-  GetLocalAPIStatus,
-  SetLocalAPIEnabled,
-  SetLocalAPIWriteEnabled,
-  SetLocalAPIDomains,
-  RegenerateLocalAPIToken,
-} from "../../wailsjs/go/main/App";
+import { ExportConfig, GetConfig, UpdateConfig, CheckSponsorCode, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
+import { AddPrompt, DelPrompt, GetPromptTemplates, UpdateAiConfigs, PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
+import { TestDingDingNotice, TestFeishuNotice, StartFeishuBot, StopFeishuBot, GetFeishuBotStatus } from '../../wailsjs/go/main/NotifyService'
+import { GetLocalAPIStatus, SetLocalAPIEnabled, SetLocalAPIWriteEnabled, SetLocalAPIDomains, RegenerateLocalAPIToken } from '../../wailsjs/go/main/LocalAPIService';
 import {NTag, NTooltip, NIcon, useMessage, useDialog} from "naive-ui";
 import {data, models} from "../../wailsjs/go/models";
 import {EventsEmit} from "../../wailsjs/runtime";

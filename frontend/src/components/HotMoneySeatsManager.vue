@@ -115,7 +115,7 @@
 
 <script setup lang="ts">
 import {ref, watch} from 'vue'
-import {GetHotMoneySeats, SaveHotMoneySeats, ResetHotMoneySeats, RefreshHotMoneySeats} from '../../wailsjs/go/main/App'
+import { GetHotMoneySeats, SaveHotMoneySeats, ResetHotMoneySeats, RefreshHotMoneySeats } from '../../wailsjs/go/main/App'
 import {useMessage} from 'naive-ui'
 
 const message = useMessage()

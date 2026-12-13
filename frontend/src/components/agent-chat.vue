@@ -195,7 +195,9 @@ const isShowToBottom = ref(false);
 
 const icon = ref('https://raw.githubusercontent.com/ArvinLovegood/go-stock/master/build/appicon.png');
 import {darkTheme, NFlex, NImage,NSelect} from "naive-ui";
-import {AbortChatWithAgentBySession, ChatWithAgent, GetAiConfigs, GetConfig, GetSponsorInfo, GetVersionInfo, SubmitAgentFeedback} from "../../wailsjs/go/main/App";
+import { GetConfig, GetSponsorInfo, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
+import { GetAiConfigs, SubmitAgentFeedback } from '../../wailsjs/go/main/AgentService'
+import { AbortChatWithAgentBySession, ChatWithAgent } from '../../wailsjs/go/main/App';
 import {models} from '../../wailsjs/go/models';
 import {EventsOff, EventsOn} from '../../wailsjs/runtime'
 import {stripToolMetaMarkers} from './agent/format.js';
