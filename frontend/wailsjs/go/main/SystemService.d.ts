@@ -21,15 +21,23 @@ export function GetMachineId():Promise<string>;
 
 export function GetSponsorInfo():Promise<Record<string, any>>;
 
+export function GetTimezone():Promise<Record<string, any>>;
+
 export function GetUserManual():Promise<string>;
 
 export function GetVersionInfo():Promise<models.VersionInfo>;
 
 export function Greet(arg1:string):Promise<data.StockInfo>;
 
+export function HideToTray():Promise<void>;
+
 export function OpenURL(arg1:string):Promise<void>;
 
 export function QuitApp():Promise<void>;
+
+export function RestartApp():Promise<void>;
+
+export function RestartAsAdmin():Promise<void>;
 
 export function SaveAsMarkdown(arg1:string,arg2:string):Promise<string>;
 
@@ -43,4 +51,8 @@ export function ShareAnalysis(arg1:string,arg2:string):Promise<string>;
 
 export function ShareText(arg1:string,arg2:string):Promise<string>;
 
+export function ShowFromTray():Promise<void>;
+
 export function UpdateConfig(arg1:data.SettingConfig):Promise<string>;
+
+export function VacuumDatabase():Promise<string>;

@@ -25,11 +25,14 @@ import (
 	"go-stock/backend/machineid"
 	"go-stock/backend/models"
 	"go-stock/backend/util"
+	"golang.org/x/sys/windows"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
+	"unsafe"
 )
 
 // SystemService 系统域：应用生命周期、配置、版本与自动更新、赞助/VIP、文件与导出等系统级能力。
@@ -1520,4 +1523,113 @@ func (s *SystemService) ExportTableToXLSX(defaultFileName string, table data.Exp
 		return "", err
 	}
 	return filePath, nil
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *SystemService) GetTimezone() map[string]any {
+	return map[string]any{
+		"offset":   8 * 60 * 60,
+		"location": "Asia/Shanghai",
+	}
+}
+
+// VacuumDatabase 手动压缩数据库文件（VACUUM），回收已清理数据占用的磁盘空间。
+// SQLite 的 DELETE 不归还磁盘空间，高频写入表长期清理后文件会远大于实际数据量，
+// 导致查询扫描页面数、磁盘 IO 放大而拖慢其它页面。
+// 注意：耗时较长且全程独占写锁，请在非交易时段执行，执行期间其它写入会排队等待。
+// SendDesktopNotification 发送系统桌面通知（Windows Toast / macOS 通知中心 / Linux beeep），
+// 受设置页「本地推送」开关控制。供 AI Agent 后台任务完成提醒等场景使用。
+// ExportSessionMarkdown 将 AI 助手会话导出为 Markdown 文件：弹出系统保存对话框由用户选择位置后写入。
+// 返回值："" 表示保存成功；"cancelled" 表示用户取消；其它文本为失败原因。
+// GetBloombergMarketNews fetches Bloomberg's market news RSS on demand.
+// GetLhbSeatDetail 查询个股某交易日龙虎榜买5卖5席位明细（游资/机构买卖数据）
+// GetLhbDailySummary 汇总某交易日龙虎榜游资/机构动向（当日游资买了啥卖了啥）
+// RefreshHotMoneySeats 从远程 URL 刷新游资席位名录（data/hot_money_seats.json）
+// GetHotMoneySeats 读取游资席位名录（游资名录维护页面）
+// SaveHotMoneySeats 保存游资席位名录（落盘并即时生效）
+// ResetHotMoneySeats 重置游资席位名录为内置数据
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *SystemService) VacuumDatabase() string {
+	res, err := db.Vacuum()
+	if err != nil {
+		logger.SugaredLogger.Errorf("VacuumDatabase error: %v", err)
+		return "数据库压缩失败：" + err.Error()
+	}
+	toMB := func(b int64) string { return fmt.Sprintf("%.1f MB", float64(b)/(1024*1024)) }
+	msg := fmt.Sprintf("数据库压缩完成：%s → %s，释放 %s，耗时 %.1f 秒",
+		toMB(res.BeforeBytes), toMB(res.AfterBytes), toMB(res.FreedBytes), res.DurationSec)
+	logger.SugaredLogger.Infof("VacuumDatabase success: %s (file=%s)", msg, res.FilePath)
+	return msg
+}
+
+// 拆分自 app_windows.go（方法体逐字保留，接收者 a 换成 s）
+func (s *SystemService) HideToTray() {
+	if s.app.ctx != nil {
+		runtime.WindowHide(s.app.ctx)
+	}
+}
+
+// 拆分自 app_windows.go（方法体逐字保留，接收者 a 换成 s）
+func (s *SystemService) ShowFromTray() {
+	if s.app.ctx != nil {
+		runtime.WindowShow(s.app.ctx)
+		runtime.WindowUnminimise(s.app.ctx)
+	}
+}
+
+// 拆分自 update_helper_windows.go（方法体逐字保留，接收者 a 换成 s）
+func (s *SystemService) RestartAsAdmin() error {
+	exePath, err := os.Executable()
+	if err != nil {
+		return err
+	}
+
+	shell32 := windows.NewLazyDLL("shell32.dll")
+	shellExecuteW := shell32.NewProc("ShellExecuteW")
+
+	verb, _ := windows.UTF16PtrFromString("runas")
+	file, _ := windows.UTF16PtrFromString(exePath)
+	params, _ := windows.UTF16PtrFromString("")
+	directory, _ := windows.UTF16PtrFromString("")
+
+	shellExecuteW.Call(
+		0,
+		uintptr(unsafe.Pointer(verb)),
+		uintptr(unsafe.Pointer(file)),
+		uintptr(unsafe.Pointer(params)),
+		uintptr(unsafe.Pointer(directory)),
+		1,
+	)
+
+	os.Exit(0)
+	return nil
+}
+
+// 拆分自 update_helper_windows.go（方法体逐字保留，接收者 a 换成 s）
+// RestartApp 以当前用户权限重启应用，用于加载已替换完成的新版本。
+// 通过 -wait-parent 参数让新进程等待当前进程退出后再启动（见 main.go），
+// 避免新进程被 Wails SingleInstanceLock 当作第二实例而直接退出
+// waitForProcessExit 等待指定进程退出（超时后返回），用于重启时等待旧实例释放单实例锁
+func (s *SystemService) RestartApp() error {
+	exePath, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	// 停止定时任务，减少收尾期间的新写入
+	if s.app.cron != nil {
+		s.app.cron.Stop()
+	}
+	cmd := exec.Command(exePath, buildRestartArgs()...)
+	// GUI 程序重启时避免闪烁控制台窗口
+	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true}
+	if err = cmd.Start(); err != nil {
+		logger.SugaredLogger.Errorf("restart app error: %s", err.Error())
+		return err
+	}
+	// os.Exit(0) 会跳过 defer：必须先合并 WAL 并关闭数据库再退出，
+	// 否则新进程启动时要全量扫描恢复巨型 WAL（实测 2.1GB 卡 db.Init 62 秒无窗口）
+	db.Close(20 * time.Second)
+	_ = logger.SugaredLogger.Sync()
+	os.Exit(0)
+	return nil
 }

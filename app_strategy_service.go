@@ -9,7 +9,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"go-stock/backend/agent"
 	"go-stock/backend/data"
+	emapi "go-stock/backend/data/eastmoney"
 	llmapi "go-stock/backend/data/llm"
+	signalapi "go-stock/backend/data/signal"
 	stockapi "go-stock/backend/data/stock"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -589,4 +591,113 @@ func (s *StrategyService) GetPromptBacktestPicks(taskId uint, templateId int, pa
 // DeletePromptBacktestTask 删除回测任务及其全部选股记录
 func (s *StrategyService) DeletePromptBacktestTask(taskId uint) error {
 	return agent.NewPromptBacktestApi().DeletePromptBacktestTask(taskId)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) GetHotStrategy() map[string]any {
+	return emapi.NewSearchStockApi("").HotStrategy()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) GetCustomStrategyList(query models.CustomStrategyQuery) *models.CustomStrategyPageData {
+	page, err := signalapi.NewCustomStrategyApi().GetCustomStrategyList(&query)
+	if err != nil {
+		return &models.CustomStrategyPageData{}
+	}
+	return page
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) GetAllCustomStrategies() *[]models.CustomStrategy {
+	return signalapi.NewCustomStrategyApi().GetAllCustomStrategies()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) SaveCustomStrategy(strategy models.CustomStrategy) string {
+	return signalapi.NewCustomStrategyApi().SaveCustomStrategy(strategy)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) DeleteCustomStrategy(id uint) string {
+	return signalapi.NewCustomStrategyApi().DeleteCustomStrategy(id)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) GetDailyOperationPlanList(query models.DailyOperationPlanQuery) *models.DailyOperationPlanPageData {
+	page, err := signalapi.NewDailyOperationPlanApi().GetDailyOperationPlanList(&query)
+	if err != nil {
+		return &models.DailyOperationPlanPageData{}
+	}
+	return page
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) GetDailyOperationPlanByID(id uint) *models.DailyOperationPlan {
+	plan, err := signalapi.NewDailyOperationPlanApi().GetDailyOperationPlanByID(id)
+	if err != nil {
+		return &models.DailyOperationPlan{}
+	}
+	return plan
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) SaveDailyOperationPlan(plan models.DailyOperationPlan) string {
+	return signalapi.NewDailyOperationPlanApi().SaveDailyOperationPlan(plan)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) DeleteDailyOperationPlan(id uint) string {
+	return signalapi.NewDailyOperationPlanApi().DeleteDailyOperationPlan(id)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) UpdateDailyOperationPlanStatus(id uint, status string) string {
+	if err := signalapi.NewDailyOperationPlanApi().UpdateDailyOperationPlanStatus(id, status); err != nil {
+		return "更新失败:" + err.Error()
+	}
+	return "更新成功"
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) UpdateDailyOperationPlanAlert(id uint, enableAlert bool) string {
+	if err := signalapi.NewDailyOperationPlanApi().UpdateDailyOperationPlanAlert(id, enableAlert); err != nil {
+		return "更新失败:" + err.Error()
+	}
+	return "更新成功"
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) GetAiRecommendStocksList(query models.AiRecommendStocksQuery) *models.AiRecommendStocksPageData {
+	page, err := stockapi.NewAiRecommendStocksService().GetAiRecommendStocksList(&query)
+	if err != nil {
+		return &models.AiRecommendStocksPageData{}
+	}
+	return page
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) GetAiRecommendStocksTodayStats(date string, days int) *models.AiRecommendStocksTodayStatsData {
+	stats, err := stockapi.NewAiRecommendStocksService().GetAiRecommendStocksTodayStats(date, days)
+	if err != nil {
+		return &models.AiRecommendStocksTodayStatsData{}
+	}
+	return stats
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) DeleteAiRecommendStocks(id uint) string {
+	err := stockapi.NewAiRecommendStocksService().DeleteAiRecommendStocks(id)
+	if err != nil {
+		return "删除失败"
+	}
+	return "删除成功"
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StrategyService) UpdateAiRecommendStocksAlert(id uint, enableAlert bool) string {
+	err := stockapi.NewAiRecommendStocksService().UpdateAiRecommendStocksAlert(id, enableAlert)
+	if err != nil {
+		return "更新预警状态失败"
+	}
+	return "更新预警状态成功"
 }

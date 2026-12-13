@@ -17,7 +17,13 @@ export function CreateCronTask(arg1:models.CronTask):Promise<string>;
 
 export function CreatePromptBacktestTask(arg1:agent.PromptBacktestCreateParams):Promise<models.PromptBacktestTask>;
 
+export function DeleteAiRecommendStocks(arg1:number):Promise<string>;
+
 export function DeleteCronTask(arg1:number):Promise<string>;
+
+export function DeleteCustomStrategy(arg1:number):Promise<string>;
+
+export function DeleteDailyOperationPlan(arg1:number):Promise<string>;
 
 export function DeleteDailyReview(arg1:number):Promise<string>;
 
@@ -33,15 +39,29 @@ export function GenerateDailyReviewNow(arg1:string,arg2:number,arg3:number,arg4:
 
 export function GenerateMorningStrategyNow(arg1:string,arg2:number,arg3:number,arg4:string):Promise<string>;
 
+export function GetAiRecommendStocksList(arg1:models.AiRecommendStocksQuery):Promise<models.AiRecommendStocksPageData>;
+
+export function GetAiRecommendStocksTodayStats(arg1:string,arg2:number):Promise<models.AiRecommendStocksTodayStatsData>;
+
+export function GetAllCustomStrategies():Promise<any>;
+
 export function GetCronTaskByID(arg1:number):Promise<models.CronTask>;
 
 export function GetCronTaskList(arg1:models.CronTaskQuery):Promise<models.CronTaskPageResp>;
 
 export function GetCronTaskTypes():Promise<Array<lo.Tuple2_string_string_>>;
 
+export function GetCustomStrategyList(arg1:models.CustomStrategyQuery):Promise<models.CustomStrategyPageData>;
+
+export function GetDailyOperationPlanByID(arg1:number):Promise<models.DailyOperationPlan>;
+
+export function GetDailyOperationPlanList(arg1:models.DailyOperationPlanQuery):Promise<models.DailyOperationPlanPageData>;
+
 export function GetDailyReviewByDate(arg1:string):Promise<models.DailyReview>;
 
 export function GetDailyReviewList(arg1:number,arg2:number):Promise<models.DailyReviewPageData>;
+
+export function GetHotStrategy():Promise<Record<string, any>>;
 
 export function GetLatestDailyReview():Promise<models.DailyReview>;
 
@@ -75,10 +95,20 @@ export function ListRecommendBacktestByTemplate(arg1:number,arg2:number,arg3:num
 
 export function RunRecommendBacktest(arg1:number):Promise<string>;
 
+export function SaveCustomStrategy(arg1:models.CustomStrategy):Promise<string>;
+
+export function SaveDailyOperationPlan(arg1:models.DailyOperationPlan):Promise<string>;
+
 export function SearchCronTasks(arg1:string):Promise<Array<models.CronTask>>;
 
 export function SetStockAICron(arg1:string,arg2:string):Promise<void>;
 
+export function UpdateAiRecommendStocksAlert(arg1:number,arg2:boolean):Promise<string>;
+
 export function UpdateCronTask(arg1:models.CronTask):Promise<string>;
+
+export function UpdateDailyOperationPlanAlert(arg1:number,arg2:boolean):Promise<string>;
+
+export function UpdateDailyOperationPlanStatus(arg1:number,arg2:string):Promise<string>;
 
 export function ValidateCronExpr(arg1:string):Promise<string>;

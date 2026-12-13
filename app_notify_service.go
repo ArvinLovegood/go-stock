@@ -277,3 +277,8 @@ func (s *NotifyService) GetFeishuBotStatus() string {
 	}
 	return "stopped"
 }
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *NotifyService) SendDesktopNotification(title, content string) bool {
+	return notify.NewAlertWindowsApi("go-stock", title, content, "").SendNotification()
+}

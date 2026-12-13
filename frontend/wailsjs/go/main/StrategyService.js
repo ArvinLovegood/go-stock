@@ -26,8 +26,20 @@ export function CreatePromptBacktestTask(arg1) {
   return window['go']['main']['StrategyService']['CreatePromptBacktestTask'](arg1);
 }
 
+export function DeleteAiRecommendStocks(arg1) {
+  return window['go']['main']['StrategyService']['DeleteAiRecommendStocks'](arg1);
+}
+
 export function DeleteCronTask(arg1) {
   return window['go']['main']['StrategyService']['DeleteCronTask'](arg1);
+}
+
+export function DeleteCustomStrategy(arg1) {
+  return window['go']['main']['StrategyService']['DeleteCustomStrategy'](arg1);
+}
+
+export function DeleteDailyOperationPlan(arg1) {
+  return window['go']['main']['StrategyService']['DeleteDailyOperationPlan'](arg1);
 }
 
 export function DeleteDailyReview(arg1) {
@@ -58,6 +70,18 @@ export function GenerateMorningStrategyNow(arg1, arg2, arg3, arg4) {
   return window['go']['main']['StrategyService']['GenerateMorningStrategyNow'](arg1, arg2, arg3, arg4);
 }
 
+export function GetAiRecommendStocksList(arg1) {
+  return window['go']['main']['StrategyService']['GetAiRecommendStocksList'](arg1);
+}
+
+export function GetAiRecommendStocksTodayStats(arg1, arg2) {
+  return window['go']['main']['StrategyService']['GetAiRecommendStocksTodayStats'](arg1, arg2);
+}
+
+export function GetAllCustomStrategies() {
+  return window['go']['main']['StrategyService']['GetAllCustomStrategies']();
+}
+
 export function GetCronTaskByID(arg1) {
   return window['go']['main']['StrategyService']['GetCronTaskByID'](arg1);
 }
@@ -70,12 +94,28 @@ export function GetCronTaskTypes() {
   return window['go']['main']['StrategyService']['GetCronTaskTypes']();
 }
 
+export function GetCustomStrategyList(arg1) {
+  return window['go']['main']['StrategyService']['GetCustomStrategyList'](arg1);
+}
+
+export function GetDailyOperationPlanByID(arg1) {
+  return window['go']['main']['StrategyService']['GetDailyOperationPlanByID'](arg1);
+}
+
+export function GetDailyOperationPlanList(arg1) {
+  return window['go']['main']['StrategyService']['GetDailyOperationPlanList'](arg1);
+}
+
 export function GetDailyReviewByDate(arg1) {
   return window['go']['main']['StrategyService']['GetDailyReviewByDate'](arg1);
 }
 
 export function GetDailyReviewList(arg1, arg2) {
   return window['go']['main']['StrategyService']['GetDailyReviewList'](arg1, arg2);
+}
+
+export function GetHotStrategy() {
+  return window['go']['main']['StrategyService']['GetHotStrategy']();
 }
 
 export function GetLatestDailyReview() {
@@ -142,6 +182,14 @@ export function RunRecommendBacktest(arg1) {
   return window['go']['main']['StrategyService']['RunRecommendBacktest'](arg1);
 }
 
+export function SaveCustomStrategy(arg1) {
+  return window['go']['main']['StrategyService']['SaveCustomStrategy'](arg1);
+}
+
+export function SaveDailyOperationPlan(arg1) {
+  return window['go']['main']['StrategyService']['SaveDailyOperationPlan'](arg1);
+}
+
 export function SearchCronTasks(arg1) {
   return window['go']['main']['StrategyService']['SearchCronTasks'](arg1);
 }
@@ -150,8 +198,20 @@ export function SetStockAICron(arg1, arg2) {
   return window['go']['main']['StrategyService']['SetStockAICron'](arg1, arg2);
 }
 
+export function UpdateAiRecommendStocksAlert(arg1, arg2) {
+  return window['go']['main']['StrategyService']['UpdateAiRecommendStocksAlert'](arg1, arg2);
+}
+
 export function UpdateCronTask(arg1) {
   return window['go']['main']['StrategyService']['UpdateCronTask'](arg1);
+}
+
+export function UpdateDailyOperationPlanAlert(arg1, arg2) {
+  return window['go']['main']['StrategyService']['UpdateDailyOperationPlanAlert'](arg1, arg2);
+}
+
+export function UpdateDailyOperationPlanStatus(arg1, arg2) {
+  return window['go']['main']['StrategyService']['UpdateDailyOperationPlanStatus'](arg1, arg2);
 }
 
 export function ValidateCronExpr(arg1) {

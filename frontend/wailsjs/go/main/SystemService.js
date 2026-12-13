@@ -38,6 +38,10 @@ export function GetSponsorInfo() {
   return window['go']['main']['SystemService']['GetSponsorInfo']();
 }
 
+export function GetTimezone() {
+  return window['go']['main']['SystemService']['GetTimezone']();
+}
+
 export function GetUserManual() {
   return window['go']['main']['SystemService']['GetUserManual']();
 }
@@ -50,12 +54,24 @@ export function Greet(arg1) {
   return window['go']['main']['SystemService']['Greet'](arg1);
 }
 
+export function HideToTray() {
+  return window['go']['main']['SystemService']['HideToTray']();
+}
+
 export function OpenURL(arg1) {
   return window['go']['main']['SystemService']['OpenURL'](arg1);
 }
 
 export function QuitApp() {
   return window['go']['main']['SystemService']['QuitApp']();
+}
+
+export function RestartApp() {
+  return window['go']['main']['SystemService']['RestartApp']();
+}
+
+export function RestartAsAdmin() {
+  return window['go']['main']['SystemService']['RestartAsAdmin']();
 }
 
 export function SaveAsMarkdown(arg1, arg2) {
@@ -82,6 +98,14 @@ export function ShareText(arg1, arg2) {
   return window['go']['main']['SystemService']['ShareText'](arg1, arg2);
 }
 
+export function ShowFromTray() {
+  return window['go']['main']['SystemService']['ShowFromTray']();
+}
+
 export function UpdateConfig(arg1) {
   return window['go']['main']['SystemService']['UpdateConfig'](arg1);
+}
+
+export function VacuumDatabase() {
+  return window['go']['main']['SystemService']['VacuumDatabase']();
 }

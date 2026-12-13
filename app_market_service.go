@@ -614,3 +614,338 @@ func (s *MarketService) GetGlobalIndexTrend(stockCode string) *data.GlobalIndexT
 func (s *MarketService) GetKoreaDayKLine(stockCode string, days int) *[]data.KLineData {
 	return stockapi.GetKoreaDayKLine(stockCode, days)
 }
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) LongTigerRank(date string) *[]models.LongTigerRankData {
+	return newsapi.NewMarketNewsApi().LongTiger(date)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetBloombergMarketNews() ([]data.BloombergNewsItem, error) {
+	return newsapi.NewBloombergNewsAPI().GetMarketNews()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetLhbSeatDetail(stockCode, date string) *models.LhbSeatDetailData {
+	return emapi.NewLhbSeatApi().GetLhbSeatDetail(stockCode, date)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetLhbDailySummary(date string) *models.LhbDailySummary {
+	return emapi.NewLhbSeatApi().GetLhbDailySummary(date)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) RefreshHotMoneySeats(url string) error {
+	return emapi.RefreshHotMoneySeats(url)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetHotMoneySeats() *data.HotMoneySeatFile {
+	return emapi.GetHotMoneySeats()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) SaveHotMoneySeats(f *data.HotMoneySeatFile) error {
+	return emapi.SaveHotMoneySeats(f)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) ResetHotMoneySeats() error {
+	return emapi.ResetHotMoneySeats()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) StockResearchReport(stockCode string) []any {
+	return newsapi.NewMarketNewsApi().StockResearchReport(stockCode, 7)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) StockNotice(stockCode string) []any {
+	return newsapi.NewMarketNewsApi().StockNotice(stockCode)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) IndustryResearchReport(industryCode string) []any {
+	return newsapi.NewMarketNewsApi().IndustryResearchReport(industryCode, 7)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) EMDictCode(code string) []any {
+	return newsapi.NewMarketNewsApi().EMDictCode(code, s.app.cache)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) HotStock(marketType string) *[]models.HotItem {
+	// "20"/"21"/"22" 为币安 USDT-M 永续合约榜单（涨跌幅/成交额/资金费率），
+	// "30"/"31"/"32" 为 Bitget 美股永续合约榜单，其余沿用雪球热度
+	switch strings.TrimSpace(marketType) {
+	case "20":
+		return futures.BinanceHotStock(100, "percent")
+	case "21":
+		return futures.BinanceHotStock(100, "amount")
+	case "22":
+		return futures.BinanceHotStock(100, "funding")
+	case "30":
+		return futures.BitgetHotStock(100, "percent")
+	case "31":
+		return futures.BitgetHotStock(100, "amount")
+	case "32":
+		return futures.BitgetHotStock(100, "funding")
+	}
+	return newsapi.NewMarketNewsApi().XUEQIUHotStock(100, marketType)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) HotEvent(size int) *[]models.HotEvent {
+	if size <= 0 {
+		size = 10
+	}
+	return newsapi.NewMarketNewsApi().HotEvent(size)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) HotTopic(size int) []any {
+	if size <= 0 {
+		size = 10
+	}
+	return newsapi.NewMarketNewsApi().HotTopic(size)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) InvestCalendarTimeLine(yearMonth string) []any {
+	return newsapi.NewMarketNewsApi().InvestCalendar(yearMonth)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) ClsCalendar() []any {
+	return newsapi.NewMarketNewsApi().ClsCalendar()
+}
+
+// ConceptEventList 同花顺每日炒作题材事件列表
+// ConceptDetail 同花顺概念详情页数据（板块代码、行情、定义、成分股）
+// ConceptKLine 同花顺概念板块 K 线数据
+// ConceptRealHead 同花顺概念板块实时行情
+// GetAllConceptPlates 同花顺所有概念板块字典
+// FindConceptCodeByName 通过名称查找概念代码
+// ConceptStocks 同花顺概念成分股列表（分页）
+// GetAllIndustryPlates 同花顺所有行业板块字典
+// IndustryDetail 同花顺行业板块详情页数据
+// IndustryKLine 同花顺行业板块 K 线数据
+// IndustryRealHead 同花顺行业板块实时行情
+// RzrqRank 融资融券排名数据
+// IsTradingDay 判断 yyyy-MM-dd 是否为 A 股交易日（周末、法定节假日为 false）。
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) ConceptEventList(date string) *[]models.ConceptEventDay {
+	return newsapi.NewMarketNewsApi().ConceptEventList(date)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) ConceptDetail(conceptCode string) *models.ConceptDetailInfo {
+	return newsapi.NewMarketNewsApi().ConceptDetail(conceptCode)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) ConceptKLine(plateCode string) *models.ConceptKLineData {
+	return newsapi.NewMarketNewsApi().ConceptKLine(plateCode)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) ConceptRealHead(plateCode string) *models.ConceptMarket {
+	return newsapi.NewMarketNewsApi().ConceptRealHead(plateCode)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetAllConceptPlates() []data.ConceptPlate {
+	return newsapi.NewMarketNewsApi().GetAllConceptPlates()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) FindConceptCodeByName(name string) string {
+	return newsapi.NewMarketNewsApi().FindConceptCodeByName(name)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) ConceptStocks(conceptCode string, page int) []models.ConceptStock {
+	return newsapi.NewMarketNewsApi().ConceptStocks(conceptCode, page)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetAllIndustryPlates() []data.IndustryPlate {
+	return newsapi.NewMarketNewsApi().GetAllIndustryPlates()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) IndustryDetail(industryCode string) *models.ConceptDetailInfo {
+	return newsapi.NewMarketNewsApi().IndustryDetail(industryCode)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) IndustryKLine(plateCode string) *models.ConceptKLineData {
+	return newsapi.NewMarketNewsApi().IndustryKLine(plateCode)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) IndustryRealHead(plateCode string) *models.ConceptMarket {
+	return newsapi.NewMarketNewsApi().IndustryRealHead(plateCode)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetUplimitHot(date string, limit int) map[string]any {
+	return newsapi.NewMarketNewsApi().GetUplimitHot(date, limit)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) RzrqRank(rzrqType, sortKey, sortType, date string, length, offset int) *models.RzrqRankData {
+	return newsapi.NewMarketNewsApi().RzrqRank(rzrqType, sortKey, sortType, date, length, offset)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) RzrqTrend(rzrqType, code string) *models.RzrqTrendData {
+	return newsapi.NewMarketNewsApi().RzrqTrend(rzrqType, code)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) IsTradingTime() bool {
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		loc = ShanghaiTimezone
+	}
+	return isTradingTime(time.Now().In(loc))
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) IsHKTradingTime() bool {
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		loc = ShanghaiTimezone
+	}
+	return IsHKTradingTime(time.Now().In(loc))
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) IsUSTradingTime() bool {
+	return IsUSTradingTime(time.Now())
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) IsTradingDay(date string) bool {
+	date = strings.TrimSpace(date)
+	if date == "" {
+		return false
+	}
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		loc = ShanghaiTimezone
+	}
+	t, err := time.ParseInLocation("2006-01-02", date, loc)
+	if err != nil {
+		return false
+	}
+	return isTradingDay(t)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetLatestTradingDay() string {
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		loc = ShanghaiTimezone
+	}
+	now := time.Now().In(loc)
+	if isTradingDay(now) {
+		hour, minute, _ := now.Clock()
+		if hour < 15 || (hour == 15 && minute == 0) {
+			return now.AddDate(0, 0, -1).Format("2006-01-02")
+		}
+		return now.Format("2006-01-02")
+	}
+	for i := 1; i <= 7; i++ {
+		d := now.AddDate(0, 0, -i)
+		if isTradingDay(d) {
+			return d.Format("2006-01-02")
+		}
+	}
+	return now.Format("2006-01-02")
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetAllMarkets() []string {
+	markets, err := stockapi.NewStockDataApi().GetAllMarkets()
+	if err != nil {
+		return []string{}
+	}
+	return markets
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetAllIndustries() []string {
+	industries, err := stockapi.NewStockDataApi().GetAllIndustries()
+	if err != nil {
+		return []string{}
+	}
+	return industries
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetAllConcepts() []string {
+	concepts, err := stockapi.NewStockDataApi().GetAllConcepts()
+	if err != nil {
+		return []string{}
+	}
+	return concepts
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetBKFundFlowList(code string, limit int) []models.BKFundFlowPoint {
+	return emapi.NewBKFundFlowApi().GetBKFundFlowList(code, limit)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetBKFundFlowListByDate(code string, date string) []models.BKFundFlowPoint {
+	return emapi.NewBKFundFlowApi().GetBKFundFlowListByDate(code, date)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetBKFundFlowTopList(topN int) []models.BKFundFlow {
+	return emapi.NewBKFundFlowApi().GetBKFundFlowTopList(topN)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetBKFundFlowTopListByDate(date string, topN int) []models.BKFundFlow {
+	return emapi.NewBKFundFlowApi().GetBKFundFlowTopListByDate(date, topN)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetAllBKCodes() []map[string]string {
+	return emapi.NewBKFundFlowApi().GetAllBKCodes()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetConceptFundFlowList(code string, limit int) []models.ConceptFundFlowPoint {
+	return emapi.NewConceptFundFlowApi().GetConceptFundFlowList(code, limit)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetConceptFundFlowListByDate(code string, date string) []models.ConceptFundFlowPoint {
+	return emapi.NewConceptFundFlowApi().GetConceptFundFlowListByDate(code, date)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetConceptFundFlowTopList(topN int) []models.ConceptFundFlow {
+	return emapi.NewConceptFundFlowApi().GetConceptFundFlowTopList(topN)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetConceptFundFlowTopListByDate(date string, topN int) []models.ConceptFundFlow {
+	return emapi.NewConceptFundFlowApi().GetConceptFundFlowTopListByDate(date, topN)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetAllConceptCodes() []map[string]string {
+	return emapi.NewConceptFundFlowApi().GetAllConceptCodes()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *MarketService) GetBKConstituentStocks(bkCode string) []models.BKConstituentStock {
+	return emapi.NewBKConstituentsApi().GetBKConstituentStocks(bkCode)
+}

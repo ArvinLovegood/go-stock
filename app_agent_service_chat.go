@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cloudwego/eino/schema"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"go-stock/backend/agent"
 	"go-stock/backend/data"
 	httpclient "go-stock/backend/data/httpclient"
 	llmapi "go-stock/backend/data/llm"
@@ -13,6 +15,8 @@ import (
 	db "go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -373,5 +377,207 @@ func (s *AgentService) GetNewsAIHistory(title, source, dataTime, content string)
 	return &NewsAIHistory{
 		Interpretation: &rec,
 		FollowUps:      followUps,
+	}
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) ExportSessionMarkdown(defaultName, content string) string {
+	filePath, err := runtime.SaveFileDialog(s.app.ctx, runtime.SaveDialogOptions{
+		Title:           "导出会话为 Markdown",
+		DefaultFilename: defaultName + ".md",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Markdown 文档", Pattern: "*.md"},
+		},
+	})
+	if err != nil {
+		logger.SugaredLogger.Errorf("ExportSessionMarkdown SaveFileDialog error: %v", err)
+		return "无法打开保存对话框：" + err.Error()
+	}
+	// 用户取消保存
+	if filePath == "" {
+		return "cancelled"
+	}
+	if err = os.WriteFile(filepath.Clean(filePath), []byte(content), os.ModePerm); err != nil {
+		logger.SugaredLogger.Errorf("ExportSessionMarkdown WriteFile error: %v", err)
+		return "保存失败：" + err.Error()
+	}
+	return ""
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) ChatWithAgent(question string, aiConfigId int, sysPromptId *int, memoryMode bool, memoryCount int, thinkingMode bool, agentMode string, sessionId string, skillDirName string, imagesJSON string) {
+	defer func() {
+		if r := recover(); r != nil {
+			logger.SugaredLogger.Errorf("ChatWithAgent panic: %v", r)
+		}
+	}()
+
+	// 会话级取消：以 sessionId 为 key 注册，仅取消同一会话的上一个 run；
+	// 不同会话互不取消，从而支持多会话并行运行（悬浮助手可同时开多个会话）。
+	ctx, cancel := context.WithCancel(context.Background())
+	run := &agentRunSession{cancel: cancel}
+	s.app.agentMu.Lock()
+	if prev := s.app.agentSessions[sessionId]; prev != nil {
+		prev.cancel()
+	}
+	s.app.agentSessions[sessionId] = run
+	s.app.agentMu.Unlock()
+
+	// 仅当自己仍是该 sessionId 的当前 run 时才清空，避免误清后来新起的 run
+	defer func() {
+		s.app.agentMu.Lock()
+		if s.app.agentSessions[sessionId] == run {
+			delete(s.app.agentSessions, sessionId)
+		}
+		s.app.agentMu.Unlock()
+	}()
+
+	// emit 在消息载荷上附加 sessionId，供前端按会话路由（多会话并行的关键）；
+	// agent-DONE 哨兵同样带 sessionId，前端据此判定对应会话本轮结束。
+	emit := func(msg *schema.Message) {
+		m := agentMessageToFrontendMap(msg)
+		m["sessionId"] = sessionId
+		runtime.EventsEmit(s.app.ctx, "agent-message", m)
+	}
+
+	// 技能选择（支持逗号分隔多选）：用户选定技能后构建
+	//   - SysPromptOverride：技能全文 + 激活纪律（强制主 Agent 应用方法论并在委派时传播）
+	//   - SkillQuestionBlock：随用户消息提交的激活块，经 task 委派描述触达子 Agent
+	//   - ImagesJSON：当前提问携带的图片列表 JSON（http(s) 外链或 base64 data URL），
+	//     仅视觉模型生效，参考 https://api-docs.deepseek.com/zh-cn/guides/vision/
+	// 并将 SysPromptID 置空以彻底忽略用户选择的系统提示词。
+	// SessionIDOverride 使记忆按前端会话隔离：新对话生成新 sessionId，切换模型保持同一 sessionId。
+	// 前端同时会把已选技能名以 @技能名 形式拼入提问文本一起提交。
+	effectiveSysPromptId := sysPromptId
+	skillPromptOverride := ""
+	skillQuestionBlock := ""
+	if strings.TrimSpace(skillDirName) != "" {
+		skillPromptOverride, skillQuestionBlock = buildSkillContext(skillDirName)
+		if skillPromptOverride == "" {
+			logger.SugaredLogger.Warnf("ChatWithAgent: 技能 %q 全部加载失败，回退到默认系统提示词", skillDirName)
+		} else {
+			effectiveSysPromptId = nil
+		}
+	}
+	ch := agent.NewStockAiAgentApi().ChatWithContext(ctx, agent.ChatRequest{
+		Question:           question,
+		AIConfigID:         aiConfigId,
+		SysPromptID:        effectiveSysPromptId,
+		MemoryMode:         memoryMode,
+		MemoryCount:        memoryCount,
+		ThinkingMode:       thinkingMode,
+		AgentMode:          agentMode,
+		SysPromptOverride:  skillPromptOverride,
+		SessionIDOverride:  sessionId,
+		SkillQuestionBlock: skillQuestionBlock,
+		ImagesJSON:         strings.TrimSpace(imagesJSON),
+		SkillDirName:       strings.TrimSpace(skillDirName),
+	})
+	for msg := range ch {
+		emit(msg)
+	}
+	emit(&schema.Message{
+		Role:    schema.Assistant,
+		Content: "agent-DONE",
+	})
+}
+
+// UpdateDailyOperationPlanAlert 快速切换操作计划的盘中预警开关
+// ChatWithAgentKBQA 「知识库问答」专用 Agent 调用。
+//
+// 与 ChatWithAgent 的区别：
+//   - 将前端已检索到的统一命中片段（hitsJSON）注入为系统提示词（sysPromptOverride），
+//     引导 Agent 基于这些知识库内容综合回答，避免重复调用知识库检索工具
+//   - 不带历史记忆（memoryMode=false），每次问答独立
+//   - 流式输出在独立事件 "kb-qa-message" 上，避免与主聊天 "agent-message" 冲突
+//   - 以保留 key（agentRunKeyKBQA）注册取消句柄，与悬浮助手各会话并行互不干扰
+//
+// 参数：
+//   - question: 用户问题（原样作为 user message）
+//   - aiConfigId: AI 服务 ID
+//   - agentMode: Agent 模式（""=默认, react/plan_execute/deepagents）
+//   - hitsJSON: 前端 SearchAllKnowledge 返回结果的 JSON 字符串（[]UnifiedKnowledgeHit）
+//
+// 前端可通过 AbortChatWithAgent（全停）或 AbortChatWithAgentBySession(agentRunKeyKBQA) 中止。
+// agentMessageToFrontendMap 用标准 JSON 将 schema.Message 转为 map 再 EventsEmit，
+// 保证与 json 标签一致（如 reasoning_content、extra），避免 Wails 直接传结构体时前端字段名不一致。
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) ChatWithAgentKBQA(question string, aiConfigId int, agentMode, hitsJSON string) {
+	defer func() {
+		if r := recover(); r != nil {
+			logger.SugaredLogger.Errorf("ChatWithAgentKBQA panic: %v", r)
+			runtime.EventsEmit(s.app.ctx, "kb-qa-message", agentMessageToFrontendMap(&schema.Message{
+				Role:    schema.Assistant,
+				Content: fmt.Sprintf("❌ 知识库问答异常: %v", r),
+			}))
+			runtime.EventsEmit(s.app.ctx, "kb-qa-message", agentMessageToFrontendMap(&schema.Message{
+				Role:    schema.Assistant,
+				Content: "agent-DONE",
+			}))
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	run := &agentRunSession{cancel: cancel}
+	s.app.agentMu.Lock()
+	if prev := s.app.agentSessions[agentRunKeyKBQA]; prev != nil {
+		prev.cancel()
+	}
+	s.app.agentSessions[agentRunKeyKBQA] = run
+	s.app.agentMu.Unlock()
+
+	defer func() {
+		s.app.agentMu.Lock()
+		if s.app.agentSessions[agentRunKeyKBQA] == run {
+			delete(s.app.agentSessions, agentRunKeyKBQA)
+		}
+		s.app.agentMu.Unlock()
+	}()
+
+	// 解析前端传入的命中片段，构造知识库问答系统提示词
+	var hits []agent.UnifiedKnowledgeHit
+	if strings.TrimSpace(hitsJSON) != "" {
+		if err := json.Unmarshal([]byte(hitsJSON), &hits); err != nil {
+			logger.SugaredLogger.Warnf("ChatWithAgentKBQA: 解析 hitsJSON 失败，将以无上下文方式回答: %v", err)
+			hits = nil
+		}
+	}
+	sysPromptOverride := agent.BuildKBQASystemPrompt(hits)
+
+	// SysPromptID=nil（使用 override）, MemoryMode=false, ThinkingMode=false, 无会话覆盖
+	ch := agent.NewStockAiAgentApi().ChatWithContext(ctx, agent.ChatRequest{
+		Question:          question,
+		AIConfigID:        aiConfigId,
+		AgentMode:         agentMode,
+		SysPromptOverride: sysPromptOverride,
+	})
+	for msg := range ch {
+		runtime.EventsEmit(s.app.ctx, "kb-qa-message", agentMessageToFrontendMap(msg))
+	}
+	runtime.EventsEmit(s.app.ctx, "kb-qa-message", agentMessageToFrontendMap(&schema.Message{
+		Role:    schema.Assistant,
+		Content: "agent-DONE",
+	}))
+}
+
+// AbortChatWithAgentBySession 仅取消指定会话正在进行的 Agent 运行（多会话并行下的会话级中断）。
+// AbortChatWithAgent 取消全部正在进行的 Agent 运行（含知识库问答），保持“全停”语义。
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) AbortChatWithAgentBySession(sessionId string) {
+	s.app.agentMu.Lock()
+	defer s.app.agentMu.Unlock()
+	if run := s.app.agentSessions[sessionId]; run != nil {
+		run.cancel()
+		delete(s.app.agentSessions, sessionId)
+	}
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) AbortChatWithAgent() {
+	s.app.agentMu.Lock()
+	defer s.app.agentMu.Unlock()
+	for key, run := range s.app.agentSessions {
+		run.cancel()
+		delete(s.app.agentSessions, key)
 	}
 }

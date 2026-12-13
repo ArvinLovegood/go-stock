@@ -5,6 +5,8 @@ export function GetFeishuBotStatus():Promise<string>;
 
 export function NewsPush(arg1:any):Promise<void>;
 
+export function SendDesktopNotification(arg1:string,arg2:string):Promise<boolean>;
+
 export function SendDingDingMessage(arg1:string,arg2:string):Promise<string>;
 
 export function SendDingDingMessageByType(arg1:string,arg2:string,arg3:number):Promise<string>;

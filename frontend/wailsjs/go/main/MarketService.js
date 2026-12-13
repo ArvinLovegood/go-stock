@@ -10,12 +10,92 @@ export function AbortSummaryStockNewsByEvent(arg1) {
   return window['go']['main']['MarketService']['AbortSummaryStockNewsByEvent'](arg1);
 }
 
+export function ClsCalendar() {
+  return window['go']['main']['MarketService']['ClsCalendar']();
+}
+
+export function ConceptDetail(arg1) {
+  return window['go']['main']['MarketService']['ConceptDetail'](arg1);
+}
+
+export function ConceptEventList(arg1) {
+  return window['go']['main']['MarketService']['ConceptEventList'](arg1);
+}
+
+export function ConceptKLine(arg1) {
+  return window['go']['main']['MarketService']['ConceptKLine'](arg1);
+}
+
+export function ConceptRealHead(arg1) {
+  return window['go']['main']['MarketService']['ConceptRealHead'](arg1);
+}
+
+export function ConceptStocks(arg1, arg2) {
+  return window['go']['main']['MarketService']['ConceptStocks'](arg1, arg2);
+}
+
+export function EMDictCode(arg1) {
+  return window['go']['main']['MarketService']['EMDictCode'](arg1);
+}
+
 export function FetchAndSaveMarketStatistic() {
   return window['go']['main']['MarketService']['FetchAndSaveMarketStatistic']();
 }
 
+export function FindConceptCodeByName(arg1) {
+  return window['go']['main']['MarketService']['FindConceptCodeByName'](arg1);
+}
+
+export function GetAllBKCodes() {
+  return window['go']['main']['MarketService']['GetAllBKCodes']();
+}
+
+export function GetAllConceptCodes() {
+  return window['go']['main']['MarketService']['GetAllConceptCodes']();
+}
+
+export function GetAllConceptPlates() {
+  return window['go']['main']['MarketService']['GetAllConceptPlates']();
+}
+
+export function GetAllConcepts() {
+  return window['go']['main']['MarketService']['GetAllConcepts']();
+}
+
 export function GetAllDeptPolicyNews(arg1) {
   return window['go']['main']['MarketService']['GetAllDeptPolicyNews'](arg1);
+}
+
+export function GetAllIndustries() {
+  return window['go']['main']['MarketService']['GetAllIndustries']();
+}
+
+export function GetAllIndustryPlates() {
+  return window['go']['main']['MarketService']['GetAllIndustryPlates']();
+}
+
+export function GetAllMarkets() {
+  return window['go']['main']['MarketService']['GetAllMarkets']();
+}
+
+export function GetBKConstituentStocks(arg1) {
+  return window['go']['main']['MarketService']['GetBKConstituentStocks'](arg1);
+}
+
+export function GetBKFundFlowList(arg1, arg2) {
+  return window['go']['main']['MarketService']['GetBKFundFlowList'](arg1, arg2);
+}
+
+export function GetBKFundFlowListByDate(arg1, arg2) {
+  return window['go']['main']['MarketService']['GetBKFundFlowListByDate'](arg1, arg2);
+}
+
+export function GetBKFundFlowTopList(arg1) {
+  return window['go']['main']['MarketService']['GetBKFundFlowTopList'](arg1);
+}
+
+export function GetBKFundFlowTopListByDate(arg1, arg2) {
+  return window['go']['main']['MarketService']['GetBKFundFlowTopListByDate'](arg1, arg2);
 }
 
 export function GetBinanceFundingRateHistory(arg1, arg2) {
@@ -62,6 +142,26 @@ export function GetBitgetFuturesTicker(arg1) {
   return window['go']['main']['MarketService']['GetBitgetFuturesTicker'](arg1);
 }
 
+export function GetBloombergMarketNews() {
+  return window['go']['main']['MarketService']['GetBloombergMarketNews']();
+}
+
+export function GetConceptFundFlowList(arg1, arg2) {
+  return window['go']['main']['MarketService']['GetConceptFundFlowList'](arg1, arg2);
+}
+
+export function GetConceptFundFlowListByDate(arg1, arg2) {
+  return window['go']['main']['MarketService']['GetConceptFundFlowListByDate'](arg1, arg2);
+}
+
+export function GetConceptFundFlowTopList(arg1) {
+  return window['go']['main']['MarketService']['GetConceptFundFlowTopList'](arg1);
+}
+
+export function GetConceptFundFlowTopListByDate(arg1, arg2) {
+  return window['go']['main']['MarketService']['GetConceptFundFlowTopListByDate'](arg1, arg2);
+}
+
 export function GetExchangeAnnouncements(arg1, arg2, arg3) {
   return window['go']['main']['MarketService']['GetExchangeAnnouncements'](arg1, arg2, arg3);
 }
@@ -80,6 +180,10 @@ export function GetGlobalIndexTrend(arg1) {
 
 export function GetGovDepartments() {
   return window['go']['main']['MarketService']['GetGovDepartments']();
+}
+
+export function GetHotMoneySeats() {
+  return window['go']['main']['MarketService']['GetHotMoneySeats']();
 }
 
 export function GetIndexQuotes() {
@@ -108,6 +212,18 @@ export function GetKeyDeptPolicyNews(arg1) {
 
 export function GetKoreaDayKLine(arg1, arg2) {
   return window['go']['main']['MarketService']['GetKoreaDayKLine'](arg1, arg2);
+}
+
+export function GetLatestTradingDay() {
+  return window['go']['main']['MarketService']['GetLatestTradingDay']();
+}
+
+export function GetLhbDailySummary(arg1) {
+  return window['go']['main']['MarketService']['GetLhbDailySummary'](arg1);
+}
+
+export function GetLhbSeatDetail(arg1, arg2) {
+  return window['go']['main']['MarketService']['GetLhbSeatDetail'](arg1, arg2);
 }
 
 export function GetMarketEmotion() {
@@ -150,6 +266,10 @@ export function GetTodayMarketStatistic() {
   return window['go']['main']['MarketService']['GetTodayMarketStatistic']();
 }
 
+export function GetUplimitHot(arg1, arg2) {
+  return window['go']['main']['MarketService']['GetUplimitHot'](arg1, arg2);
+}
+
 export function GlobalStockIndexes() {
   return window['go']['main']['MarketService']['GlobalStockIndexes']();
 }
@@ -158,12 +278,92 @@ export function GlobalStockIndexesReadable() {
   return window['go']['main']['MarketService']['GlobalStockIndexesReadable']();
 }
 
+export function HotEvent(arg1) {
+  return window['go']['main']['MarketService']['HotEvent'](arg1);
+}
+
+export function HotStock(arg1) {
+  return window['go']['main']['MarketService']['HotStock'](arg1);
+}
+
+export function HotTopic(arg1) {
+  return window['go']['main']['MarketService']['HotTopic'](arg1);
+}
+
+export function IndustryDetail(arg1) {
+  return window['go']['main']['MarketService']['IndustryDetail'](arg1);
+}
+
+export function IndustryKLine(arg1) {
+  return window['go']['main']['MarketService']['IndustryKLine'](arg1);
+}
+
+export function IndustryRealHead(arg1) {
+  return window['go']['main']['MarketService']['IndustryRealHead'](arg1);
+}
+
+export function IndustryResearchReport(arg1) {
+  return window['go']['main']['MarketService']['IndustryResearchReport'](arg1);
+}
+
+export function InvestCalendarTimeLine(arg1) {
+  return window['go']['main']['MarketService']['InvestCalendarTimeLine'](arg1);
+}
+
+export function IsHKTradingTime() {
+  return window['go']['main']['MarketService']['IsHKTradingTime']();
+}
+
+export function IsTradingDay(arg1) {
+  return window['go']['main']['MarketService']['IsTradingDay'](arg1);
+}
+
+export function IsTradingTime() {
+  return window['go']['main']['MarketService']['IsTradingTime']();
+}
+
+export function IsUSTradingTime() {
+  return window['go']['main']['MarketService']['IsUSTradingTime']();
+}
+
+export function LongTigerRank(arg1) {
+  return window['go']['main']['MarketService']['LongTigerRank'](arg1);
+}
+
 export function ReFleshTelegraphList(arg1) {
   return window['go']['main']['MarketService']['ReFleshTelegraphList'](arg1);
 }
 
+export function RefreshHotMoneySeats(arg1) {
+  return window['go']['main']['MarketService']['RefreshHotMoneySeats'](arg1);
+}
+
+export function ResetHotMoneySeats() {
+  return window['go']['main']['MarketService']['ResetHotMoneySeats']();
+}
+
+export function RzrqRank(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['MarketService']['RzrqRank'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function RzrqTrend(arg1, arg2) {
+  return window['go']['main']['MarketService']['RzrqTrend'](arg1, arg2);
+}
+
+export function SaveHotMoneySeats(arg1) {
+  return window['go']['main']['MarketService']['SaveHotMoneySeats'](arg1);
+}
+
 export function SaveKeyDepartments(arg1) {
   return window['go']['main']['MarketService']['SaveKeyDepartments'](arg1);
+}
+
+export function StockNotice(arg1) {
+  return window['go']['main']['MarketService']['StockNotice'](arg1);
+}
+
+export function StockResearchReport(arg1) {
+  return window['go']['main']['MarketService']['StockResearchReport'](arg1);
 }
 
 export function SummaryStockNews(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {

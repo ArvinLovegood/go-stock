@@ -8,6 +8,7 @@ import (
 	httpclient "go-stock/backend/data/httpclient"
 	llmapi "go-stock/backend/data/llm"
 	markdownapi "go-stock/backend/data/markdown"
+	signalapi "go-stock/backend/data/signal"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
 	"strings"
@@ -228,3 +229,68 @@ func (s *AgentService) FetchAiModelInfo(baseUrl, apiKey, modelName, extraHeaders
 }
 
 // CreateKnowledgeBase 创建知识库
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) AnalyzeSentiment(text string) models.SentimentResult {
+	return signalapi.AnalyzeSentiment(text)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) AnalyzeSentimentWithFreqWeight(text string) map[string]any {
+	result, cleanFrequencies := signalapi.NewsAnalyze(text, false)
+	return map[string]any{
+		"result":      result,
+		"frequencies": cleanFrequencies,
+	}
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) GetAIResponseResultList(query models.AIResponseResultQuery) *models.AIResponseResultPageData {
+	page, err := assistant.NewAIResponseResultService().GetAIResponseResultList(query)
+	if err != nil {
+		return &models.AIResponseResultPageData{}
+	}
+	return page
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) DeleteAIResponseResult(id uint) string {
+	err := assistant.NewAIResponseResultService().DeleteAIResponseResult(id)
+	if err != nil {
+		return "删除失败"
+	}
+	return "删除成功"
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) BatchDeleteAIResponseResult(ids []uint) string {
+	err := assistant.NewAIResponseResultService().BatchDeleteAIResponseResult(ids)
+	if err != nil {
+		return "删除失败"
+	}
+	return "删除成功"
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) GetPromptTemplateList(query models.PromptTemplateQuery) *models.PromptTemplatePageData {
+	page, err := assistant.NewPromptTemplateApi().GetPromptTemplateList(&query)
+	if err != nil {
+		return &models.PromptTemplatePageData{}
+	}
+	return page
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) AddPromptTemplate(template models.PromptTemplate) string {
+	return assistant.NewPromptTemplateApi().AddPrompt(template)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) UpdatePromptTemplate(template models.PromptTemplate) string {
+	return assistant.NewPromptTemplateApi().AddPrompt(template)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *AgentService) DeletePromptTemplate(id uint) string {
+	return assistant.NewPromptTemplateApi().DelPrompt(id)
+}

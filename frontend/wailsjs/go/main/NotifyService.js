@@ -10,6 +10,10 @@ export function NewsPush(arg1) {
   return window['go']['main']['NotifyService']['NewsPush'](arg1);
 }
 
+export function SendDesktopNotification(arg1, arg2) {
+  return window['go']['main']['NotifyService']['SendDesktopNotification'](arg1, arg2);
+}
+
 export function SendDingDingMessage(arg1, arg2) {
   return window['go']['main']['NotifyService']['SendDingDingMessage'](arg1, arg2);
 }

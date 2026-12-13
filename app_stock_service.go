@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/duke-git/lancet/v2/convertor"
 	"github.com/duke-git/lancet/v2/mathutil"
+	"github.com/tidwall/gjson"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"go-stock/backend/data"
 	stockcode "go-stock/backend/data/code"
+	emapi "go-stock/backend/data/eastmoney"
 	fundapi "go-stock/backend/data/fund"
 	httpclient "go-stock/backend/data/httpclient"
 	klineapi "go-stock/backend/data/kline"
@@ -677,4 +680,176 @@ func (s *StockService) GetTdxCompanyCategoryContent(stockCode string, categoryNa
 func (s *StockService) GetTdxSymbolBelongBoard(stockCode string) *[]data.MACBelongBoardItem {
 	api := tdxapi.NewTdxKLineApi()
 	return api.GetMACSymbolBelongBoard(stockCode)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) SearchStock(words string) map[string]any {
+	return emapi.NewSearchStockApi(words).SearchStock(5000)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetAllStocks(page int, pageSize int, name string, technicalIndicators models.TechnicalIndicators) *models.AllStocksResp {
+	return stockapi.NewStockDataApi().GetAllStocks(page, pageSize, name, technicalIndicators)
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetAllStockInfoList(query data.AllStockInfoQuery) *data.AllStockInfoPageData {
+	page, err := stockapi.NewStockDataApi().GetAllStockInfoList(&query)
+	if err != nil {
+		return &data.AllStockInfoPageData{}
+	}
+	return page
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetAllStockInfoById(id uint) *models.AllStockInfo {
+	stock, err := stockapi.NewStockDataApi().GetAllStockInfoById(id)
+	if err != nil {
+		return &models.AllStockInfo{}
+	}
+	return stock
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) AddAllStockInfo(stock models.AllStockInfo) string {
+	err := stockapi.NewStockDataApi().AddAllStockInfo(stock)
+	if err != nil {
+		return "操作失败: " + err.Error()
+	}
+	return "操作成功"
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) DeleteAllStockInfo(id uint) string {
+	err := stockapi.NewStockDataApi().DeleteAllStockInfo(id)
+	if err != nil {
+		return "删除失败: " + err.Error()
+	}
+	return "删除成功"
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) BatchDeleteAllStockInfo(ids []uint) string {
+	err := stockapi.NewStockDataApi().BatchDeleteAllStockInfo(ids)
+	if err != nil {
+		return "批量删除失败: " + err.Error()
+	}
+	return "批量删除成功"
+}
+
+// GetStockBoardInfoList 全量返回股票所属行业/概念映射（本地 all_stock_info 表），
+// 供前端信号列表/全市场扫描按所属板块、概念做纯前端过滤，无需改动扫描算法。
+// GetBKFundFlowList 获取板块资金流向历史数据（折线图用）
+// GetBKFundFlowListByDate 获取板块指定日期的资金流向历史数据
+// GetBKFundFlowTopList 获取最新板块资金排名
+// GetBKFundFlowTopListByDate 获取指定日期的板块资金排名
+// GetAllBKCodes 获取所有已记录的板块代码
+// GetConceptFundFlowList 获取概念资金流向历史数据（折线图用）
+// GetConceptFundFlowListByDate 获取概念指定日期的资金流向历史数据
+// GetConceptFundFlowTopList 获取最新概念资金排名
+// GetConceptFundFlowTopListByDate 获取指定日期的概念资金排名
+// GetAllConceptCodes 获取所有概念代码
+// GetBKConstituentStocks 获取板块/概念的成分股实时行情（按主力净流入降序）
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetStockBoardInfoList() []data.StockBoardInfo {
+	return stockapi.NewStockDataApi().GetStockBoardInfoList()
+}
+
+// 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetStockRealTimePrice(stockCode string) map[string]any {
+	stockDatas, err := stockapi.NewStockDataApi().GetStockCodeRealTimeData(stockCode)
+	if err != nil || stockDatas == nil || len(*stockDatas) == 0 {
+		return map[string]any{
+			"code":    -1,
+			"message": "获取股票价格失败",
+			"price":   0,
+		}
+	}
+	stock := (*stockDatas)[0]
+	price, _ := convertor.ToFloat(stock.Price)
+	if price == 0 {
+		price, _ = convertor.ToFloat(stock.A1P)
+	}
+	if price == 0 {
+		price, _ = convertor.ToFloat(stock.B1P)
+	}
+	if price == 0 {
+		price, _ = convertor.ToFloat(stock.PreClose)
+	}
+	preClose, _ := convertor.ToFloat(stock.PreClose)
+	changePercent := 0.0
+	if preClose > 0 {
+		changePercent = (price - preClose) / preClose * 100
+	}
+	return map[string]any{
+		"code":          0,
+		"message":       "success",
+		"price":         price,
+		"name":          stock.Name,
+		"preClose":      preClose,
+		"changePercent": changePercent,
+	}
+}
+
+// GetTdxUnusualDashboard 近 days 日异动统计汇总（今日概览/今日类型分布/逐日趋势/活跃股排行/
+// 类型分布/板块概念统计/分时热度/今日首次异动/市场分布）。days<=0 默认 10，hotTopN<=0 默认 30。
+// GetTdxUnusualDashboard 近 days 日异动统计汇总（今日概览/今日类型分布/逐日趋势/活跃股排行/
+// 类型分布/板块概念统计/分时热度/今日首次异动/市场分布）。days<=0 默认 10，hotTopN<=0 默认 30。
+// 拆分自 app_tdx_unusual_stats.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetTdxUnusualDashboard(days int, hotTopN int) *data.TdxUnusualDashboard {
+	return tdxapi.GetTdxUnusualDashboard(days, hotTopN)
+}
+
+// GetTdxUnusualTypeLeaders 异动类型 → 领先股票（近 days 日，每种类型异动次数 Top 股票）。
+// GetTdxUnusualTypeLeaders 异动类型 → 领先股票（近 days 日，每种类型异动次数 Top 股票）。
+// 拆分自 app_tdx_unusual_stats.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetTdxUnusualTypeLeaders(days int, topN int) []map[string]any {
+	return tdxapi.QueryTdxUnusualTypeLeaders(days, topN)
+}
+
+// GetTdxUnusualEventList 异动明细服务端分页查询。
+// query 支持的键：page、pageSize、stockCode、stockName、typeNames（字符串数组）、market（sh/sz/bj）、
+// startDate、endDate（YYYY-MM-DD HH:mm:ss，支持仅日期）。
+// GetTdxUnusualEventList 异动明细服务端分页查询。
+// query 支持的键：page、pageSize、stockCode、stockName、typeNames（字符串数组）、market（sh/sz/bj）、
+// startDate、endDate（YYYY-MM-DD HH:mm:ss，支持仅日期）。
+// 拆分自 app_tdx_unusual_stats.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetTdxUnusualEventList(query map[string]any) *data.TdxUnusualEventPage {
+	raw, err := json.Marshal(query)
+	if err != nil {
+		return tdxapi.QueryTdxUnusualEventPage(1, 20, "", "", nil, "", "", "")
+	}
+	args := gjson.ParseBytes(raw)
+	typeNames := make([]string, 0)
+	for _, t := range args.Get("typeNames").Array() {
+		if t.String() != "" {
+			typeNames = append(typeNames, t.String())
+		}
+	}
+	return tdxapi.QueryTdxUnusualEventPage(
+		int(args.Get("page").Int()),
+		int(args.Get("pageSize").Int()),
+		args.Get("stockCode").String(),
+		args.Get("stockName").String(),
+		typeNames,
+		args.Get("market").String(),
+		args.Get("startDate").String(),
+		args.Get("endDate").String(),
+	)
+}
+
+// GetTdxUnusualTypeOptions 异动类型下拉选项（全部去重类型名）。
+// GetTdxUnusualTypeOptions 异动类型下拉选项（全部去重类型名）。
+// 拆分自 app_tdx_unusual_stats.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetTdxUnusualTypeOptions() []string {
+	return tdxapi.QueryTdxUnusualTypeOptions()
+}
+
+// GetTdxUnusualStockProfile 单只股票近 days 日的异动画像：类型分布、逐日多空趋势、
+// 利好/利空占比与多空强度。供看板点击股票名后的弹窗使用。days<=0 默认 10。
+// GetTdxUnusualStockProfile 单只股票近 days 日的异动画像：类型分布、逐日多空趋势、
+// 利好/利空占比与多空强度。供看板点击股票名后的弹窗使用。days<=0 默认 10。
+// 拆分自 app_tdx_unusual_stats.go（方法体逐字保留，接收者 a 换成 s）
+func (s *StockService) GetTdxUnusualStockProfile(stockCode string, days int) *data.TdxUnusualStockProfile {
+	return tdxapi.GetTdxUnusualStockProfile(stockCode, days)
 }

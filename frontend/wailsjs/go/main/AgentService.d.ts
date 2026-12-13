@@ -5,13 +5,29 @@ import {agent} from '../models';
 import {main} from '../models';
 import {data} from '../models';
 
+export function AbortChatWithAgent():Promise<void>;
+
+export function AbortChatWithAgentBySession(arg1:string):Promise<void>;
+
 export function AbortNewsAI():Promise<void>;
 
 export function AddKBDocument(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
 
 export function AddPrompt(arg1:models.Prompt):Promise<string>;
 
+export function AddPromptTemplate(arg1:models.PromptTemplate):Promise<string>;
+
+export function AnalyzeSentiment(arg1:string):Promise<models.SentimentResult>;
+
+export function AnalyzeSentimentWithFreqWeight(arg1:string):Promise<Record<string, any>>;
+
+export function BatchDeleteAIResponseResult(arg1:Array<number>):Promise<string>;
+
 export function BuildKBGraph(arg1:string,arg2:number):Promise<void>;
+
+export function ChatWithAgent(arg1:string,arg2:number,arg3:any,arg4:boolean,arg5:number,arg6:boolean,arg7:string,arg8:string,arg9:string,arg10:string):Promise<void>;
+
+export function ChatWithAgentKBQA(arg1:string,arg2:number,arg3:string,arg4:string):Promise<void>;
 
 export function ClearAgentFeedback():Promise<void>;
 
@@ -24,6 +40,8 @@ export function CreateMCPServer(arg1:models.MCPServer):Promise<string>;
 export function CreateSkill(arg1:models.Skill):Promise<string>;
 
 export function DelPrompt(arg1:number):Promise<string>;
+
+export function DeleteAIResponseResult(arg1:number):Promise<string>;
 
 export function DeleteAgentFeedback(arg1:number):Promise<void>;
 
@@ -39,6 +57,8 @@ export function DeleteKnowledgeBase(arg1:string):Promise<void>;
 
 export function DeleteMCPServer(arg1:number):Promise<string>;
 
+export function DeletePromptTemplate(arg1:number):Promise<string>;
+
 export function DeleteSkill(arg1:number):Promise<string>;
 
 export function DeleteSkillFile(arg1:string,arg2:string):Promise<string>;
@@ -51,11 +71,15 @@ export function EnableMCPServer(arg1:number,arg2:boolean):Promise<string>;
 
 export function EnableSkill(arg1:number,arg2:boolean):Promise<string>;
 
+export function ExportSessionMarkdown(arg1:string,arg2:string):Promise<string>;
+
 export function FetchAiModelInfo(arg1:string,arg2:string,arg3:string,arg4:string):Promise<main.AiModelInfo>;
 
 export function FetchAiModels(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
 
 export function GetAIResponseResult(arg1:string):Promise<models.AIResponseResult>;
+
+export function GetAIResponseResultList(arg1:models.AIResponseResultQuery):Promise<models.AIResponseResultPageData>;
 
 export function GetAgentFeedbackStats():Promise<agent.FeedbackStats>;
 
@@ -92,6 +116,8 @@ export function GetMCPToolsByServerID(arg1:number):Promise<Array<models.MCPServe
 export function GetNewsAIHistory(arg1:string,arg2:string,arg3:string,arg4:string):Promise<main.NewsAIHistory>;
 
 export function GetProfileLearnAiConfigId():Promise<number>;
+
+export function GetPromptTemplateList(arg1:models.PromptTemplateQuery):Promise<models.PromptTemplatePageData>;
 
 export function GetPromptTemplates(arg1:string,arg2:string):Promise<any>;
 
@@ -180,6 +206,8 @@ export function UpdateAiConfigs(arg1:Array<data.AIConfig>):Promise<string>;
 export function UpdateFilesystemSkillDescription(arg1:string,arg2:string):Promise<string>;
 
 export function UpdateMCPServer(arg1:models.MCPServer):Promise<string>;
+
+export function UpdatePromptTemplate(arg1:models.PromptTemplate):Promise<string>;
 
 export function UpdateSkill(arg1:models.Skill):Promise<string>;
 

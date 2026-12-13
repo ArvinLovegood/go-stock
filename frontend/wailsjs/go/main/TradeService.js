@@ -10,12 +10,140 @@ export function CheckFrequentTrading(arg1) {
   return window['go']['main']['TradeService']['CheckFrequentTrading'](arg1);
 }
 
+export function CloseBinancePositionEnv(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['TradeService']['CloseBinancePositionEnv'](arg1, arg2, arg3, arg4);
+}
+
+export function CloseOKXPosition(arg1, arg2, arg3) {
+  return window['go']['main']['TradeService']['CloseOKXPosition'](arg1, arg2, arg3);
+}
+
+export function CloseOKXPositionEnv(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['TradeService']['CloseOKXPositionEnv'](arg1, arg2, arg3, arg4);
+}
+
 export function DeleteTradingRecord(arg1) {
   return window['go']['main']['TradeService']['DeleteTradingRecord'](arg1);
 }
 
 export function ExportTradingRecordTemplate() {
   return window['go']['main']['TradeService']['ExportTradingRecordTemplate']();
+}
+
+export function GetBinanceAccountConfigVMEnv(arg1) {
+  return window['go']['main']['TradeService']['GetBinanceAccountConfigVMEnv'](arg1);
+}
+
+export function GetBinanceCandleListEnv(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['TradeService']['GetBinanceCandleListEnv'](arg1, arg2, arg3, arg4);
+}
+
+export function GetBinanceFillsHistoryEnv(arg1, arg2, arg3) {
+  return window['go']['main']['TradeService']['GetBinanceFillsHistoryEnv'](arg1, arg2, arg3);
+}
+
+export function GetBinanceHistoryOrdersEnv(arg1) {
+  return window['go']['main']['TradeService']['GetBinanceHistoryOrdersEnv'](arg1);
+}
+
+export function GetBinanceLeverageMapEnv(arg1) {
+  return window['go']['main']['TradeService']['GetBinanceLeverageMapEnv'](arg1);
+}
+
+export function GetBinanceOpenOrdersEnv(arg1) {
+  return window['go']['main']['TradeService']['GetBinanceOpenOrdersEnv'](arg1);
+}
+
+export function GetBinancePositionListEnv(arg1, arg2) {
+  return window['go']['main']['TradeService']['GetBinancePositionListEnv'](arg1, arg2);
+}
+
+export function GetBinanceTradingOverviewEnv(arg1) {
+  return window['go']['main']['TradeService']['GetBinanceTradingOverviewEnv'](arg1);
+}
+
+export function GetBinanceWalletEnv(arg1) {
+  return window['go']['main']['TradeService']['GetBinanceWalletEnv'](arg1);
+}
+
+export function GetOKXAccountConfigVM() {
+  return window['go']['main']['TradeService']['GetOKXAccountConfigVM']();
+}
+
+export function GetOKXAccountConfigVMEnv(arg1) {
+  return window['go']['main']['TradeService']['GetOKXAccountConfigVMEnv'](arg1);
+}
+
+export function GetOKXCandleList(arg1, arg2, arg3) {
+  return window['go']['main']['TradeService']['GetOKXCandleList'](arg1, arg2, arg3);
+}
+
+export function GetOKXFillsHistory(arg1, arg2, arg3) {
+  return window['go']['main']['TradeService']['GetOKXFillsHistory'](arg1, arg2, arg3);
+}
+
+export function GetOKXFillsHistoryEnv(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['TradeService']['GetOKXFillsHistoryEnv'](arg1, arg2, arg3, arg4);
+}
+
+export function GetOKXHistoryOrders() {
+  return window['go']['main']['TradeService']['GetOKXHistoryOrders']();
+}
+
+export function GetOKXHistoryOrdersEnv(arg1) {
+  return window['go']['main']['TradeService']['GetOKXHistoryOrdersEnv'](arg1);
+}
+
+export function GetOKXInstTicker(arg1) {
+  return window['go']['main']['TradeService']['GetOKXInstTicker'](arg1);
+}
+
+export function GetOKXInstTickers(arg1) {
+  return window['go']['main']['TradeService']['GetOKXInstTickers'](arg1);
+}
+
+export function GetOKXOpenOrders() {
+  return window['go']['main']['TradeService']['GetOKXOpenOrders']();
+}
+
+export function GetOKXOpenOrdersEnv(arg1) {
+  return window['go']['main']['TradeService']['GetOKXOpenOrdersEnv'](arg1);
+}
+
+export function GetOKXPositionList(arg1) {
+  return window['go']['main']['TradeService']['GetOKXPositionList'](arg1);
+}
+
+export function GetOKXPositionListEnv(arg1, arg2) {
+  return window['go']['main']['TradeService']['GetOKXPositionListEnv'](arg1, arg2);
+}
+
+export function GetOKXPositionTPSLEnv(arg1) {
+  return window['go']['main']['TradeService']['GetOKXPositionTPSLEnv'](arg1);
+}
+
+export function GetOKXRankings(arg1, arg2) {
+  return window['go']['main']['TradeService']['GetOKXRankings'](arg1, arg2);
+}
+
+export function GetOKXTradingOverview() {
+  return window['go']['main']['TradeService']['GetOKXTradingOverview']();
+}
+
+export function GetOKXTradingOverviewEnv(arg1) {
+  return window['go']['main']['TradeService']['GetOKXTradingOverviewEnv'](arg1);
+}
+
+export function GetOKXWallet() {
+  return window['go']['main']['TradeService']['GetOKXWallet']();
+}
+
+export function GetOKXWalletEnv(arg1) {
+  return window['go']['main']['TradeService']['GetOKXWalletEnv'](arg1);
+}
+
+export function GetOkxInstruments() {
+  return window['go']['main']['TradeService']['GetOkxInstruments']();
 }
 
 export function GetTradingRecordById(arg1) {
@@ -32,6 +160,38 @@ export function GetTradingRecordStatistics() {
 
 export function ImportTradingRecordsFromExcel() {
   return window['go']['main']['TradeService']['ImportTradingRecordsFromExcel']();
+}
+
+export function RevokeBinanceOrderEnv(arg1, arg2, arg3) {
+  return window['go']['main']['TradeService']['RevokeBinanceOrderEnv'](arg1, arg2, arg3);
+}
+
+export function RevokeOKXOrder(arg1, arg2) {
+  return window['go']['main']['TradeService']['RevokeOKXOrder'](arg1, arg2);
+}
+
+export function RevokeOKXOrderEnv(arg1, arg2, arg3) {
+  return window['go']['main']['TradeService']['RevokeOKXOrderEnv'](arg1, arg2, arg3);
+}
+
+export function SetBinanceLeverageEnv(arg1, arg2, arg3) {
+  return window['go']['main']['TradeService']['SetBinanceLeverageEnv'](arg1, arg2, arg3);
+}
+
+export function SetOKXLeverageEnv(arg1, arg2, arg3) {
+  return window['go']['main']['TradeService']['SetOKXLeverageEnv'](arg1, arg2, arg3);
+}
+
+export function SubmitBinanceOrderEnv(arg1, arg2) {
+  return window['go']['main']['TradeService']['SubmitBinanceOrderEnv'](arg1, arg2);
+}
+
+export function SubmitOKXOrder(arg1) {
+  return window['go']['main']['TradeService']['SubmitOKXOrder'](arg1);
+}
+
+export function SubmitOKXOrderEnv(arg1, arg2) {
+  return window['go']['main']['TradeService']['SubmitOKXOrderEnv'](arg1, arg2);
 }
 
 export function UpdateTradingRecord(arg1) {
