@@ -51,23 +51,36 @@ function connectWs() {
       if (!enableDanmu.value) return
       const text = String(event.data ?? '').trim()
       if (!text) return
+      const isReplay = Date.now() < replayWindowEnd
+      // 重连场景：服务端 upgrade 后会重发 24h 全量回放，与列表中已显示的旧消息重复
+      // （表现为同一批弹幕出现两次）。回放是完整快照，故在窗口内收到首条消息时
+      // 清空列表用回放整体替换，而非追加。
+      if (isReplay && replayFlushPending) {
+        messages.value = []
+        replayFlushPending = false
+      }
       messages.value.push({ text, time: new Date() })
       if (messages.value.length > MAX_MESSAGES) messages.value.shift()
       // 连接成功后短时间窗内到达的是服务端 24h 回放的历史消息：只进列表不计未读，
       // 避免用户已看过历史弹幕后每次重启/重连又重新提示未读；未读只统计抽屉关闭期间实时收到的新消息
-      const isReplay = Date.now() < replayWindowEnd
       if (!drawerVisible.value && !isReplay) unread.value++
     },
     (error) => { console.error('WebSocket 错误:', error) },
     (s) => {
       status.value = s
-      if (s === 'open') replayWindowEnd = Date.now() + 5000
+      if (s === 'open') {
+        replayWindowEnd = Date.now() + 5000
+        // 列表已有消息说明本次 open 是重连（首次连接列表为空），等待回放替换旧列表
+        replayFlushPending = messages.value.length > 0
+      }
     }
   )
 }
 
 // 连接建立后的回放判定时间窗（服务端回放在 upgrade 后立即下发，5 秒窗口足够覆盖 500 条回放）
 let replayWindowEnd = 0
+// 重连后等待用服务端回放替换旧列表：open 时若列表已有消息则置位，回放首条到达时清空
+let replayFlushPending = false
 
 onBeforeUnmount(() => {
   if (ws.value) ws.value.close()
