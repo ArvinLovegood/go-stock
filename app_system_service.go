@@ -25,14 +25,12 @@ import (
 	"go-stock/backend/machineid"
 	"go-stock/backend/models"
 	"go-stock/backend/util"
-	"golang.org/x/sys/windows"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
-	"unsafe"
 )
 
 // SystemService 系统域：应用生命周期、配置、版本与自动更新、赞助/VIP、文件与导出等系统级能力。
@@ -1577,32 +1575,10 @@ func (s *SystemService) ShowFromTray() {
 	}
 }
 
-// 拆分自 update_helper_windows.go（方法体逐字保留，接收者 a 换成 s）
+// 拆分自 update_helper_windows.go（方法体逐字保留，接收者 a 换成 s）。
+// Windows 专有的 ShellExecuteW 实现见 update_helper_windows.go，其余平台为占位
 func (s *SystemService) RestartAsAdmin() error {
-	exePath, err := os.Executable()
-	if err != nil {
-		return err
-	}
-
-	shell32 := windows.NewLazyDLL("shell32.dll")
-	shellExecuteW := shell32.NewProc("ShellExecuteW")
-
-	verb, _ := windows.UTF16PtrFromString("runas")
-	file, _ := windows.UTF16PtrFromString(exePath)
-	params, _ := windows.UTF16PtrFromString("")
-	directory, _ := windows.UTF16PtrFromString("")
-
-	shellExecuteW.Call(
-		0,
-		uintptr(unsafe.Pointer(verb)),
-		uintptr(unsafe.Pointer(file)),
-		uintptr(unsafe.Pointer(params)),
-		uintptr(unsafe.Pointer(directory)),
-		1,
-	)
-
-	os.Exit(0)
-	return nil
+	return restartAsAdmin()
 }
 
 // 拆分自 update_helper_windows.go（方法体逐字保留，接收者 a 换成 s）
@@ -1620,8 +1596,8 @@ func (s *SystemService) RestartApp() error {
 		s.app.cron.Stop()
 	}
 	cmd := exec.Command(exePath, buildRestartArgs()...)
-	// GUI 程序重启时避免闪烁控制台窗口
-	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true}
+	// GUI 程序重启时避免闪烁控制台窗口（Windows 专有，见 update_helper_windows.go）
+	hideRestartConsole(cmd)
 	if err = cmd.Start(); err != nil {
 		logger.SugaredLogger.Errorf("restart app error: %s", err.Error())
 		return err

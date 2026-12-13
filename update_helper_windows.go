@@ -5,7 +5,10 @@ package main
 
 import (
 	"errors"
+	"os"
+	"os/exec"
 	"time"
+	"unsafe"
 
 	"go-stock/backend/logger"
 
@@ -65,4 +68,38 @@ func waitForProcessExit(pid int, timeout time.Duration) {
 			return
 		}
 	}
+}
+
+// restartAsAdmin 以管理员权限重启应用（ShellExecuteW runas），
+// 供 SystemService.RestartAsAdmin 在 Windows 平台委托调用
+func restartAsAdmin() error {
+	exePath, err := os.Executable()
+	if err != nil {
+		return err
+	}
+
+	shell32 := windows.NewLazyDLL("shell32.dll")
+	shellExecuteW := shell32.NewProc("ShellExecuteW")
+
+	verb, _ := windows.UTF16PtrFromString("runas")
+	file, _ := windows.UTF16PtrFromString(exePath)
+	params, _ := windows.UTF16PtrFromString("")
+	directory, _ := windows.UTF16PtrFromString("")
+
+	shellExecuteW.Call(
+		0,
+		uintptr(unsafe.Pointer(verb)),
+		uintptr(unsafe.Pointer(file)),
+		uintptr(unsafe.Pointer(params)),
+		uintptr(unsafe.Pointer(directory)),
+		1,
+	)
+
+	os.Exit(0)
+	return nil
+}
+
+// hideRestartConsole 隐藏重启子进程的控制台窗口（GUI 程序重启时避免闪烁）
+func hideRestartConsole(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true}
 }
