@@ -117,6 +117,12 @@
                           </template>
                           分享
                         </NButton>
+                        <NButton quaternary size="tiny" class="msg-share-btn" title="分享到弹幕聊天室" @click="shareAiToDanmu(msg)">
+                          <template #icon>
+                            <NIcon :component="ChatboxOutline" />
+                          </template>
+                          聊天室
+                        </NButton>
                       </div>
                     </template>
                     <template v-else>
@@ -195,6 +201,12 @@
                             <NIcon :component="ShareSocialOutline" />
                           </template>
                           分享
+                        </NButton>
+                        <NButton quaternary size="tiny" class="msg-share-btn" title="分享到弹幕聊天室" @click="shareAiToDanmu(msg)">
+                          <template #icon>
+                            <NIcon :component="ChatboxOutline" />
+                          </template>
+                          聊天室
                         </NButton>
                       </div>
                     </template>
@@ -312,13 +324,15 @@ import {
   PersonCircleOutline,
   CopyOutline,
   ShareSocialOutline,
-  ImageOutline
+  ImageOutline,
+  ChatboxOutline
 } from '@vicons/ionicons5'
 import { GetConfig, GetEffectiveSponsorVip, GetVersionInfo, ShareText } from '../../wailsjs/go/main/SystemService'
 import { AbortSummaryStockNews, SummaryStockNews } from '../../wailsjs/go/main/MarketService'
 import { GetAiAssistantSession, GetAiConfigs, GetPromptTemplates, SaveAiAssistantSession } from '../../wailsjs/go/main/AgentService'
 import { EventsOn, EventsOff } from '../../wailsjs/runtime'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
+import { shareToDanmuChat } from '../utils/danmuShare'
 import html2canvas from 'html2canvas'
 import { getEffectiveVip } from '../utils/vipStatus'
 
@@ -586,6 +600,16 @@ function shareTextToCommunity(text, title) {
     .finally(() => {
       shareLoading.value = false
     })
+}
+
+// 分享该条 AI 回答 Markdown 正文到弹幕聊天室（发送结果由聊天室抽屉提示）
+function shareAiToDanmu(msg) {
+  const text = (msg?.content ?? '').trim()
+  if (!text) {
+    message.warning('暂无可分享的 AI 回答内容')
+    return
+  }
+  shareToDanmuChat(text)
 }
 
 function abortStream(showTip = true) {

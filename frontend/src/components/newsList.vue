@@ -7,6 +7,7 @@ import {RefreshCircle, RefreshCircleSharp, RefreshOutline, SparklesOutline, Stop
 import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref, watch} from 'vue'
 import {useMessage} from 'naive-ui'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
+import { shareToDanmuChat } from '../utils/danmuShare'
 
 const { headerTitle,newsList } = defineProps({
   headerTitle: {
@@ -281,6 +282,11 @@ function saveNewsMarkdown() {
   })
 }
 
+// 分享到弹幕聊天室：发送完整解读 Markdown（含追问），发送结果由聊天室抽屉提示
+function shareNewsToDanmu() {
+  shareToDanmuChat(buildExportMarkdown())
+}
+
 // 导出图片：对解读内容区整体截图（含追问），展开父级滚动限制后恢复
 function saveNewsImage() {
   const element = aiContentRef.value
@@ -466,6 +472,9 @@ function shareNews() {
               </n-button>
               <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNews">
                 分享
+              </n-button>
+              <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNewsToDanmu">
+                聊天室
               </n-button>
             </n-space>
             <n-space :size="8" :wrap="false">

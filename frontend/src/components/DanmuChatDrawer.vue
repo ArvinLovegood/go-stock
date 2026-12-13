@@ -8,7 +8,10 @@ import { ChatboxOutline, CloseOutline } from '@vicons/ionicons5'
 import { GetConfig } from '../../wailsjs/go/main/SystemService'
 import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
 import { createDanmuSocket } from '../utils/danmuSocket'
+import { DANMU_SHARE_EVENT } from '../utils/danmuShare'
 import { useEdgeTriggerDrag } from './useEdgeTriggerDrag'
+import MarkdownIt from 'markdown-it'
+import DOMPurify from 'dompurify'
 
 const message = useMessage()
 // 自绘抽屉不依赖 CSS 变量（--n-color-modal 在 fixed 元素上可能取不到导致透明背景），显式取主题色
@@ -43,7 +46,25 @@ onBeforeMount(() => {
     plazaApiBase.value = String(result.promptPlazaApiBase || '').trim()
     if (enableDanmu.value && !ws.value) connectWs()
   })
+  // 接收各业务组件（AI 解读弹窗、AI 助手等）的「分享到聊天室」事件
+  window.addEventListener(DANMU_SHARE_EVENT, onDanmuShare)
 })
+
+/** 分享到聊天室：校验启用/连接状态后经 WS 发送，成功则打开抽屉展示服务端回显 */
+function onDanmuShare(e) {
+  const mdText = String(e.detail?.text || '').trim()
+  if (!mdText) return
+  if (!enableDanmu.value) {
+    message.warning('弹幕聊天室未启用，请在设置页开启后再分享')
+    return
+  }
+  if (!ws.value || !ws.value.send(mdText)) {
+    message.error('弹幕服务未连接，分享失败，请稍后再试')
+    return
+  }
+  drawerVisible.value = true
+  message.success('已分享到弹幕聊天室')
+}
 
 function connectWs() {
   ws.value = createDanmuSocket(
@@ -59,7 +80,7 @@ function connectWs() {
         messages.value = []
         replayFlushPending = false
       }
-      messages.value.push({ text, time: new Date() })
+      messages.value.push({ text, html: renderDanmuMarkdown(text), time: new Date() })
       if (messages.value.length > MAX_MESSAGES) messages.value.shift()
       // 连接成功后短时间窗内到达的是服务端 24h 回放的历史消息：只进列表不计未读，
       // 避免用户已看过历史弹幕后每次重启/重连又重新提示未读；未读只统计抽屉关闭期间实时收到的新消息
@@ -83,6 +104,7 @@ let replayWindowEnd = 0
 let replayFlushPending = false
 
 onBeforeUnmount(() => {
+  window.removeEventListener(DANMU_SHARE_EVENT, onDanmuShare)
   if (ws.value) ws.value.close()
 })
 
@@ -170,24 +192,26 @@ async function onInputPaste(e) {
   }
 }
 
-// 消息渲染：识别图片链接（图床域名或常见图片扩展名），渲染为可点击缩略图
-const IMG_URL_RE = /(https?:\/\/[^\s"<>]+?\.(?:png|jpe?g|gif|webp)(?:\?[^\s]*)?|https?:\/\/img\.scdn\.io[^\s"<>]+)/gi
+// 消息渲染：支持 Markdown（聊天室消息与分享的 AI 分析结果均按 Markdown 呈现）。
+// 安全：html:false 禁止内联 HTML + DOMPurify 净化输出，防他人弹幕注入 XSS；
+// 外链点击由 main.js 的全局委托统一用系统浏览器打开。
+const BARE_IMG_RE = /(?<!\()(https?:\/\/[^\s"<>]+?\.(?:png|jpe?g|gif|webp)(?:\?[^\s]*)?|https?:\/\/img\.scdn\.io[^\s"<>]+)/gi
+const mdRenderer = new MarkdownIt({ html: false, linkify: true, breaks: true })
 
-function parseSegments(msgText) {
-  const segs = []
-  let last = 0, m
-  IMG_URL_RE.lastIndex = 0
-  while ((m = IMG_URL_RE.exec(msgText))) {
-    if (m.index > last) segs.push({ type: 'text', value: msgText.slice(last, m.index) })
-    segs.push({ type: 'img', value: m[0] })
-    last = m.index + m[0].length
-  }
-  if (last < msgText.length) segs.push({ type: 'text', value: msgText.slice(last) })
-  return segs
+function renderDanmuMarkdown(text) {
+  // 裸图片链接（未写 markdown 图片语法）转换为图片，排除已在链接/图片括号内的 URL 防止二次包裹
+  const withImgs = String(text || '').replace(BARE_IMG_RE, (m) => `![](${m})`)
+  return DOMPurify.sanitize(mdRenderer.render(withImgs))
 }
 
 function openImage(url) {
   previewUrl.value = url
+}
+
+/** v-html 内容无法直接绑定事件：在列表容器上委托处理消息内图片点击 → 放大预览 */
+function onListClick(e) {
+  const img = e.target && typeof e.target.closest === 'function' ? e.target.closest('img') : null
+  if (img && img.src) openImage(img.src)
 }
 
 /** textarea 输入框：回车发送、Shift+回车换行 */
@@ -263,17 +287,12 @@ function onTriggerClick() {
       </div>
 
       <div ref="listRef" class="danmu-list thin-scroll"
-           :style="{ color: themeVars.textColorBase }">
+           :style="{ color: themeVars.textColorBase }"
+           @click="onListClick">
         <NEmpty v-if="messages.length === 0" description="还没有弹幕，来发第一条吧~" style="margin-top: 48px;"/>
         <div v-for="(m, i) in messages" :key="i" class="danmu-msg">
           <span class="danmu-msg-time" :style="{ color: themeVars.textColor3 }">{{ formatTime(m.time) }}</span>
-          <span class="danmu-msg-text">
-            <template v-for="(seg, si) in parseSegments(m.text)" :key="si">
-              <img v-if="seg.type === 'img'" :src="seg.value" class="danmu-msg-img"
-                   title="点击查看原图" @click="openImage(seg.value)"/>
-              <span v-else>{{ seg.value }}</span>
-            </template>
-          </span>
+          <div class="danmu-msg-text danmu-msg-md" v-html="m.html"></div>
         </div>
       </div>
 
@@ -504,7 +523,70 @@ function onTriggerClick() {
   white-space: pre-wrap;
   word-break: break-all;
 }
-.danmu-msg-img {
+/* Markdown 消息紧凑排版（v-html 内容需 :deep 穿透 scoped 作用域） */
+.danmu-msg-md :deep(p) {
+  margin: 0 0 4px;
+}
+.danmu-msg-md :deep(p:last-child) {
+  margin-bottom: 0;
+}
+.danmu-msg-md :deep(h1),
+.danmu-msg-md :deep(h2),
+.danmu-msg-md :deep(h3),
+.danmu-msg-md :deep(h4) {
+  font-size: 1em;
+  margin: 4px 0;
+  line-height: 1.5;
+}
+.danmu-msg-md :deep(ul),
+.danmu-msg-md :deep(ol) {
+  margin: 2px 0;
+  padding-left: 20px;
+}
+.danmu-msg-md :deep(blockquote) {
+  margin: 4px 0;
+  padding: 0 8px;
+  border-left: 3px solid rgba(128, 128, 128, 0.4);
+  color: inherit;
+  opacity: 0.85;
+}
+.danmu-msg-md :deep(code) {
+  font-size: 12px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.15);
+}
+.danmu-msg-md :deep(pre) {
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.12);
+  overflow-x: auto;
+}
+.danmu-msg-md :deep(pre code) {
+  padding: 0;
+  background: none;
+}
+.danmu-msg-md :deep(table) {
+  border-collapse: collapse;
+  margin: 4px 0;
+  font-size: 12px;
+}
+.danmu-msg-md :deep(th),
+.danmu-msg-md :deep(td) {
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  padding: 2px 6px;
+}
+.danmu-msg-md :deep(hr) {
+  border: none;
+  border-top: 1px solid rgba(128, 128, 128, 0.3);
+  margin: 6px 0;
+}
+.danmu-msg-md :deep(a) {
+  color: #1677ff;
+  text-decoration: none;
+}
+.danmu-msg-md :deep(img) {
   display: block;
   max-width: 160px;
   max-height: 120px;
