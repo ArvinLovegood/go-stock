@@ -519,80 +519,132 @@ function onTriggerClick() {
   font-variant-numeric: tabular-nums;
 }
 .danmu-msg-text {
+  flex: 1;
+  min-width: 0;
   font-size: 14px;
   white-space: pre-wrap;
   word-break: break-all;
+  text-align: left;
 }
-/* Markdown 消息紧凑排版（v-html 内容需 :deep 穿透 scoped 作用域） */
+/* Markdown 消息排版（v-html 内容需 :deep 穿透 scoped 作用域）
+   对齐 AI 解读弹窗（newsList.vue .ai-news-md）的紧凑排版：小字号、标题不放大、全部自然左对齐 */
+.danmu-msg-md :deep(*) {
+  text-align: left;
+}
 .danmu-msg-md :deep(p) {
-  margin: 0 0 4px;
-}
-.danmu-msg-md :deep(p:last-child) {
-  margin-bottom: 0;
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .danmu-msg-md :deep(h1),
 .danmu-msg-md :deep(h2),
 .danmu-msg-md :deep(h3),
-.danmu-msg-md :deep(h4) {
-  font-size: 1em;
-  margin: 4px 0;
+.danmu-msg-md :deep(h4),
+.danmu-msg-md :deep(h5),
+.danmu-msg-md :deep(h6) {
+  font-size: 13.5px;
+  font-weight: 600;
   line-height: 1.5;
+  margin: 10px 0 6px;
+  padding: 0 0 4px;
+  border-bottom: none;
+}
+/* 消息开头的标题不加上边距，避免与时间行脱节 */
+.danmu-msg-md :deep(h1:first-child),
+.danmu-msg-md :deep(h2:first-child),
+.danmu-msg-md :deep(h3:first-child),
+.danmu-msg-md :deep(h4:first-child) {
+  margin-top: 0;
 }
 .danmu-msg-md :deep(ul),
 .danmu-msg-md :deep(ol) {
-  margin: 2px 0;
+  margin: 4px 0;
   padding-left: 20px;
 }
+.danmu-msg-md :deep(li) {
+  margin: 2px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.danmu-msg-md :deep(li > p) {
+  margin: 0;
+}
 .danmu-msg-md :deep(blockquote) {
-  margin: 4px 0;
-  padding: 0 8px;
-  border-left: 3px solid rgba(128, 128, 128, 0.4);
-  color: inherit;
-  opacity: 0.85;
+  margin: 6px 0;
+  padding: 2px 10px;
+  font-size: 12.5px;
+  border-left: 3px solid rgba(22, 119, 255, 0.45);
+  border-radius: 0 6px 6px 0;
+  background: rgba(22, 119, 255, 0.06);
+}
+.danmu-msg-md :deep(blockquote p) {
+  margin: 0;
+  font-size: 12.5px;
 }
 .danmu-msg-md :deep(code) {
   font-size: 12px;
-  padding: 1px 4px;
+  padding: 1px 5px;
   border-radius: 4px;
-  background: rgba(128, 128, 128, 0.15);
+  background: rgba(128, 128, 128, 0.16);
 }
 .danmu-msg-md :deep(pre) {
-  margin: 4px 0;
-  padding: 6px 8px;
+  margin: 6px 0;
+  padding: 8px 10px;
   border-radius: 6px;
   background: rgba(128, 128, 128, 0.12);
   overflow-x: auto;
+  line-height: 1.5;
 }
 .danmu-msg-md :deep(pre code) {
   padding: 0;
   background: none;
 }
 .danmu-msg-md :deep(table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
-  margin: 4px 0;
-  font-size: 12px;
+  margin: 6px 0;
+  font-size: 12.5px;
 }
 .danmu-msg-md :deep(th),
 .danmu-msg-md :deep(td) {
   border: 1px solid rgba(128, 128, 128, 0.35);
-  padding: 2px 6px;
+  padding: 3px 8px;
+  text-align: left;
+}
+.danmu-msg-md :deep(th) {
+  background: rgba(128, 128, 128, 0.1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.danmu-msg-md :deep(tbody tr:nth-child(2n) td) {
+  background: rgba(128, 128, 128, 0.05);
 }
 .danmu-msg-md :deep(hr) {
   border: none;
-  border-top: 1px solid rgba(128, 128, 128, 0.3);
-  margin: 6px 0;
+  border-top: 1px dashed rgba(128, 128, 128, 0.3);
+  margin: 8px 0;
 }
 .danmu-msg-md :deep(a) {
   color: #1677ff;
   text-decoration: none;
 }
+.danmu-msg-md :deep(a:hover) {
+  text-decoration: underline;
+}
+.danmu-msg-md :deep(strong) {
+  font-weight: 600;
+}
 .danmu-msg-md :deep(img) {
   display: block;
   max-width: 160px;
   max-height: 120px;
-  margin: 2px 0;
+  margin: 4px 0;
   border-radius: 6px;
-  cursor: pointer;
+  cursor: zoom-in;
 }
 .danmu-uploading {
   padding: 0 16px 8px;
