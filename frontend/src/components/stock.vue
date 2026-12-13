@@ -202,7 +202,7 @@ const { handleKLine } = useDailyKlineChart({ data, kLineChartRef })
 
 // 股东户数/筹码集中度（月度缓存）
 const {
-  holderInfoMap, loadHolderData, holderNumText, holderDateText, holderRatioType,
+  holderInfoMap, loadHolderData, holderNumText, holderDateText, holderRatioType, isAShareCardCode,
 } = useHolderData(stocks)
 
 const aiAnalysisTimeout = ref(null)

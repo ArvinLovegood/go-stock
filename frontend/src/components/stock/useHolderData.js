@@ -98,5 +98,6 @@ export function useHolderData(stocks) {
     holderNumText,
     holderDateText,
     holderRatioType,
+    isAShareCardCode,
   }
 }
