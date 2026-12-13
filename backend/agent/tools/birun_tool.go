@@ -17,8 +17,8 @@ func GetBiRunTools() []tool.BaseTool {
 
 	tools = append(tools, NewDataToolWrapper(
 		"GetBiRunNews",
-		"查询币润（bi.run）加密快讯与资讯：交易所公告（支持按 Binance/OKX/Bybit 等交易所筛选）、要闻、上新、" +
-			"价格异动、OI 异动、巨鲸链上、行情监测、宏观、美股、AI 行业等频道；也支持关键词搜索近 30 天快讯与文章。" +
+		"查询币润（bi.run）加密快讯与资讯：交易所公告（支持按 Binance/OKX/Bybit 等交易所筛选）、要闻、上新、"+
+			"价格异动、OI 异动、巨鲸链上、行情监测、宏观、美股、AI 行业等频道；也支持关键词搜索近 30 天快讯与文章。"+
 			"当用户问「加密最新消息/币圈快讯/交易所公告/币安或OKX公告/巨鲸动向/上新信息/宏观与美股快讯」或想按关键词搜资讯时使用。",
 		map[string]*schema.ParameterInfo{
 			"query": {

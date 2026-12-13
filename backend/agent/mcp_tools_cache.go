@@ -47,10 +47,10 @@ const (
 
 type mcpToolsCacheEntry struct {
 	tools       []tool.BaseTool
-	cli         closer     // 重建成功后延迟关闭的旧连接（stdio 是长连接进程，不关会泄漏）
-	fingerprint string     // 服务器配置指纹，配置变化即失效
-	fetchedAt   time.Time  // 拉取时间，超过 TTL 失效
-	failedAt    time.Time  // 最近一次加载失败时间，退避窗口内不重试（零值=无失败）
+	cli         closer       // 重建成功后延迟关闭的旧连接（stdio 是长连接进程，不关会泄漏）
+	fingerprint string       // 服务器配置指纹，配置变化即失效
+	fetchedAt   time.Time    // 拉取时间，超过 TTL 失效
+	failedAt    time.Time    // 最近一次加载失败时间，退避窗口内不重试（零值=无失败）
 	lastUsedAt  atomic.Int64 // 最近命中时间（UnixNano），读锁内更新故用原子写
 }
 

@@ -75,7 +75,7 @@ func TestValidateCommand_Safe(t *testing.T) {
 		"rm -rf ./build/tmp", // 沙箱内相对路径删除允许（工作目录已限定）
 		"Remove-Item ./tmp -Recurse",
 		"echo done 2>&1",
-		"format-list",      // 含 format 但非 "format X:"
+		"format-list",       // 含 format 但非 "format X:"
 		"git rm --cached f", // 非只读模式允许
 	}
 	for _, cmd := range safe {

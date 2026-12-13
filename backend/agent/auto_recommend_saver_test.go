@@ -46,8 +46,8 @@ func TestExtractPicksLoose(t *testing.T) {
 func TestMatchJSONArray(t *testing.T) {
 	cases := []struct {
 		name, in string
-		start   int
-		want    int // 期望配对 ']' 的下标，-1 表示无配对
+		start    int
+		want     int // 期望配对 ']' 的下标，-1 表示无配对
 	}{
 		{"简单数组", `[1,2]`, 0, 4},
 		{"嵌套数组", `[[1],[2]]`, 0, 8},

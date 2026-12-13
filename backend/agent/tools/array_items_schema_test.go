@@ -42,8 +42,8 @@ func setupArrayItemsTestDB(t *testing.T) {
 
 // schemaNode 是 JSON Schema 的最小结构化表示，只关心 type 与 items。
 type schemaNode struct {
-	Type       string                `json:"type"`
-	Items      *schemaNode           `json:"items"`
+	Type       string                 `json:"type"`
+	Items      *schemaNode            `json:"items"`
 	Properties map[string]*schemaNode `json:"properties"`
 }
 

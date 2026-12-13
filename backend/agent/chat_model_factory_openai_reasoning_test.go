@@ -55,8 +55,8 @@ func TestIsOpenAIReasoningStyleModel(t *testing.T) {
 		{"deepseek-reasoner", false},
 		{"claude-3-5-sonnet", false},
 		{"qwen-max", false},
-		{"ollama3", false},       // 避免 o 系列前缀误匹配
-		{"openvoice-v1", false},  // 同上
+		{"ollama3", false},      // 避免 o 系列前缀误匹配
+		{"openvoice-v1", false}, // 同上
 		{"", false},
 	}
 	for _, c := range cases {

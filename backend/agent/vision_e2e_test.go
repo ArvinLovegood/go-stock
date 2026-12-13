@@ -138,5 +138,3 @@ func TestOpenAIComponentSendsDataURL(t *testing.T) {
 }
 
 func ptrFloat32ForTest(v float32) *float32 { return &v }
-
-

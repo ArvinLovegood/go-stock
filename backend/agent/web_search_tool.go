@@ -67,8 +67,8 @@ func NewWebSearchTool() tool.BaseTool {
 			"\n返回格式：联网搜索结果（共 N 条）：每条含标题、链接、站点、日期、摘要。",
 		params: map[string]*schema.ParameterInfo{
 			"query": {
-				Type: "string",
-				Desc: "搜索词，1~128 个字符。支持搜索语法：site:github.com 限定站点、\"精确短语\"、lang:zh 限定语言、after:2025-01-01 限定日期之后",
+				Type:     "string",
+				Desc:     "搜索词，1~128 个字符。支持搜索语法：site:github.com 限定站点、\"精确短语\"、lang:zh 限定语言、after:2025-01-01 限定日期之后",
 				Required: true,
 			},
 			"count": {
@@ -77,13 +77,13 @@ func NewWebSearchTool() tool.BaseTool {
 				Required: false,
 			},
 			"need_content": {
-				Type: "boolean",
-				Desc: "是否附带网页正文全文，默认 false（仅返回摘要，更快更省）。仅当确需阅读全文且不便单独调用 WebFetch 时设为 true",
+				Type:     "boolean",
+				Desc:     "是否附带网页正文全文，默认 false（仅返回摘要，更快更省）。仅当确需阅读全文且不便单独调用 WebFetch 时设为 true",
 				Required: false,
 			},
 			"ori_question": {
 				Type:     "string",
-				Desc: "触发本次搜索的用户原始问题（可选）。当 query 是从用户问题提炼的关键词时传入，帮助理解搜索意图",
+				Desc:     "触发本次搜索的用户原始问题（可选）。当 query 是从用户问题提炼的关键词时传入，帮助理解搜索意图",
 				Required: false,
 			},
 		},

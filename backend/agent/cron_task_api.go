@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"go-stock/backend/data/assistant"
 	stockcode "go-stock/backend/data/code"
-	toolkit "go-stock/backend/data/toolkit"
-	toolsapi "go-stock/backend/data/tools"
+	llmapi "go-stock/backend/data/llm"
 	newsapi "go-stock/backend/data/news"
 	stockapi "go-stock/backend/data/stock"
-	llmapi "go-stock/backend/data/llm"
+	toolkit "go-stock/backend/data/toolkit"
+	toolsapi "go-stock/backend/data/tools"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -378,10 +378,10 @@ func (a *CronTaskApi) executeMarketAnalysis(ctx context.Context, task *models.Cr
 	content := &strings.Builder{}
 
 	ch := NewStockAiAgentApi().ChatWithContext(ctx, ChatRequest{
-		Question:   prompt,
-		AIConfigID: params.AiConfigId,
+		Question:    prompt,
+		AIConfigID:  params.AiConfigId,
 		SysPromptID: &params.SysPromptId,
-		AgentMode:  params.AgentMode,
+		AgentMode:   params.AgentMode,
 	})
 	for msg := range ch {
 		if msg.ReasoningContent != "" {

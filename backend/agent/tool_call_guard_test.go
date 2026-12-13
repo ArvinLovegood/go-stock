@@ -34,10 +34,10 @@ func TestIsTransientToolError(t *testing.T) {
 
 	nonTransient := []string{
 		"参数错误: stockCode 不能为空",
-		"no such host",           // DNS 永久失败，重试无意义
-		"invalid character 'x'",  // 数据格式错误
-		"未找到符合条件的数据",      // 业务空结果
-		"permission denied",      // 权限问题非瞬态
+		"no such host",          // DNS 永久失败，重试无意义
+		"invalid character 'x'", // 数据格式错误
+		"未找到符合条件的数据",            // 业务空结果
+		"permission denied",     // 权限问题非瞬态
 	}
 	for _, msg := range nonTransient {
 		if isTransientToolError(errors.New(msg)) {
@@ -73,8 +73,8 @@ func TestIsDedupSafeTool(t *testing.T) {
 		"SetTradingPrice", "FollowStock", "CleanupStockCodes",
 		"MarkdownToImage", "InteractiveAnswer",
 		"write_file", "edit_file", "execute", // DeepAgents 内置
-		"AiRecommendStocks",                  // 未命中名单，保守不去重
-		"some_mcp_tool",                      // 未知 MCP 工具保守不去重
+		"AiRecommendStocks", // 未命中名单，保守不去重
+		"some_mcp_tool",     // 未知 MCP 工具保守不去重
 		"",
 	}
 	for _, name := range unsafe {
@@ -193,7 +193,7 @@ func TestTrimToolResultLayeredThreshold(t *testing.T) {
 
 // countingSummaryModel 包装 fakeSummaryModel 统计调用次数。
 type countingSummaryModel struct {
-	inner *fakeSummaryModel
+	inner  *fakeSummaryModel
 	called *int
 }
 
