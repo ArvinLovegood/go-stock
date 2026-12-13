@@ -2847,7 +2847,7 @@ watch(activeDataSource, () => setupPoll())
             {{ it.label }}
           </NButton>
           <span style="width: 12px" />
-          <template v-if="DAILY_LIKE_KLT.has(activeKlt) && !isEtfCode.value && !isBinanceCode && !isBitgetCode && !isOKXCode">
+          <template v-if="DAILY_LIKE_KLT.has(activeKlt) && !isEtfCode && !isBinanceCode && !isBitgetCode && !isOKXCode">
             <NText depth="3" style="font-size: 12px; margin-right: 2px">复权</NText>
             <NButton
               v-for="opt in ADJUST_OPTIONS"
