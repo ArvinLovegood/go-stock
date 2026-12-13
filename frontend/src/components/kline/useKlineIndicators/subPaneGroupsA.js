@@ -274,5 +274,5 @@ export function createSubPaneDispatchA(ctx) {
     ind.cmf.setData(toLineData(times, cmf))
   }
   }
-  return subPaneDispatchA
+  return dispatchSubPaneA
 }

@@ -763,5 +763,5 @@ export function createMainSync(ctx) {
 
     syncSubPaneIndicators(times, closes, highs, lows, vols, days)
   }
-  return mainSync
+  return syncIndicators
 }

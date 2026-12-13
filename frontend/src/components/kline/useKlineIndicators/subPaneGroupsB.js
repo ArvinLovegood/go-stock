@@ -755,5 +755,5 @@ export function createSubPaneDispatchB(ctx) {
     ind.mtfHist.setData(mtfData)
   }
   }
-  return subPaneDispatchB
+  return dispatchSubPaneB
 }

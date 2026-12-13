@@ -463,6 +463,7 @@ export function useAgentStream({ sessions, scrollToBottom, config }) {
     editUserMessage,
     startFormatTimer,
     stopFormatTimer,
-    stopRunningToolCards
+    stopRunningToolCards,
+    modelLabelForConfig
   }
 }

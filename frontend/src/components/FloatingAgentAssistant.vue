@@ -735,7 +735,8 @@ const {
   onAgentMessage,
   abortStream: abortStreamCore,
   dispatchAgentMessage, regenerateMessage, editUserMessage,
-  stopFormatTimer
+  stopFormatTimer,
+  modelLabelForConfig
 } = useAgentStream({
   sessions: sessionsApi,
   scrollToBottom,
