@@ -1,0 +1,230 @@
+package main
+
+import (
+	"github.com/duke-git/lancet/v2/strutil"
+	"go-stock/backend/agent"
+	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
+	httpclient "go-stock/backend/data/httpclient"
+	llmapi "go-stock/backend/data/llm"
+	markdownapi "go-stock/backend/data/markdown"
+	"go-stock/backend/logger"
+	"go-stock/backend/models"
+	"strings"
+)
+
+// AI 模型配置、提示词模板、分析结果与会话存取（从 app_agent_service.go 拆分，同包同名方法，函数体逐字保留）
+
+func (s *AgentService) SaveAIResponseResult(stockCode, stockName, result, chatId, question string, aiConfigId int) {
+	llmapi.NewDeepSeekOpenAi(s.app.ctx, aiConfigId).SaveAIResponseResult(stockCode, stockName, result, chatId, question)
+}
+
+func (s *AgentService) GetAIResponseResult(stock string) *models.AIResponseResult {
+	return llmapi.NewDeepSeekOpenAi(s.app.ctx, 0).GetAIResponseResult(stock)
+}
+
+func (s *AgentService) GetPromptTemplates(name, promptType string) *[]models.PromptTemplate {
+	return assistant.NewPromptTemplateApi().GetPromptTemplates(name, promptType)
+}
+
+func (s *AgentService) AddPrompt(prompt models.Prompt) string {
+	promptTemplate := models.PromptTemplate{
+		ID:      prompt.ID,
+		Content: prompt.Content,
+		Name:    prompt.Name,
+		Type:    prompt.Type,
+	}
+	return assistant.NewPromptTemplateApi().AddPrompt(promptTemplate)
+}
+
+func (s *AgentService) DelPrompt(id uint) string {
+	return assistant.NewPromptTemplateApi().DelPrompt(id)
+}
+
+// GetAiConfigs
+//
+//	@Description: // 获取 AiConfig 列表
+//	@receiver a
+//	@return error
+func (s *AgentService) GetAiConfigs() []*data.AIConfig {
+	return data.GetSettingConfig().AiConfigs
+}
+
+// UpdateAiConfigs 仅更新 AI 模型服务配置，供独立的 AI 模型服务管理页面调用
+func (s *AgentService) UpdateAiConfigs(aiConfigs []*data.AIConfig) string {
+	return data.UpdateAiConfigsOnly(aiConfigs)
+}
+
+// GetAiAssistantSession 获取 AI 助手会话消息列表，sessionId 为空时获取最新的
+func (s *AgentService) GetAiAssistantSession(sessionId string) (*models.AiAssistantSessionResp, error) {
+	return assistant.GetAiAssistantSession(sessionId)
+}
+
+// UploadImageToImageBed 将 base64 图片上传到免费图床（img.scdn.io），返回外链 URL。
+// AI 助手视觉对话默认走外链 URL 模式：本地图先托管到图床转成 URL 再发送。
+func (s *AgentService) UploadImageToImageBed(base64Data string, filename string) (string, error) {
+	return markdownapi.UploadImageToImageBed(base64Data, filename)
+}
+
+// SaveAiAssistantSession 保存 AI 助手会话消息到数据库
+func (s *AgentService) SaveAiAssistantSession(sessionId string, messages []models.AiAssistantMessage) error {
+	return assistant.SaveAiAssistantSession(sessionId, messages)
+}
+
+// ListAiAssistantSessions 获取 AI 助手会话的元信息（sessionId/标题/更新时间/置顶），置顶优先、其余按更新时间倒序。
+// keyword 非空时为搜索模式（匹配会话标题与内容），否则仅返回最近 limit 条。
+func (s *AgentService) ListAiAssistantSessions(keyword string, limit int) []models.AiAssistantSessionMeta {
+	list, err := assistant.ListAiAssistantSessions(keyword, limit)
+	if err != nil {
+		logger.SugaredLogger.Errorf("ListAiAssistantSessions failed: %v", err)
+		return []models.AiAssistantSessionMeta{}
+	}
+	return list
+}
+
+// RenameAiAssistantSession 设置会话自定义标题；标题为空时清除自定义，回退为正文派生标题
+func (s *AgentService) RenameAiAssistantSession(sessionId string, title string) error {
+	return assistant.RenameAiAssistantSession(sessionId, title)
+}
+
+// SetAiAssistantSessionPinned 设置会话置顶标记，置顶会话在列表中排在最前
+func (s *AgentService) SetAiAssistantSessionPinned(sessionId string, pinned bool) error {
+	return assistant.SetAiAssistantSessionPinned(sessionId, pinned)
+}
+
+// DeleteAiAssistantSession 删除指定 AI 助手会话（含其对话记忆）：
+// 先中断该会话正在进行的 Agent 运行，避免删除后后台仍在写入。
+func (s *AgentService) DeleteAiAssistantSession(sessionId string) error {
+	s.app.AbortChatWithAgentBySession(sessionId)
+	return assistant.DeleteAiAssistantSession(sessionId)
+}
+
+// FetchAiModels
+//
+//	@Description: 根据接口地址与 apiKey 自动获取支持的模型列表（OpenAI/DeepSeek 兼容 /models 接口）
+//	@receiver a
+//	@param baseUrl 接口地址（如 https://api.deepseek.com）
+//	@param apiKey  鉴权令牌
+//	@param extraHeaders 自定义 HTTP Header（JSON 格式字符串，可为空）
+//	@return []string 模型 ID 列表
+func (s *AgentService) FetchAiModels(baseUrl, apiKey, extraHeaders string) []string {
+	baseUrl = strutil.Trim(baseUrl)
+	apiKey = strutil.Trim(apiKey)
+	if baseUrl == "" || apiKey == "" {
+		return []string{}
+	}
+
+	type modelItem struct {
+		ID string `json:"id"`
+	}
+	var respData struct {
+		Data []modelItem `json:"data"`
+	}
+
+	client := httpclient.SharedHTTPClient
+	client.SetBaseURL(baseUrl)
+
+	req := client.R().
+		SetHeader("Authorization", "Bearer "+apiKey).
+		SetHeader("Content-Type", "application/json").
+		SetResult(&respData)
+	if extra := llmapi.BuildExtraHeaders(extraHeaders, ""); len(extra) > 0 {
+		req = req.SetHeaders(extra)
+	}
+	resp, err := req.Get("/models")
+	if err != nil {
+		logger.SugaredLogger.Errorf("FetchAiModels error: %v", err)
+		return []string{}
+	}
+	if resp.IsError() {
+		logger.SugaredLogger.Errorf("FetchAiModels http error: %s", resp.Status())
+		return []string{}
+	}
+
+	modelsList := make([]string, 0, len(respData.Data))
+	for _, m := range respData.Data {
+		if strings.TrimSpace(m.ID) != "" {
+			modelsList = append(modelsList, m.ID)
+		}
+	}
+	return modelsList
+}
+
+func (s *AgentService) FetchAiModelInfo(baseUrl, apiKey, modelName, extraHeaders string) *AiModelInfo {
+	baseUrl = strutil.Trim(baseUrl)
+	modelName = strutil.Trim(modelName)
+	if baseUrl == "" || modelName == "" {
+		return nil
+	}
+
+	info := &AiModelInfo{
+		ModelName:     modelName,
+		MaxTokens:     0,
+		ContextWindow: 0,
+		Source:        "",
+	}
+
+	if apiKey != "" {
+		type modelDetail struct {
+			ID             string `json:"id"`
+			MaxContextLen  int    `json:"max_context_length"`
+			ContextLength  int    `json:"context_length"`
+			MaxOutputTok   int    `json:"max_output_tokens"`
+			MaxTokensField int    `json:"max_tokens"`
+		}
+		var detail modelDetail
+
+		client := httpclient.SharedHTTPClient
+		client.SetBaseURL(baseUrl)
+
+		req := client.R().
+			SetHeader("Authorization", "Bearer "+apiKey).
+			SetHeader("Content-Type", "application/json").
+			SetResult(&detail)
+		if extra := llmapi.BuildExtraHeaders(extraHeaders, ""); len(extra) > 0 {
+			req = req.SetHeaders(extra)
+		}
+		resp, err := req.Get("/models/" + modelName)
+
+		if err == nil && !resp.IsError() && detail.ID != "" {
+			// 上下文窗口：优先 max_context_length，其次 context_length
+			if detail.MaxContextLen > 0 {
+				info.ContextWindow = detail.MaxContextLen
+				info.Source = "api"
+			} else if detail.ContextLength > 0 {
+				info.ContextWindow = detail.ContextLength
+				info.Source = "api"
+			}
+			// 输出上限：优先 max_output_tokens，其次 max_tokens
+			if detail.MaxOutputTok > 0 {
+				info.MaxTokens = detail.MaxOutputTok
+				info.Source = "api"
+			} else if detail.MaxTokensField > 0 {
+				info.MaxTokens = detail.MaxTokensField
+				info.Source = "api"
+			}
+		}
+	}
+
+	// 兜底：从内置模型表补全未获取到的字段
+	if info.ContextWindow == 0 {
+		if cw := agent.GetBuiltinModelContextWindow(modelName); cw > 0 {
+			info.ContextWindow = cw
+			if info.Source == "" {
+				info.Source = "builtin"
+			}
+		}
+	}
+	if info.MaxTokens == 0 {
+		if mo := agent.GetBuiltinModelMaxOutput(modelName); mo > 0 {
+			info.MaxTokens = mo
+			if info.Source == "" {
+				info.Source = "builtin"
+			}
+		}
+	}
+
+	return info
+}
+
+// CreateKnowledgeBase 创建知识库
