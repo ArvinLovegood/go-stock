@@ -19,7 +19,7 @@
             <div v-if="group.userMsg.time" class="msg-meta msg-meta-user-inner">
               <span class="msg-time">{{ group.userMsg.time }}</span>
             </div>
-            <MdPreview
+            <AsyncMdPreview
               :theme="theme"
               :style="{ textAlign: 'left' }"
               v-if="group.userMsg.content"
@@ -119,7 +119,7 @@
                 </span>
               </div>
               <div v-show="reasoningMap['r-' + group.assistantIndex]" class="msg-reasoning-content">
-                <MdPreview
+                <AsyncMdPreview
                   :theme="theme"
                   :style="{ textAlign: 'left' }"
                   :model-value="group.assistantMsg.reasoning"
@@ -142,7 +142,7 @@
                 </span>
               </div>
               <div v-show="reasoningMap['j-' + group.assistantIndex]" class="msg-json-md-content">
-                <MdPreview
+                <AsyncMdPreview
                   :theme="theme"
                   :style="{ textAlign: 'left' }"
                   :model-value="group.assistantMsg.jsonMarkdown"
@@ -153,7 +153,7 @@
                 />
               </div>
             </div>
-            <MdPreview
+            <AsyncMdPreview
               :theme="theme"
               :style="{ textAlign: 'left' }"
               :model-value="isStreamLoad && isLast && group.assistantMsg.content ? group.assistantMsg.content + ' ▍' : (group.assistantMsg.content || '...')"
@@ -298,8 +298,7 @@ import {
   OpenOutline,
   ChatbubbleEllipsesOutline
 } from '@vicons/ionicons5'
-import { MdPreview } from 'md-editor-v3'
-import 'md-editor-v3/lib/preview.css'
+import { AsyncMdPreview, AsyncMdEditor } from '../../utils/mdEditorAsync'
 import { ref } from 'vue'
 import { sanitizeMd } from './format'
 

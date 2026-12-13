@@ -488,7 +488,7 @@
     <template #header-extra>
       <NButton size="small" quaternary @click="copyReportContent">复制全文</NButton>
     </template>
-    <MdPreview
+    <AsyncMdPreview
       :theme="theme"
       :model-value="reportModalContent"
       editor-id="agent-report-modal"
@@ -566,9 +566,8 @@ import {
 import { models } from '../../wailsjs/go/models'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime'
 import html2canvas from 'html2canvas'
-import { MdPreview } from 'md-editor-v3'
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 import { getEffectiveVip } from '../utils/vipStatus'
-import 'md-editor-v3/lib/preview.css'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import MessageGroup from './agent/MessageGroup.vue'
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from './kline/useKlineModalFit'

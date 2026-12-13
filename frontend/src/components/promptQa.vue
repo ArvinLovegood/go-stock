@@ -2,8 +2,7 @@
 import {computed, onBeforeMount, onMounted, ref, reactive} from 'vue'
 import {GetConfig, PromptPlazaRequest} from "../../wailsjs/go/main/App";
 import {useMessage, useDialog} from "naive-ui"
-import {MdPreview} from 'md-editor-v3'
-import 'md-editor-v3/lib/preview.css'
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -382,7 +381,7 @@ function timeAgo(timeStr) {
           </n-space>
 
           <div style="max-height: 300px; overflow-y: auto; text-align: left">
-            <MdPreview
+            <AsyncMdPreview
               :model-value="detailModal.question.content"
               :theme="editorTheme"
             />
@@ -414,7 +413,7 @@ function timeAgo(timeStr) {
                 </n-space>
               </template>
               <div style="text-align: left; font-size: 13px">
-                <MdPreview :model-value="answer.content" :theme="editorTheme" />
+                <AsyncMdPreview :model-value="answer.content" :theme="editorTheme" />
               </div>
               <template #action>
                 <n-space :size="8">

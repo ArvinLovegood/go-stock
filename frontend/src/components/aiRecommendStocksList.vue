@@ -20,7 +20,7 @@ import { detectRecentBuySell, formatSignalTime, SIGNAL_INTERVAL_OPTIONS } from "
 import { BUY_SELL_SCORE_OPTIONS } from "./kline/constants";
 import { BUY_SELL_MAX_SCORE } from "./kline/calc";
 import sparkLine from "./stockSparkLine.vue"
-import {MdPreview} from "md-editor-v3";
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 import {format} from "date-fns";
 import {boardByCodeRef, codeDigits, conceptOptionsRef, ensureBoardData, industryOptionsRef} from "./useStockBoard";
 
@@ -1350,13 +1350,13 @@ const signalColumns = [
         <div style="text-align:left;" v-if="modalDataRef.systemPrompt">
           <n-text depth="3" style="font-weight: 600;">系统提示词：</n-text>
           <div style="max-height: 240px; overflow-y: auto; padding: 4px 0; text-align:left;">
-            <MdPreview :model-value="modalDataRef.systemPrompt" :theme="theme" />
+            <AsyncMdPreview :model-value="modalDataRef.systemPrompt" :theme="theme" />
           </div>
         </div>
         <div style="text-align:left;" v-if="modalDataRef.userPrompt">
           <n-text depth="3" style="font-weight: 600;">用户提示词：</n-text>
           <div style="max-height: 240px; overflow-y: auto; padding: 4px 0; text-align:left;">
-            <MdPreview :model-value="modalDataRef.userPrompt" :theme="theme" />
+            <AsyncMdPreview :model-value="modalDataRef.userPrompt" :theme="theme" />
           </div>
         </div>
       </template>

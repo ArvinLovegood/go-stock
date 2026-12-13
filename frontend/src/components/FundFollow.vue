@@ -18,6 +18,7 @@ import vueDanmaku from 'vue3-danmaku'
 import FundKlineChart from "./FundKlineChart.vue";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
+import { createDanmuSocket } from "../utils/danmuSocket";
 
 const danmus = ref([])
 const ws = ref(null)
@@ -150,13 +151,12 @@ onMounted(() => {
     icon.value = res.icon
   })
 
-  ws.value = new WebSocket('ws://8.134.249.145:16688/ws');
-  ws.value.onopen = () => {}
-  ws.value.onmessage = (event) => {
-    if (data.enableDanmu) danmus.value.push(event.data)
-  }
-  ws.value.onerror = (error) => { console.error('WebSocket 错误:', error) }
-  ws.value.onclose = () => {}
+  ws.value = createDanmuSocket(
+    (event) => {
+      if (data.enableDanmu) danmus.value.push(event.data)
+    },
+    (error) => { console.error('WebSocket 错误:', error) }
+  )
 
   ticker.value = setInterval(() => {
     refreshAllFunds()

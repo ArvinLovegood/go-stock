@@ -11,6 +11,7 @@ import RzrqRank from "./RzrqRank.vue";
 import NewsList from "./newsList.vue";
 import BKFundFlowChart from "./bkFundFlowChart.vue";
 import ConceptFundFlowChart from "./conceptFundFlowChart.vue";
+import { usePolling } from '../utils/usePolling'
 
 const darkTheme = ref(false)
 const telegraphList = ref([])
@@ -30,7 +31,7 @@ function toggleFundFlow() {
   localStorage.setItem('fundFlowChartsVisible', fundFlowVisible.value ? '1' : '0')
 }
 
-let timer = null
+const clockTimer = usePolling(updateTime, 1000)
 
 onBeforeMount(() => {
   GetConfig().then(res => {
@@ -41,7 +42,7 @@ onBeforeMount(() => {
 })
 
 onMounted(() => {
-  timer = setInterval(updateTime, 1000)
+  clockTimer.start()
   GetTelegraphList("财联社电报").then(res => {
     telegraphList.value = res || []
   }).catch(err => {
@@ -58,9 +59,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (timer) {
-    clearInterval(timer)
-  }
+  clockTimer.stop()
   EventsOff("newTelegraph")
 })
 

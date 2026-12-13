@@ -131,7 +131,7 @@
                           </div>
                         </div>
                         <div class="msg-content">
-                          <MdPreview
+                          <AsyncMdPreview
                             :theme="theme"
                             :style="{ textAlign: 'left' }"
                             v-if="msg.content"
@@ -146,7 +146,7 @@
                         <div v-if="msg.role === 'user' && msg.time" class="msg-meta msg-meta-user-inner">
                           <span class="msg-time">{{ msg.time }}</span>
                         </div>
-                        <MdPreview
+                        <AsyncMdPreview
                           :theme="theme"
                           :style="{ textAlign: 'right' }"
                           v-if="msg.content"
@@ -316,8 +316,7 @@ import {
 } from '@vicons/ionicons5'
 import { AbortSummaryStockNews, GetAiAssistantSession, GetAiConfigs, GetConfig, GetEffectiveSponsorVip, GetPromptTemplates, GetVersionInfo, SaveAiAssistantSession, ShareText, SummaryStockNews } from '../../wailsjs/go/main/App'
 import { EventsOn, EventsOff } from '../../wailsjs/runtime'
-import { MdPreview } from 'md-editor-v3'
-import 'md-editor-v3/lib/preview.css'
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 import html2canvas from 'html2canvas'
 import { getEffectiveVip } from '../utils/vipStatus'
 

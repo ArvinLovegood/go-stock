@@ -1,5 +1,5 @@
 <script setup>
-import {computed, h, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref,reactive} from 'vue'
+import {computed, h, defineAsyncComponent, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref,reactive} from 'vue'
 import {GetAIResponseResultList} from "../../wailsjs/go/main/App";
 import {NButton, NEllipsis, NText} from "naive-ui";
 import ResearchReport from "./researchReport.vue";
@@ -12,7 +12,9 @@ import TradingRecordManager from "./TradingRecordManager.vue";
 import StockChangesMonitor from "./stockChangesMonitor.vue";
 import TdxUnusualStatsPanel from "./TdxUnusualStatsPanel.vue";
 import MCPServiceManager from "./mcp-server-manager.vue";
-import SkillManager from "./skill-manager.vue";
+// skill-manager 内部静态导入 vue-codemirror/@codemirror（约 1.7MB），
+// 转为异步组件：首次渲染该页签时才加载，避免拖慢 research 页首屏
+const SkillManager = defineAsyncComponent(() => import("./skill-manager.vue"));
 import UplimitLadder from "./uplimitLadder.vue";
 import PromptPlaza from "./promptPlaza.vue";
 import PromptQa from "./promptQa.vue";

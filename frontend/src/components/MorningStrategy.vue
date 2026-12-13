@@ -10,8 +10,7 @@ import {
   DeleteMorningStrategy, GenerateMorningStrategyNow, GetAiConfigs, GetConfig,
   GetMorningStrategyByDate, GetMorningStrategyList, GetPromptTemplates
 } from '../../wailsjs/go/main/App'
-import {MdPreview} from 'md-editor-v3'
-import 'md-editor-v3/lib/preview.css'
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 
 const message = useMessage()
 const router = useRouter()
@@ -407,7 +406,7 @@ onMounted(() => {
           <n-spin :size="14"/>
           <span>AI 正在流式生成盘前策略，以下为实时内容…</span>
         </div>
-        <MdPreview :theme="mdTheme" :model-value="streamingContent"
+        <AsyncMdPreview :theme="mdTheme" :model-value="streamingContent"
                    editor-id="morning-strategy-streaming"/>
       </template>
       <n-spin v-else :show="isGenerating">
@@ -416,7 +415,7 @@ onMounted(() => {
           <div style="color: #666; font-size: 12px; margin-top: 6px">基于昨日复盘 + 隔夜外围 + 龙虎榜 + 自选股生成</div>
         </div>
         <div v-else-if="report && report.content" style="min-height: 200px">
-          <MdPreview :theme="mdTheme" :model-value="report.content"
+          <AsyncMdPreview :theme="mdTheme" :model-value="report.content"
                      editor-id="morning-strategy-content"/>
         </div>
         <n-empty v-else description="当日暂无盘前策略" style="padding: 60px 0">

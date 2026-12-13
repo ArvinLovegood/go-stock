@@ -316,38 +316,31 @@ func (s *SystemService) CheckUpdate(flag int) {
 	if releaseVersion.TagName != Version {
 		emitStatus("preparing", "发现新版本 "+releaseVersion.TagName+"，正在准备更新...")
 
-		tag := &models.Tag{}
-		tagResp, tagErr := apiClient.R().
-			SetHeaders(githubApiHeaders).
-			SetResult(tag).
-			Get("https://api.github.com/repos/ArvinLovegood/go-stock/git/ref/tags/" + releaseVersion.TagName)
-		if tagErr == nil && tagResp.StatusCode() == 200 && tag.Object.Url != "" {
-			releaseVersion.Tag = *tag
+		// tag/commit 元数据仅用于构建更新说明文案，与代理测速互不依赖，
+		// 并行拉取可省去两次串行 API 往返（GitHub 慢链路下效果明显）
+		var tagInfo *models.Tag
+		var commitInfo *models.Commit
+		metaDone := make(chan struct{})
+		go func() {
+			defer close(metaDone)
+			tag := &models.Tag{}
+			tagResp, tagErr := apiClient.R().
+				SetHeaders(githubApiHeaders).
+				SetResult(tag).
+				Get("https://api.github.com/repos/ArvinLovegood/go-stock/git/ref/tags/" + releaseVersion.TagName)
+			if tagErr != nil || tagResp.StatusCode() != 200 || tag.Object.Url == "" {
+				return
+			}
+			tagInfo = tag
 			commit := &models.Commit{}
 			commitResp, commitErr := apiClient.R().
 				SetHeaders(githubApiHeaders).
 				SetResult(commit).
 				Get(tag.Object.Url)
 			if commitErr == nil && commitResp.StatusCode() == 200 {
-				releaseVersion.Commit = *commit
+				commitInfo = commit
 			}
-		}
-
-		// 优先展示 Release 说明（Body），仅当其为空时才回退到 tag 指向的提交信息，
-		// 否则版本提交（如 "release: vX.Y.Z"）会覆盖真正的更新内容。
-		// 提交信息为无意义的版本号提交（如 "release: v2026.11.27.2"）时同样视为空，
-		// 避免通知里只显示一个版本号而没有更新内容。
-		commitMessage := strings.TrimSpace(releaseVersion.Body)
-		if commitMessage == "" && releaseVersion.Commit.Message != "" {
-			msg := strings.TrimSpace(releaseVersion.Commit.Message)
-			if !isTrivialReleaseCommit(msg, releaseVersion.TagName) {
-				commitMessage = msg
-			}
-		}
-		if commitMessage == "" {
-			// Body 与提交信息均无有效内容时给出引导文案，避免通知里除进度条外一片空白
-			commitMessage = "本次更新详情请前往 GitHub 发布页查看。"
-		}
+		}()
 
 		downloadUrl := ""
 		assetName := ""
@@ -424,6 +417,31 @@ func (s *SystemService) CheckUpdate(flag int) {
 			if len(ranked) > 0 {
 				bestProxy, proxySpeed = ranked[0].Proxy, ranked[0].Speed
 			}
+		}
+
+		// 代理测速期间 tag/commit 元数据已在后台拉取，这里汇合后再构建更新说明
+		<-metaDone
+		if tagInfo != nil {
+			releaseVersion.Tag = *tagInfo
+		}
+		if commitInfo != nil {
+			releaseVersion.Commit = *commitInfo
+		}
+
+		// 优先展示 Release 说明（Body），仅当其为空时才回退到 tag 指向的提交信息，
+		// 否则版本提交（如 "release: vX.Y.Z"）会覆盖真正的更新内容。
+		// 提交信息为无意义的版本号提交（如 "release: v2026.11.27.2"）时同样视为空，
+		// 避免通知里只显示一个版本号而没有更新内容。
+		commitMessage := strings.TrimSpace(releaseVersion.Body)
+		if commitMessage == "" && releaseVersion.Commit.Message != "" {
+			msg := strings.TrimSpace(releaseVersion.Commit.Message)
+			if !isTrivialReleaseCommit(msg, releaseVersion.TagName) {
+				commitMessage = msg
+			}
+		}
+		if commitMessage == "" {
+			// Body 与提交信息均无有效内容时给出引导文案，避免通知里除进度条外一片空白
+			commitMessage = "本次更新详情请前往 GitHub 发布页查看。"
 		}
 
 		var sources []downloadSource

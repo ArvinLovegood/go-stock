@@ -2,7 +2,7 @@
 import {computed, h, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref,reactive} from 'vue'
 import {GetAIResponseResultList, GetConfig, SaveAsMarkdown, ShareAnalysis,DeleteAIResponseResult} from "../../wailsjs/go/main/App";
 import {NAvatar, NButton, NEllipsis, NText, useMessage} from "naive-ui";
-import {MdEditor, MdPreview} from 'md-editor-v3';
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 
 
 
@@ -291,7 +291,7 @@ function deleteAIResponseResult(id){
   <n-modal transform-origin="center" v-model:show="editorDataRef.show" preset="card" style="width: 800px;max-width: calc(100vw - 32px);"
            :title="'['+editorDataRef.stockName+']AI分析'">
     <n-spin size="small" :show="editorDataRef.loading">
-      <MdPreview  ref="mdPreviewRef" style="height: 540px;max-height: 60vh;text-align: left;overflow-y: auto;"
+      <AsyncMdPreview  ref="mdPreviewRef" style="height: 540px;max-height: 60vh;text-align: left;overflow-y: auto;"
                  :modelValue="editorDataRef.content" :theme="theme"/>
     </n-spin>
     <template #footer>

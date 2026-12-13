@@ -5,8 +5,7 @@ import html2canvas from "html2canvas";
 import {RefreshCircle, RefreshCircleSharp, RefreshOutline, SparklesOutline, StopCircleOutline} from "@vicons/ionicons5";
 import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref, watch} from 'vue'
 import {useMessage} from 'naive-ui'
-import {MdPreview} from 'md-editor-v3'
-import 'md-editor-v3/lib/preview.css';
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 
 const { headerTitle,newsList } = defineProps({
   headerTitle: {
@@ -436,7 +435,7 @@ function shareNews() {
               <n-alert v-if="b.q" type="info" :bordered="false" style="padding: 6px 10px; font-size: 12.5px">
                 <b>追问：</b>{{ b.q }}
               </n-alert>
-              <MdPreview :model-value="b.a" :theme="mdPreviewTheme" preview-theme="github"
+              <AsyncMdPreview :model-value="b.a" :theme="mdPreviewTheme" preview-theme="github"
                          :code-foldable="false" class="ai-news-md" style="background: transparent"/>
             </div>
           </div>

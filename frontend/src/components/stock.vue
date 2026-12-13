@@ -86,13 +86,11 @@ import {
   WindowUnfullscreen
 } from '../../wailsjs/runtime'
 import {Add, ChatboxOutline, CreateOutline} from '@vicons/ionicons5'
-import {MdEditor, MdPreview} from 'md-editor-v3';
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 // preview.css相比style.css少了编辑器那部分样式
 //import 'md-editor-v3/lib/preview.css';
-import 'md-editor-v3/lib/style.css';
 
-import {ExportPDF} from '@vavt/v3-extension';
-import '@vavt/v3-extension/lib/asset/ExportPDF.css';
+import { AsyncExportPDF as ExportPDF } from '../utils/mdEditorAsync';
 import html2canvas from "html2canvas";
 import {asBlob} from 'html-docx-js-typescript';
 
@@ -108,6 +106,7 @@ import {renderMarkdown} from '../markdown';
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
 import { resolveStockName } from "./kline/stockName";
 import { getEffectiveVip } from '../utils/vipStatus'
+import { createDanmuSocket } from '../utils/danmuSocket'
 
 const route = useRoute()
 const router = useRouter()
@@ -1194,27 +1193,17 @@ onMounted(() => {
     icon.value = res.icon
     refreshEffectiveVip()
   })
-  // 创建 WebSocket 连接
-  ws.value = new WebSocket('ws://8.134.249.145:16688/ws'); // 替换为你的 WebSocket 服务器地址
-  //ws.value = new WebSocket('ws://localhost:16688/ws'); // 替换为你的 WebSocket 服务器地址
-
-  ws.value.onopen = () => {
-    //console.log('WebSocket 连接已打开');
-  };
-
-  ws.value.onmessage = (event) => {
-    if (data.enableDanmu) {
-      danmus.value.push(event.data);
+  // 创建弹幕 WebSocket 连接（断线自动重连）
+  ws.value = createDanmuSocket(
+    (event) => {
+      if (data.enableDanmu) {
+        danmus.value.push(event.data);
+      }
+    },
+    (error) => {
+      console.error('WebSocket 错误:', error);
     }
-  };
-
-  ws.value.onerror = (error) => {
-    console.error('WebSocket 错误:', error);
-  };
-
-  ws.value.onclose = () => {
-    //console.log('WebSocket 连接已关闭');
-  };
+  );
 })
 // 清理拖拽事件监听器
 // 清理拖拽事件监听器
@@ -2271,6 +2260,8 @@ function showFenshi(code, name, changePercent) {
 
 function handleFeishi() {
   showFsChart(data.code, data.name);
+  // 避免重复点击时叠加多个定时器
+  clearInterval(feishiInterval.value);
   feishiInterval.value = setInterval(() => {
     showFsChart(data.code, data.name);
   }, 1000 * 10)
@@ -4419,14 +4410,14 @@ watch([tdxAmountFilter, filteredTdxTransactionList], () => {
   <n-modal transform-origin="center" v-model:show="modalShow4" preset="card" style="width: 800px;max-width: calc(100vw - 32px);"
            :title="'['+data.name+']AI分析'">
     <n-spin size="small" :show="data.loading && !data.airesult">
-      <MdEditor v-if="enableEditor" :toolbars="toolbars" ref="mdEditorRef" style="height: 440px;max-height: 60vh;text-align: left"
+      <AsyncMdEditor v-if="enableEditor" :toolbars="toolbars" ref="mdEditorRef" style="height: 440px;max-height: 60vh;text-align: left"
                 :modelValue="data.airesult" :theme="theme">
         <template #defToolbars>
           <ExportPDF style="text-align: left" :modelValue="data.airesult"/>
         </template>
-      </MdEditor>
+      </AsyncMdEditor>
       <div v-if="!enableEditor" ref="aiResultScrollRef" style="height: 440px;max-height: 60vh;text-align: left;overflow-y: auto;">
-        <MdPreview ref="mdPreviewRef" :modelValue="data.airesult" :theme="theme"/>
+        <AsyncMdPreview ref="mdPreviewRef" :modelValue="data.airesult" :theme="theme"/>
       </div>
     </n-spin>
     <template #footer>

@@ -2,9 +2,7 @@
 import {computed, h, onBeforeMount, onMounted, ref, reactive} from 'vue'
 import {GetConfig, GetSponsorInfo, GetMachineId, CheckDeviceBinding, QuitApp, GetEffectiveSponsorVip, AddPromptTemplate, PromptPlazaRequest} from "../../wailsjs/go/main/App";
 import {useMessage, useDialog} from "naive-ui";
-import {MdPreview, MdEditor} from 'md-editor-v3'
-import 'md-editor-v3/lib/preview.css'
-import 'md-editor-v3/lib/style.css'
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 import {EventsEmit} from '../../wailsjs/runtime'
 import PlazaAuthModal from './plazaAuthModal.vue'
 import PlazaBindEmailModal from './plazaBindEmailModal.vue'
@@ -854,7 +852,7 @@ function timeAgo(timeStr) {
                 <n-tag v-for="tag in detailModal.data.tags.split(',').filter(t=>t)" :key="tag" size="small" round>{{ tag.trim() }}</n-tag>
               </n-space>
               <div style="max-height: 500px; overflow-y: auto; position: relative">
-                <MdPreview
+                <AsyncMdPreview
                   :model-value="detailModal.data.content"
                   :theme="editorTheme"
                   style="text-align: left"
@@ -948,7 +946,7 @@ function timeAgo(timeStr) {
           <n-input v-model:value="createModal.tags" placeholder="标签 (逗号分隔)" style="width: 240px" />
         </n-space>
         <n-input v-model:value="createModal.description" placeholder="简短描述" type="textarea" :rows="2" />
-        <MdEditor
+        <AsyncMdEditor
           v-model="createModal.content"
           :theme="editorTheme"
           placeholder="提示词内容"
@@ -977,7 +975,7 @@ function timeAgo(timeStr) {
           <n-input v-model:value="editModal.tags" placeholder="标签 (逗号分隔)" style="width: 240px" />
         </n-space>
         <n-input v-model:value="editModal.description" placeholder="简短描述" type="textarea" :rows="2" />
-        <MdEditor
+        <AsyncMdEditor
           v-model="editModal.content"
           :theme="editorTheme"
           placeholder="提示词内容"

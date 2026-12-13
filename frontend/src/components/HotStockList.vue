@@ -3,6 +3,7 @@ import {onBeforeMount, onBeforeUnmount, ref} from 'vue'
 import {HotStock, IsTradingTime} from "../../wailsjs/go/main/App";
 import KLineChart from "./KLineChart.vue";
 import {ArrowDown, ArrowUp} from "@vicons/ionicons5";
+import {usePolling} from "../utils/usePolling";
 
 const {marketType}=defineProps(
     {
@@ -12,9 +13,19 @@ const {marketType}=defineProps(
       }
     }
 )
-const task =ref()
-const checkTask = ref()
-const list  = ref([])
+// 轮询统一走 usePolling：窗口隐藏自动暂停、组件卸载自动清理
+const task = usePolling(fetchHotStock, 5000)
+const checkTask = usePolling(() => {
+  IsTradingTime().then(trading => {
+    if (trading && !refreshing.value) {
+      startRefresh()
+    } else if (!trading && refreshing.value) {
+      startCheckLoop()
+    }
+  }).catch(() => {})
+}, 60000)
+const refreshing = ref(false)
+const list = ref([])
 const loading = ref(false)
 const errorMsg = ref('')
 
@@ -36,43 +47,15 @@ async function fetchHotStock() {
 }
 
 function startRefresh() {
-  stopRefresh()
-  fetchHotStock()
-  task.value = setInterval(fetchHotStock, 5000)
-  checkTask.value = setInterval(() => {
-    IsTradingTime().then(trading => {
-      if (!trading) {
-        stopRefresh()
-        startCheckLoop()
-      }
-    }).catch(() => {})
-  }, 60000)
+  task.start()
+  checkTask.start()
+  refreshing.value = true
 }
 
 function startCheckLoop() {
-  stopCheck()
-  checkTask.value = setInterval(() => {
-    IsTradingTime().then(trading => {
-      if (trading) {
-        stopCheck()
-        startRefresh()
-      }
-    }).catch(() => {})
-  }, 60000)
-}
-
-function stopRefresh() {
-  if (task.value) {
-    clearInterval(task.value)
-    task.value = null
-  }
-}
-
-function stopCheck() {
-  if (checkTask.value) {
-    clearInterval(checkTask.value)
-    checkTask.value = null
-  }
+  task.stop()
+  checkTask.start()
+  refreshing.value = false
 }
 
 onBeforeMount(async () => {
@@ -86,8 +69,8 @@ onBeforeMount(async () => {
 })
 
 onBeforeUnmount(()=>{
-  stopRefresh()
-  stopCheck()
+  task.stop()
+  checkTask.stop()
 })
 
 function getMarketCode(item) {

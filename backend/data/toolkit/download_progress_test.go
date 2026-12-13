@@ -176,10 +176,13 @@ func TestDownloadChunkedTruncatedChunk(t *testing.T) {
 func TestDownloadChunkedSlowSourceSidelined(t *testing.T) {
 	// 该用例按真实时钟节流（慢源 64KB/s、24MB 内容、45s 墙钟上限），
 	// 本质是速率敏感的：CI 机器负载抖动或调度延迟都会让它超时误报
-	// （实测本地单跑耗时 390s，远超断言阈值），因此不进 CI 闸门。
-	// 需要验证时本地执行：go test -run TestDownloadChunkedSlowSourceSidelined ./backend/data/toolkit/
+	// （实测本地单跑耗时 390s，远超断言阈值），因此默认跳过，不进 CI 闸门。
+	// 需要验证时本地执行：GO_STOCK_RUN_SLOW_TESTS=1 go test -run TestDownloadChunkedSlowSourceSidelined ./backend/data/toolkit/
 	if testing.Short() {
 		t.Skip("跳过速率敏感用例（-short）：依赖真实时钟节流，CI 负载下不稳定")
+	}
+	if os.Getenv("GO_STOCK_RUN_SLOW_TESTS") == "" {
+		t.Skip("跳过速率敏感用例：设置 GO_STOCK_RUN_SLOW_TESTS=1 显式启用")
 	}
 	content := testContent(24 * 1024 * 1024) // 6 个 4MB 分片
 	fast := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

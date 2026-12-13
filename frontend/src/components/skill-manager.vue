@@ -235,7 +235,7 @@
             </n-space>
           </n-space>
           <div style="flex: 1; min-height: 0; overflow: hidden">
-            <MdEditor
+            <AsyncMdEditor
               v-if="currentFilePath && currentFilePath.endsWith('.md')"
               v-model="currentFileContent"
               style="height: 100%"
@@ -281,8 +281,7 @@ import {
 } from 'naive-ui'
 import { AddOutline, TrashOutline, CloudDownloadOutline, CloudUploadOutline, FolderOpenOutline, SaveOutline, RefreshOutline, CreateOutline } from '@vicons/ionicons5'
 import SkillPlaza from './skillPlaza.vue'
-import { MdEditor } from 'md-editor-v3'
-import 'md-editor-v3/lib/style.css'
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 import { Codemirror } from 'vue-codemirror'
 import { python } from '@codemirror/lang-python'
 import { yaml } from '@codemirror/lang-yaml'

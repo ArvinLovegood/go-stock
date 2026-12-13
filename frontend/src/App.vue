@@ -40,6 +40,7 @@ import {AppsList20Regular, BoxSearch20Regular,SlideHide24Filled, CommentNote20Fi
 import {FireFilled, MoneyCollectOutlined, NotificationFilled, StockOutlined} from "@vicons/antd";
 import {renderMarkdown} from './markdown';
 import { getEffectiveVip } from './utils/vipStatus'
+import { usePolling } from './utils/usePolling'
 
 
 
@@ -71,7 +72,10 @@ const telegraph = ref([])
 const groupList = ref([])
 const officialStatement= ref("")
 const marketStatus = ref('')
-let marketStatusTimer = null
+const marketStatusTimer = usePolling(() => {
+  refreshMotto()
+  updateMarketStatus()
+}, 60000)
 
 const downloadState = ref({
   active: false, percentage: 0, speed: 0, avgSpeed: 0,
@@ -1459,10 +1463,7 @@ setTimeout(() => {
 }, 8000)
 
 onBeforeUnmount(() => {
-  if (marketStatusTimer) {
-    clearInterval(marketStatusTimer)
-    marketStatusTimer = null
-  }
+  marketStatusTimer.stop()
   EventsOff("realtime_profit")
   EventsOff("loadingMsg")
   EventsOff("telegraph")
@@ -1546,10 +1547,7 @@ onBeforeMount(() => {
 
 onMounted(() => {
   updateMarketStatus()
-  marketStatusTimer = setInterval(() => {
-    refreshMotto()
-    updateMarketStatus()
-  }, 60000)
+  marketStatusTimer.start()
   GetConfig().then((res) => {
     if (res.enableNews) {
       enableNews.value = true

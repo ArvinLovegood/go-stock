@@ -135,3 +135,7 @@ data/local-api.json
 docs/*.pdf
 /tmp_gocache/*
 analysis
+# 调试/探针临时目录
+/tmp_probe/
+/tmp_query/
+/tmpcheck/
