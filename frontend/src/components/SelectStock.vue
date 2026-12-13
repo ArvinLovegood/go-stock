@@ -2,7 +2,8 @@
 import {h, onBeforeMount, onMounted, onUnmounted, ref, reactive, computed, watch} from 'vue'
 import { OpenURL, GetEffectiveSponsorVip, GetConfig, ExportTableToXLSX } from '../../wailsjs/go/main/SystemService'
 import { Follow, GetFollowList, GetGroupList, AddStockGroup, AddGroup } from '../../wailsjs/go/main/StockService'
-import { SearchStock, GetHotStrategy, GetAllCustomStrategies, SaveCustomStrategy, DeleteCustomStrategy } from '../../wailsjs/go/main/App';
+import { SearchStock } from '../../wailsjs/go/main/StockService'
+import { GetHotStrategy, GetAllCustomStrategies, SaveCustomStrategy, DeleteCustomStrategy } from '../../wailsjs/go/main/StrategyService';
 import {useMessage, NText, NTag, NButton, NPopconfirm, NDropdown, NIcon} from 'naive-ui'
 import {Environment} from "../../wailsjs/runtime"
 import {BookmarkOutline, TrashOutline, CreateOutline, AddOutline, FolderOpenOutline, DownloadOutline} from "@vicons/ionicons5";

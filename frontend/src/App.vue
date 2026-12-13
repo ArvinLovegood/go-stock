@@ -31,7 +31,9 @@ import {
 } from '@vicons/ionicons5'
 import { GetConfig, GetEffectiveSponsorVip, GetVersionInfo } from '../wailsjs/go/main/SystemService'
 import { GetGroupList } from '../wailsjs/go/main/StockService'
-import { AnalyzeSentiment, IsTradingTime, IsHKTradingTime, IsUSTradingTime, RestartApp } from '../wailsjs/go/main/App';
+import { RestartApp } from '../wailsjs/go/main/SystemService'
+import { IsTradingTime, IsHKTradingTime, IsUSTradingTime } from '../wailsjs/go/main/MarketService'
+import { AnalyzeSentiment } from '../wailsjs/go/main/AgentService';
 import FloatingAiAssistant from "./components/FloatingAiAssistant.vue";
 import FloatingAgentAssistant from "./components/FloatingAgentAssistant.vue";
 import SignalMonitorPanel from "./components/SignalMonitorPanel.vue";

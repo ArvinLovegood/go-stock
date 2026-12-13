@@ -1,7 +1,7 @@
 <script setup>
 
 import { GetTodayMarketStatistic, GetMarketStatisticByDate, GetIndexTline, GetSectorAnchors, GetMarketEmotion, GetIndexQuotes, GlobalStockIndexes, GetGlobalIndexTrend, GetKoreaDayKLine } from '../../wailsjs/go/main/MarketService'
-import { RzrqTrend } from '../../wailsjs/go/main/App';
+import { RzrqTrend } from '../../wailsjs/go/main/MarketService';
 import * as echarts from "echarts";
 import {onMounted, onUnmounted, ref, computed, nextTick, watch} from "vue";
 import {ChevronDownOutline, ChevronForwardOutline, ExpandOutline, CloseOutline} from "@vicons/ionicons5";

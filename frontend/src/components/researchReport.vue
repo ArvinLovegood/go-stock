@@ -1,7 +1,7 @@
 <script setup>
 import {computed, h, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref,reactive} from 'vue'
 import { GetConfig, SaveAsMarkdown, ShareAnalysis } from '../../wailsjs/go/main/SystemService'
-import { GetAIResponseResultList, DeleteAIResponseResult } from '../../wailsjs/go/main/App';
+import { GetAIResponseResultList, DeleteAIResponseResult } from '../../wailsjs/go/main/AgentService';
 import {NAvatar, NButton, NEllipsis, NText, useMessage} from "naive-ui";
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 

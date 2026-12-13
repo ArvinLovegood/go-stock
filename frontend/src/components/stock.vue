@@ -5,7 +5,7 @@ import { GetConceptList, GetFollowList, GetFollowStockInfos, GetGroupList, GetSt
 import { GetAiConfigs, GetPromptTemplates, SaveAIResponseResult } from '../../wailsjs/go/main/AgentService'
 import { SetStockAICron } from '../../wailsjs/go/main/StrategyService'
 import { SendDingDingMessageByType } from '../../wailsjs/go/main/NotifyService'
-import { RestartAsAdmin } from '../../wailsjs/go/main/App'
+import { RestartAsAdmin } from '../../wailsjs/go/main/SystemService'
 import {
   NAvatar,
   NButton,

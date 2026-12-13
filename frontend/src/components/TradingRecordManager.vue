@@ -2,7 +2,7 @@
 import { h, onMounted, onUnmounted, ref, reactive, watch } from 'vue'
 import { GetConfig } from '../../wailsjs/go/main/SystemService'
 import { AddTradingRecord, GetTradingRecordList, GetTradingRecordStatistics, UpdateTradingRecord, DeleteTradingRecord, CheckFrequentTrading, ImportTradingRecordsFromExcel, ExportTradingRecordTemplate } from '../../wailsjs/go/main/TradeService'
-import { GetAllStockInfoList, GetStockRealTimePrice } from '../../wailsjs/go/main/App'
+import { GetAllStockInfoList, GetStockRealTimePrice } from '../../wailsjs/go/main/StockService'
 import {
   NButton,
   NDataTable,

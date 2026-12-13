@@ -4,7 +4,7 @@ import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmou
 import { GetConfig, OpenURL, SaveAsMarkdown, ShareAnalysis, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
 import { GetIndustryRank, GetTelegraphList, GlobalStockIndexes, ReFleshTelegraphList, SummaryStockNews, AbortSummaryStockNewsByEvent } from '../../wailsjs/go/main/MarketService'
 import { GetAIResponseResult, GetPromptTemplates, SaveAIResponseResult, GetAiConfigs } from '../../wailsjs/go/main/AgentService'
-import { IsTradingTime, IsHKTradingTime, IsUSTradingTime } from '../../wailsjs/go/main/App';
+import { IsTradingTime, IsHKTradingTime, IsUSTradingTime } from '../../wailsjs/go/main/MarketService';
 import {EventsOff, EventsOn} from "../../wailsjs/runtime";
 import NewsList from "./newsList.vue";
 import PolicyNewsList from "./PolicyNewsList.vue";

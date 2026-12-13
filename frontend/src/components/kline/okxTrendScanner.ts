@@ -3,7 +3,7 @@
  * 手动触发的低频工具（OKX 交易面板「趋势扫描」按钮），不与三套信号监控共用节拍；
  * 数据与面板图表同源（后端 GetOkxInstruments / GetOKXCandleList），指标与 calc.ts 全站同口径。
  */
-import { GetOKXCandleList, GetOkxInstruments } from '../../../wailsjs/go/main/App'
+import { GetOKXCandleList, GetOkxInstruments } from '../../../wailsjs/go/main/TradeService'
 import { okxUptrendScan } from './calc'
 
 /** 每品种拉取的 K 线根数：MA60 + ADX 平滑期最少 70，200 留足缓冲且请求体积可控 */

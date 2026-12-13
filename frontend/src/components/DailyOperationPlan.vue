@@ -11,7 +11,8 @@ import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "
 import sparkLine from "./stockSparkLine.vue"
 import { GetConfig } from '../../wailsjs/go/main/SystemService'
 import { GetTdxMinuteTimeData, GetAllTdxTransactionData } from '../../wailsjs/go/main/StockService'
-import { GetDailyOperationPlanList, SaveDailyOperationPlan, DeleteDailyOperationPlan, UpdateDailyOperationPlanStatus, UpdateDailyOperationPlanAlert, GetStockRealTimePrice } from '../../wailsjs/go/main/App'
+import { GetStockRealTimePrice } from '../../wailsjs/go/main/StockService'
+import { GetDailyOperationPlanList, SaveDailyOperationPlan, DeleteDailyOperationPlan, UpdateDailyOperationPlanStatus, UpdateDailyOperationPlanAlert } from '../../wailsjs/go/main/StrategyService'
 
 const message = useMessage()
 

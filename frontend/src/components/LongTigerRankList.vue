@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {onBeforeMount, ref} from 'vue'
-import { LongTigerRank, GetLhbSeatDetail } from '../../wailsjs/go/main/App';
+import { LongTigerRank, GetLhbSeatDetail } from '../../wailsjs/go/main/MarketService';
 import {BrowserOpenURL} from "../../wailsjs/runtime";
 import {ArrowDownOutline} from "@vicons/ionicons5";
 import _ from "lodash";

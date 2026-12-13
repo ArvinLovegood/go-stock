@@ -784,7 +784,7 @@ import {
 } from '@vicons/tabler'
 import { GetConfig, ShareText, SaveImage } from '../../wailsjs/go/main/SystemService'
 import { ListKnowledgeBases, CreateKnowledgeBase, DeleteKnowledgeBase, UploadKBFiles, AddKBDocument, SearchKnowledgeBase, ListKBDocuments, ListKBDocumentsPaged, DeleteKBDocument, PickKBFilePaths, ListAIServicesForKB, GetLongTermMemoryAiConfigId, SetLongTermMemoryAiConfigId, GetLongTermMemoryRetentionSetting, SetLongTermMemoryRetentionSetting, GetAllKBVectorizingStatuses, GetKBVectorizingStatus, GetKnowledgeBase, GetLongTermMemoryInfo, SearchLongTermMemory, SearchAllKnowledge, GetAiConfigs } from '../../wailsjs/go/main/AgentService'
-import { ChatWithAgentKBQA, AbortChatWithAgent } from '../../wailsjs/go/main/App'
+import { ChatWithAgentKBQA, AbortChatWithAgent } from '../../wailsjs/go/main/AgentService'
 import html2canvas from 'html2canvas'
 import { EventsOn, EventsOff } from '../../wailsjs/runtime'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'

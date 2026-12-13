@@ -6,7 +6,8 @@
 import { nextTick } from 'vue'
 import { useMessage } from 'naive-ui'
 import { SaveAIResponseResult } from '../../../wailsjs/go/main/AgentService'
-import { ChatWithAgent, AbortChatWithAgentBySession, SendDesktopNotification } from '../../../wailsjs/go/main/App'
+import { ChatWithAgent, AbortChatWithAgentBySession } from '../../../wailsjs/go/main/AgentService'
+import { SendDesktopNotification } from '../../../wailsjs/go/main/NotifyService'
 import { formatMarkdown } from './format'
 import { parseTodosSnapshot, extractPlanChecklist, parseStepText } from './streamParse'
 

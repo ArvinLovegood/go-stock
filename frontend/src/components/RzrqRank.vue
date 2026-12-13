@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref, onMounted, computed, h} from 'vue'
-import { RzrqRank } from '../../wailsjs/go/main/App'
+import { RzrqRank } from '../../wailsjs/go/main/MarketService'
 import {NDataTable, NDatePicker, NSelect, NSwitch, NButton, NFlex, NStatistic, NCard, NTag} from 'naive-ui'
 
 const props = defineProps({

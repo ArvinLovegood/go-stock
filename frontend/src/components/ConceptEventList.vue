@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, onBeforeMount, ref, watch} from 'vue'
 import { GetConfig } from '../../wailsjs/go/main/SystemService'
-import { ConceptEventList } from '../../wailsjs/go/main/App';
+import { ConceptEventList } from '../../wailsjs/go/main/MarketService';
 import {useMessage} from "naive-ui";
 import {format, parse} from 'date-fns';
 import {zhCN} from 'date-fns/locale';

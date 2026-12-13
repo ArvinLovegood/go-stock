@@ -197,7 +197,7 @@ const icon = ref('https://raw.githubusercontent.com/ArvinLovegood/go-stock/maste
 import {darkTheme, NFlex, NImage,NSelect} from "naive-ui";
 import { GetConfig, GetSponsorInfo, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
 import { GetAiConfigs, SubmitAgentFeedback } from '../../wailsjs/go/main/AgentService'
-import { AbortChatWithAgentBySession, ChatWithAgent } from '../../wailsjs/go/main/App';
+import { AbortChatWithAgentBySession, ChatWithAgent } from '../../wailsjs/go/main/AgentService';
 import {models} from '../../wailsjs/go/models';
 import {EventsOff, EventsOn} from '../../wailsjs/runtime'
 import {stripToolMetaMarkers} from './agent/format.js';

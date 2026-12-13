@@ -1,7 +1,7 @@
 <script setup>
 import {computed, h, onBeforeMount, onBeforeUnmount, onMounted, onUnmounted, ref, reactive} from 'vue'
 import { GetConfig } from '../../wailsjs/go/main/SystemService'
-import { GetStockChanges, GetStockChangeHistory, SaveStockChangesToHistory, GetAllStockChangesWithPaging } from '../../wailsjs/go/main/App';
+import { GetStockChanges, GetStockChangeHistory, SaveStockChangesToHistory, GetAllStockChangesWithPaging } from '../../wailsjs/go/main/MonitorService';
 import {NButton, NTag, NText, useMessage, useNotification} from "naive-ui";
 
 const notify = useNotification()

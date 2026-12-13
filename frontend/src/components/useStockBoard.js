@@ -6,7 +6,7 @@
  * 数据缺失（未同步 all_stock_info / 港美股代码）时对应行匹配不到任何板块，筛选生效时自然被排除。
  */
 import { computed, ref } from 'vue'
-import { GetStockBoardInfoList } from '../../wailsjs/go/main/App'
+import { GetStockBoardInfoList } from '../../wailsjs/go/main/StockService'
 
 const listRef = ref([])
 let loaded = false

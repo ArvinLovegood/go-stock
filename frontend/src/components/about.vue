@@ -3,7 +3,7 @@ import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 import {h, computed, nextTick, onBeforeUnmount, onMounted, ref} from 'vue';
 import { CheckUpdate, GetConfig, GetVersionInfo, GetEffectiveSponsorVip, GetUserManual, OpenURL } from '../../wailsjs/go/main/SystemService'
 import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
-import { RestartAsAdmin } from '../../wailsjs/go/main/App';
+import { RestartAsAdmin } from '../../wailsjs/go/main/SystemService';
 import {EventsOff, EventsOn,Environment} from "../../wailsjs/runtime";
 import {NAvatar, NButton, NTree, useNotification,NText} from "naive-ui";
 import {renderMarkdown} from '../markdown';

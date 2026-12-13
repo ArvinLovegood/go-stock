@@ -2,7 +2,7 @@
 import {h, onBeforeMount, onMounted, ref, reactive, watch, computed} from 'vue'
 import { GetConfig, GetSponsorInfo, GetEffectiveSponsorVip, ExportTableToXLSX } from '../../wailsjs/go/main/SystemService'
 import { Follow, GetGroupList, AddStockGroup, AddGroup } from '../../wailsjs/go/main/StockService'
-import { GetAllStockInfoList, GetAllStocks } from '../../wailsjs/go/main/App';
+import { GetAllStockInfoList, GetAllStocks } from '../../wailsjs/go/main/StockService';
 import {NButton, NInput, NTag, NText, useMessage, useNotification, NDataTable, NSpace, NPagination, NDropdown, NIcon} from "naive-ui";
 import sparkLine from "./stockSparkLine.vue"
 import klineChart from "./KLineChart.vue"

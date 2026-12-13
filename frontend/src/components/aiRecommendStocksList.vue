@@ -4,7 +4,7 @@ import {useRouter} from 'vue-router'
 import { GetConfig, GetSponsorInfo, ShareAnalysis } from '../../wailsjs/go/main/SystemService'
 import { GetStocksRealtimeQuotes } from '../../wailsjs/go/main/StockService'
 import { RunRecommendBacktest, ListRecommendBacktest } from '../../wailsjs/go/main/StrategyService'
-import { GetAiRecommendStocksList, GetAiRecommendStocksTodayStats, DeleteAiRecommendStocks, UpdateAiRecommendStocksAlert } from '../../wailsjs/go/main/App';
+import { GetAiRecommendStocksList, GetAiRecommendStocksTodayStats, DeleteAiRecommendStocks, UpdateAiRecommendStocksAlert } from '../../wailsjs/go/main/StrategyService';
 import {NAvatar, NButton, NEllipsis, NSwitch, NTag, NText, useMessage, useNotification} from "naive-ui";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";

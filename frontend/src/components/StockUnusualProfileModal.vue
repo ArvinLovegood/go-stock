@@ -15,7 +15,7 @@
 import {computed, h, nextTick, onBeforeUnmount, reactive, ref, watch} from 'vue'
 import * as echarts from 'echarts'
 import {NEmpty, NModal, NSpin, NTag, NText, useMessage} from 'naive-ui'
-import { GetTdxUnusualStockProfile } from '../../wailsjs/go/main/App'
+import { GetTdxUnusualStockProfile } from '../../wailsjs/go/main/StockService'
 
 const props = defineProps({
   // 深色主题：父组件传入，用于图表文字/轴线取色

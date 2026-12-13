@@ -2,7 +2,7 @@
 import {computed, h, onBeforeMount, onMounted, ref, reactive} from 'vue'
 import { GetConfig, GetSponsorInfo, GetMachineId, CheckDeviceBinding, QuitApp, GetEffectiveSponsorVip } from '../../wailsjs/go/main/SystemService'
 import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
-import { AddPromptTemplate } from '../../wailsjs/go/main/App';
+import { AddPromptTemplate } from '../../wailsjs/go/main/AgentService';
 import {useMessage, useDialog} from "naive-ui";
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 import {EventsEmit} from '../../wailsjs/runtime'

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {ref, watch, computed, nextTick, onBeforeUnmount} from 'vue'
 import { GetConfig } from '../../wailsjs/go/main/SystemService'
-import { ConceptDetail, ConceptKLine, ConceptRealHead, ConceptStocks, FindConceptCodeByName, GetAllConceptPlates } from '../../wailsjs/go/main/App'
+import { ConceptDetail, ConceptKLine, ConceptRealHead, ConceptStocks, FindConceptCodeByName, GetAllConceptPlates } from '../../wailsjs/go/main/MarketService'
 import {useMessage} from "naive-ui"
 import * as echarts from 'echarts'
 

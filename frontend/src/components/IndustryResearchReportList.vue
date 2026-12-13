@@ -1,7 +1,7 @@
 <script setup>
 import {onBeforeMount, ref} from 'vue'
 import { GetStockList } from '../../wailsjs/go/main/StockService'
-import { IndustryResearchReport, EMDictCode } from '../../wailsjs/go/main/App';
+import { IndustryResearchReport, EMDictCode } from '../../wailsjs/go/main/MarketService';
 import {ArrowDownOutline, CaretDown, CaretUp, PulseOutline, Refresh, RefreshCircleSharp,} from "@vicons/ionicons5";
 
 import {useMessage} from "naive-ui";

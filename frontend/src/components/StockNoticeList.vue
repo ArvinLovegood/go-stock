@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {onBeforeMount, ref} from 'vue'
 import { GetStockList } from '../../wailsjs/go/main/StockService'
-import { StockNotice } from '../../wailsjs/go/main/App';
+import { StockNotice } from '../../wailsjs/go/main/MarketService';
 import {BrowserOpenURL} from "../../wailsjs/runtime";
 import {RefreshCircleSharp} from "@vicons/ionicons5";
 import _ from "lodash";
