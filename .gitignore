@@ -139,3 +139,8 @@ analysis
 /tmp_probe/
 /tmp_query/
 /tmpcheck/
+
+# AI/IDE 工具本地目录
+/.screenshots/
+/.trae-html-share-packages/
+README.pdf
