@@ -544,7 +544,7 @@ function saveAsMarkdown() {
 // 分享目标下拉：社区网站（提示词广场）或弹幕聊天室
 const shareTargetOptions = [
   { label: '分享到社区网站', key: 'community' },
-  { label: '分享到弹幕聊天室', key: 'danmu' },
+  { label: '分享到项目公告和通知', key: 'danmu' },
 ]
 // 分享到聊天室的进行中状态：长文本转图片上传耗时，按钮 loading 防重复点击
 const shareDanmuLoading = ref(false)

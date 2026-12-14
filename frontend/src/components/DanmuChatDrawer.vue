@@ -18,6 +18,10 @@ import DOMPurify from 'dompurify'
 const message = useMessage()
 // 自绘抽屉不依赖 CSS 变量（--n-color-modal 在 fixed 元素上可能取不到导致透明背景），显式取主题色
 const themeVars = useThemeVars()
+// 聊天室只读开关：true 时彻底禁用所有发言（文本/表情/贴纸/图片/@/引用/AI 分享），仅可浏览；
+// 恢复发言只需改回 false
+const DANMU_READ_ONLY = true
+
 const enableDanmu = ref(false)
 const drawerVisible = ref(false)
 const text = ref('')
@@ -154,8 +158,12 @@ onBeforeMount(() => {
 function onDanmuShare(e) {
   const mdText = String(e.detail?.text || '').trim()
   if (!mdText) return
+  if (DANMU_READ_ONLY) {
+    message.warning('项目公告和通知暂不开放分享')
+    return
+  }
   if (!enableDanmu.value) {
-    message.warning('弹幕聊天室未启用，请在设置页开启后再分享')
+    message.warning('项目公告和通知未启用，请在设置页开启后再分享')
     return
   }
   if (!isLoggedIn.value) {
@@ -165,7 +173,7 @@ function onDanmuShare(e) {
     return
   }
   if (!ws.value || !ws.value.send(mdText)) {
-    message.error('弹幕服务未连接，分享失败，请稍后再试')
+    message.error('公告服务未连接，分享失败，请稍后再试')
     return
   }
   drawerVisible.value = true
@@ -239,7 +247,7 @@ function connectWs() {
       if (!isReplay && msg.mentions.includes(myUserId.value) && msg.userId !== myUserId.value) {
         const sender = msg.nickname || msg.username || '匿名'
         const excerpt = String(msg.content || '').replace(/\s+/g, ' ').trim().slice(0, 60)
-        message.info(`${sender} 在弹幕聊天室 @ 了你：${excerpt}`, { duration: 6000 })
+        message.info(`${sender} 在项目公告和通知中 @ 了你：${excerpt}`, { duration: 6000 })
       }
     },
     (error) => { console.error('WebSocket 错误:', error) },
@@ -290,7 +298,7 @@ function onPlazaLoggedIn(data) {
   if (!myUserId.value && data?.user?.id) myUserId.value = Number(data.user.id) || 0
   if (!myUsername.value && data?.user?.username) myUsername.value = String(data.user.username)
   refreshProfile()
-  message.success('登录成功，欢迎加入弹幕聊天室')
+  message.success('登录成功')
 }
 watch(() => messages.value.length, async () => {
   if (!drawerVisible.value) return
@@ -321,6 +329,10 @@ function avatarColor(name) {
 }
 
 function send() {
+  if (DANMU_READ_ONLY) {
+    message.warning('本频道仅用于发布公告和通知，暂不开放互动')
+    return
+  }
   if (!isLoggedIn.value) {
     authModalShow.value = true
     return
@@ -335,11 +347,11 @@ function send() {
   for (const img of pendingImages.value) parts.push(img.url)
   const payload = parts.join('\n')
   if (!payload) {
-    message.warning("请输入弹幕内容")
+    message.warning("请输入内容")
     return
   }
   if (!ws.value || !ws.value.send(payload)) {
-    message.error("弹幕服务未连接，请稍后再试")
+    message.error("公告服务未连接，请稍后再试")
     return
   }
   text.value = ''
@@ -939,10 +951,10 @@ function onTriggerClick() {
          :style="triggerStyle"
          @pointerdown="onTriggerPointerDown"
          @click="onTriggerClick"
-         title="弹幕聊天室（按住可拖动）">
+         title="项目公告和通知（按住可拖动）">
       <div class="danmu-trigger-inner">
         <NIcon :component="ChatboxOutline" size="20"/>
-        <span class="danmu-trigger-label">弹幕</span>
+        <span class="danmu-trigger-label">公告</span>
         <span v-if="unread > 0" class="danmu-trigger-badge">{{ unread > 99 ? '99+' : unread }}</span>
       </div>
     </div>
@@ -957,7 +969,7 @@ function onTriggerClick() {
         <div class="danmu-header-left" :style="{ color: themeVars.textColorBase }">
           <NIcon :component="ChatboxOutline" size="18"/>
           <n-flex align="center" :size="8">
-            <span class="danmu-title">弹幕聊天室</span>
+            <span class="danmu-title">项目公告和通知</span>
             <NTag size="small" :type="statusType[status]" :bordered="false">{{ statusText[status] }}</NTag>
             <NTag v-if="myUsername" size="small" round :bordered="false" type="info" class="danmu-user-tag"
                   title="点击设置昵称与头像" @click="openProfileOverlay">
@@ -983,7 +995,7 @@ function onTriggerClick() {
         <div ref="listRef" class="danmu-list thin-scroll"
              :style="{ color: themeVars.textColorBase }"
              @click="onListClick">
-          <NEmpty v-if="messages.length === 0" description="还没有弹幕，来发第一条吧~" style="margin-top: 48px;"/>
+          <NEmpty v-if="messages.length === 0" description="暂无公告内容" style="margin-top: 48px;"/>
           <div v-for="(m, i) in messages" :key="i"
                :data-idx="i"
                :class="['danmu-msg', { 'danmu-msg-own': m.isOwn, 'danmu-msg-flash': flashIdx === i }]">
@@ -1014,7 +1026,7 @@ function onTriggerClick() {
           <div class="danmu-login-icon">
             <NIcon :component="ChatboxOutline" size="44"/>
           </div>
-          <div class="danmu-login-title" :style="{ color: themeVars.textColorBase }">登录后加入弹幕聊天室</div>
+          <div class="danmu-login-title" :style="{ color: themeVars.textColorBase }">登录后查看项目公告和通知</div>
           <div class="danmu-login-desc" :style="{ color: themeVars.textColor3 }">
             与社区用户实时互动，分享 AI 分析与投资灵感
           </div>
@@ -1050,7 +1062,12 @@ function onTriggerClick() {
             </NButton>
           </div>
         </div>
-      <div class="danmu-input-wrap" :style="{ borderTopColor: themeVars.dividerColor }">
+      <div :class="['danmu-input-wrap', { 'danmu-readonly': DANMU_READ_ONLY }]" :style="{ borderTopColor: themeVars.dividerColor }">
+        <!-- 只读模式横幅：彻底禁用发言时显示，隐藏全部输入交互 -->
+        <div v-if="DANMU_READ_ONLY" class="danmu-readonly-banner">
+          📢 本频道仅用于发布项目公告和通知，暂不开放互动
+        </div>
+        <template v-else>
         <!-- 引用条：发送时以 blockquote 前缀携带；点击按消息 ID 跳转到被引用的原消息 -->
         <div v-if="quote" class="danmu-quote-bar" title="点击定位到被引用的消息"
              @click="jumpToQuoteById(quote.id, quote.name, quote.excerpt)">
@@ -1151,6 +1168,7 @@ function onTriggerClick() {
                   @keydown="onInputKeydown" @paste="onInputPaste" @blur="mentionQuery = null"/>
           <NButton type="info" @click="send">发送</NButton>
         </div>
+        </template>
       </div>
         <div v-if="uploadingImg > 0" class="danmu-uploading" :style="{ color: themeVars.textColor3 }">
           图片上传中（{{ uploadingImg }}）...
@@ -1700,6 +1718,16 @@ function onTriggerClick() {
   border-top: 1px solid rgba(128, 128, 128, 0.25);
   flex-shrink: 0;
   position: relative;
+}
+/* 只读模式：隐藏输入区全部交互元素，仅显示暂停发言横幅 */
+.danmu-readonly > *:not(.danmu-readonly-banner) {
+  display: none;
+}
+.danmu-readonly-banner {
+  padding: 14px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #faad14;
 }
 /* 输入工具栏（表情/图片）：QQ 群聊同款布局 */
 .danmu-toolbar {

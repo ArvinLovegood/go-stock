@@ -301,7 +301,7 @@ async function shareNewsToDanmu() {
 // 分享目标下拉：社区网站（提示词广场）或弹幕聊天室
 const shareTargetOptions = [
   { label: '分享到社区网站', key: 'community' },
-  { label: '分享到弹幕聊天室', key: 'danmu' },
+  { label: '分享到项目公告和通知', key: 'danmu' },
 ]
 
 function onShareTargetSelect(key) {

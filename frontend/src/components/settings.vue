@@ -144,7 +144,7 @@ const formValue = ref({
     httpProxyEnabled:false,
     httpProxyMode:"overseas",
   },
-  enableDanmu: true,
+  enableDanmu: false,
   browserPath: '',
   enableNews: false,
   darkTheme: true,
@@ -422,7 +422,8 @@ onMounted(() => {
     }
 
 
-    formValue.value.enableDanmu = res.enableDanmu !== false
+    // 弹幕聊天室默认关闭：仅显式开启过（true）才启用，未配置/关闭均视为关闭并禁止发言
+    formValue.value.enableDanmu = res.enableDanmu === true
     formValue.value.browserPath = res.browserPath
     formValue.value.enableNews = res.enableNews
     formValue.value.darkTheme = res.darkTheme
@@ -1118,7 +1119,7 @@ function importConfig() {
         crawlTimeOut: config.crawlTimeOut,
         kDays: config.kDays
       }
-      formValue.value.enableDanmu = config.enableDanmu !== false
+      formValue.value.enableDanmu = config.enableDanmu === true
       formValue.value.browserPath = config.browserPath
       formValue.value.enableNews = config.enableNews
       formValue.value.darkTheme = config.darkTheme
@@ -1422,7 +1423,7 @@ function deletePrompt(ID) {
                   <n-switch v-model:value="formValue.localPush.enable"/>
                 </div>
                 <div class="basic-switch-row">
-                  <span>弹幕功能</span>
+                  <span>项目公告和通知</span>
                   <n-switch v-model:value="formValue.enableDanmu"/>
                 </div>
                 <div class="basic-switch-row">
