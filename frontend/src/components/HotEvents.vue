@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import {onBeforeMount, onUnmounted, ref} from 'vue'
+import {onBeforeMount, ref} from 'vue'
+import {usePolling} from '../utils/usePolling'
 import { HotEvent } from '../../wailsjs/go/main/MarketService';
 const list  = ref([])
 
-const task =ref()
+// usePolling：窗口隐藏时自动暂停轮询，卸载自动清理（原先手动 setInterval 已替换）
+const {start: startPolling} = usePolling(async () => {
+  list.value = await HotEvent(50)
+}, 1000 * 10)
+
 onBeforeMount(async () => {
   list.value = await HotEvent(50)
-  task.value=setInterval(async ()=>{
-    list.value = await HotEvent(50)
-  }, 1000*10)
-})
-
-onUnmounted(async ()=>{
-  clearInterval(task.value)
+  startPolling()
 })
 </script>
 

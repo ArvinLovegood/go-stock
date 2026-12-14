@@ -111,18 +111,14 @@
                           </template>
                           导出图
                         </NButton>
-                        <NButton quaternary size="tiny" class="msg-share-btn" :loading="shareLoading" @click="shareAiContent(msg)">
-                          <template #icon>
-                            <NIcon :component="ShareSocialOutline" />
-                          </template>
-                          分享
-                        </NButton>
-                        <NButton quaternary size="tiny" class="msg-share-btn" title="分享到弹幕聊天室" @click="shareAiToDanmu(msg)">
-                          <template #icon>
-                            <NIcon :component="ChatboxOutline" />
-                          </template>
-                          聊天室
-                        </NButton>
+                        <NDropdown trigger="click" :options="shareTargetOptions" :z-index="10010" @select="(key) => onShareTargetSelect(key, msg)">
+                          <NButton quaternary size="tiny" class="msg-share-btn" :loading="shareLoading">
+                            <template #icon>
+                              <NIcon :component="ShareSocialOutline" />
+                            </template>
+                            分享
+                          </NButton>
+                        </NDropdown>
                       </div>
                     </template>
                     <template v-else>
@@ -196,18 +192,14 @@
                           </template>
                           导出图
                         </NButton>
-                        <NButton quaternary size="tiny" class="msg-share-btn" :loading="shareLoading" @click="shareAiContent(msg)">
-                          <template #icon>
-                            <NIcon :component="ShareSocialOutline" />
-                          </template>
-                          分享
-                        </NButton>
-                        <NButton quaternary size="tiny" class="msg-share-btn" title="分享到弹幕聊天室" @click="shareAiToDanmu(msg)">
-                          <template #icon>
-                            <NIcon :component="ChatboxOutline" />
-                          </template>
-                          聊天室
-                        </NButton>
+                        <NDropdown trigger="click" :options="shareTargetOptions" :z-index="10010" @select="(key) => onShareTargetSelect(key, msg)">
+                          <NButton quaternary size="tiny" class="msg-share-btn" :loading="shareLoading">
+                            <template #icon>
+                              <NIcon :component="ShareSocialOutline" />
+                            </template>
+                            分享
+                          </NButton>
+                        </NDropdown>
                       </div>
                     </template>
                   </div>
@@ -314,7 +306,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, onBeforeMount, h } from 'vue'
 import { useRoute } from 'vue-router'
-import { NAvatar, NButton, NCard, NIcon, NInput, NScrollbar, NSelect, NSpin, NSwitch, useMessage, useNotification } from 'naive-ui'
+import { NAvatar, NButton, NCard, NDropdown, NIcon, NInput, NScrollbar, NSelect, NSpin, NSwitch, useMessage, useNotification } from 'naive-ui'
 import {
   ChatbubbleEllipsesOutline,
   ChevronDownOutline,
@@ -324,16 +316,14 @@ import {
   PersonCircleOutline,
   CopyOutline,
   ShareSocialOutline,
-  ImageOutline,
-  ChatboxOutline
+  ImageOutline
 } from '@vicons/ionicons5'
 import { GetConfig, GetEffectiveSponsorVip, GetVersionInfo, ShareText } from '../../wailsjs/go/main/SystemService'
 import { AbortSummaryStockNews, SummaryStockNews } from '../../wailsjs/go/main/MarketService'
 import { GetAiAssistantSession, GetAiConfigs, GetPromptTemplates, SaveAiAssistantSession } from '../../wailsjs/go/main/AgentService'
 import { EventsOn, EventsOff } from '../../wailsjs/runtime'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
-import { shareToDanmuChat } from '../utils/danmuShare'
-import html2canvas from 'html2canvas'
+import { shareToDanmuChat, isShareInFlight } from '../utils/danmuShare'
 import { getEffectiveVip } from '../utils/vipStatus'
 
 const DEFAULT_VISIBLE_COUNT = 20
@@ -502,6 +492,20 @@ function shareAiContent(msg) {
   shareTextToCommunity(text, findPrecedingUserQuestion(msg))
 }
 
+// 分享目标下拉：社区网站（提示词广场）或弹幕聊天室
+const shareTargetOptions = [
+  { label: '分享到社区网站', key: 'community' },
+  { label: '分享到弹幕聊天室', key: 'danmu' },
+]
+
+function onShareTargetSelect(key, msg) {
+  if (key === 'danmu') {
+    shareAiToDanmu(msg)
+  } else {
+    shareAiContent(msg)
+  }
+}
+
 function assistantReplyExportTarget(editorId, bubble) {
   const root = bubble?.querySelector('.ai-reply-export-root')
   if (root) return root
@@ -534,6 +538,7 @@ async function exportAiReplyImage(displayFromIndex, index, evt) {
       shareTipVisible.value = true
       return
     }
+    const {default: html2canvas} = await import('html2canvas')
     const canvas = await html2canvas(target, {
       useCORS: true,
       scale: 2,
@@ -603,13 +608,23 @@ function shareTextToCommunity(text, title) {
 }
 
 // 分享该条 AI 回答 Markdown 正文到弹幕聊天室（发送结果由聊天室抽屉提示）
-function shareAiToDanmu(msg) {
+async function shareAiToDanmu(msg) {
   const text = (msg?.content ?? '').trim()
   if (!text) {
     message.warning('暂无可分享的 AI 回答内容')
     return
   }
-  shareToDanmuChat(text)
+  if (isShareInFlight()) {
+    message.warning('分享正在处理中，请稍候')
+    return
+  }
+  // 长文本需渲染图片并上传图床，耗时数秒，期间按钮 loading 防重复点击
+  shareLoading.value = true
+  try {
+    await shareToDanmuChat(text, findPrecedingUserQuestion(msg))
+  } finally {
+    shareLoading.value = false
+  }
 }
 
 function abortStream(showTip = true) {

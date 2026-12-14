@@ -273,6 +273,39 @@ func (a *CronTaskApi) executeStockAnalysis(ctx context.Context, task *models.Cro
 
 	prompt := fmt.Sprintf("分析总结市场资讯，针对%s[%s]，找出潜在投资机会", params.StockName, params.StockCode)
 	prompt = assistant.NewPromptTemplateApi().GetPromptTemplateByID(params.PromptId)
+	// AgentMode 非空（react/plan_execute/deepagents）时走 Agent 链路，与页面端 ChatWithAgent 同源；
+	// 空值保持 OpenAI 直连（历史默认行为）。UI 上“自动选择”对股票分析任务即直连。
+	if params.AgentMode != "" {
+		// Agent 链路内部不做直连那套模板变量替换，这里先替换股票占位符（键集合与直连一致）
+		question := strings.NewReplacer(
+			"{{stockName}}", params.StockName,
+			"{{stockCode}}", params.StockCode,
+			"{stockName}", params.StockName,
+			"{stockCode}", params.StockCode,
+			"stockName", params.StockName,
+			"stockCode", params.StockCode,
+		).Replace(prompt)
+		content := &strings.Builder{}
+		ch := NewStockAiAgentApi().ChatWithContext(ctx, ChatRequest{
+			Question:     question,
+			AIConfigID:   params.AiConfigId,
+			SysPromptID:  &params.SysPromptId,
+			ThinkingMode: params.Thinking,
+			AgentMode:    params.AgentMode,
+		})
+		for msg := range ch {
+			if msg == nil {
+				continue
+			}
+			// 只消费最终正文，ReasoningContent 是中间过程预告，不落库（与每日复盘口径一致）
+			if msg.Content != "" {
+				content.WriteString(msg.Content)
+			}
+		}
+		logger.SugaredLogger.Infof("content:%s", content.String())
+		llmapi.NewDeepSeekOpenAi(ctx, params.AiConfigId).SaveAIResponseResult(params.StockCode, params.StockName, content.String(), "", question)
+		return nil
+	}
 	var tools []toolkit.Tool
 	tools = toolsapi.Tools(tools)
 	msgs := llmapi.NewDeepSeekOpenAi(ctx, params.AiConfigId).NewChatStream(params.StockName, stockcode.ConvertTushareCodeToStockCode(params.StockCode), prompt, &params.SysPromptId, tools, params.Thinking)
@@ -378,16 +411,21 @@ func (a *CronTaskApi) executeMarketAnalysis(ctx context.Context, task *models.Cr
 	content := &strings.Builder{}
 
 	ch := NewStockAiAgentApi().ChatWithContext(ctx, ChatRequest{
-		Question:    prompt,
-		AIConfigID:  params.AiConfigId,
-		SysPromptID: &params.SysPromptId,
-		AgentMode:   params.AgentMode,
+		Question:     prompt,
+		AIConfigID:   params.AiConfigId,
+		SysPromptID:  &params.SysPromptId,
+		ThinkingMode: params.Thinking,
+		AgentMode:    params.AgentMode,
 	})
 	for msg := range ch {
-		if msg.ReasoningContent != "" {
-			content.WriteString(msg.ReasoningContent)
+		if msg == nil {
+			continue
 		}
-		content.WriteString(msg.Content)
+		// 只消费最终报告正文（Content）：ReasoningContent 携带的是 [STEP] 步骤/工具调用预告
+		// 等中间过程，不落库，与每日复盘口径一致
+		if msg.Content != "" {
+			content.WriteString(msg.Content)
+		}
 	}
 	logger.SugaredLogger.Infof("content:%s", content.String())
 	llmapi.NewDeepSeekOpenAi(ctx, params.AiConfigId).SaveAIResponseResult("市场分析", "市场分析", content.String(), "", prompt)

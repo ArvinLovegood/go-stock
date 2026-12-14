@@ -6,11 +6,12 @@
 // 近 N 日统计（逐日趋势/类型分布/类型明细/市场分布/活跃股排行）→
 // 板块概念异动统计（行业/概念，今日与近 N 日对比）→ 异动明细查询。
 import {computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
-import * as echarts from "echarts";
+import * as echarts from "../echartsSetup";
 import { GetTdxUnusualDashboard, GetTdxUnusualEventList, GetTdxUnusualTypeOptions } from '../../wailsjs/go/main/StockService';
 import { GetConfig } from '../../wailsjs/go/main/SystemService'
 import { GetGroupList, Follow, AddStockGroup, AddGroup, GetTdxMinuteTimeData, GetAllTdxTransactionData } from '../../wailsjs/go/main/StockService';
 import {NButton, NDropdown, NIcon, NModal, NSpin, NTag, useMessage} from "naive-ui";
+import {usePolling} from '../utils/usePolling'
 import {AddOutline, FolderOpenOutline} from "@vicons/ionicons5";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 // 个股异动画像弹窗已抽为公共组件，通达信看板与股票自选共用一份
@@ -38,7 +39,8 @@ const marketDist = ref([])
 const lastTrend = ref([])
 const lastHeat = ref([])
 
-let refreshTask = null
+// usePolling：窗口隐藏（最小化/托盘）时自动暂停轮询，恢复可见后自动续跑，卸载自动清理
+const {start: startPolling, stop: stopPolling} = usePolling(fetchData, REFRESH_MS)
 let todayTypeChart = null
 let trendChart = null
 let typeChart = null
@@ -239,7 +241,7 @@ onMounted(() => {
   loadTypeOptions()
   loadGroupList()
   GetConfig().then(r => { darkTheme.value = !!r.darkTheme }).catch(() => {})
-  refreshTask = setInterval(fetchData, REFRESH_MS)
+  startPolling()
 })
 
 // 主题是异步取到的（GetConfig 在 onMounted 里返回），首帧一定按浅色渲染。
@@ -253,7 +255,7 @@ watch(darkTheme, async () => {
 })
 
 onBeforeUnmount(() => {
-  if (refreshTask) clearInterval(refreshTask)
+  stopPolling()
   window.removeEventListener('resize', onWindowResize)
   trendChart?.dispose()
   typeChart?.dispose()

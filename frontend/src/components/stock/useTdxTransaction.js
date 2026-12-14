@@ -1,6 +1,6 @@
 import { computed, h, nextTick, ref, watch } from 'vue'
 import { NTag } from 'naive-ui'
-import * as echarts from 'echarts'
+import * as echarts from "../../echartsSetup";
 import { GetAllTdxTransactionData, GetHistoryTdxMinuteTimeData, GetHistoryTdxTransactionData, GetTdxMinuteTimeData, RefreshAllTdxTransactionData, RefreshHistoryTdxTransactionData } from '../../../wailsjs/go/main/StockService'
 import { GetStockRealTimePrice } from '../../../wailsjs/go/main/StockService'
 import { GetLatestTradingDay, IsTradingDay } from '../../../wailsjs/go/main/MarketService'

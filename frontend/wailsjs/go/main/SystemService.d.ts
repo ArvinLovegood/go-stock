@@ -9,6 +9,8 @@ export function CheckSponsorCode(arg1:string):Promise<Record<string, any>>;
 
 export function CheckUpdate(arg1:number):Promise<void>;
 
+export function DownloadImageAsBase64(arg1:string):Promise<string>;
+
 export function ExportConfig():Promise<string>;
 
 export function ExportTableToXLSX(arg1:string,arg2:data.ExportTableData):Promise<string>;

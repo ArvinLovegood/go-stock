@@ -1,19 +1,20 @@
 <script setup lang="ts">
-import {onBeforeMount, onUnmounted, ref} from 'vue'
+import {onBeforeMount, ref} from 'vue'
+import {usePolling} from '../utils/usePolling'
 import { OpenURL } from '../../wailsjs/go/main/SystemService'
 import { HotTopic } from '../../wailsjs/go/main/MarketService';
 import {Environment} from "../../wailsjs/runtime";
 const list  = ref([])
-const task =ref()
+
+// usePolling：窗口隐藏时自动暂停轮询，卸载自动清理
+// （原实现 setInterval 未保存句柄，onUnmounted 清理的是 undefined，属于泄漏，已修复）
+const {start: startPolling} = usePolling(async () => {
+  list.value = await HotTopic(10)
+}, 1000 * 10)
 
 onBeforeMount(async () => {
   list.value = await HotTopic(10)
-  setInterval(async ()=>{
-    list.value = await HotTopic(10)
-  }, 1000*10)
-})
-onUnmounted(()=>{
-  clearInterval(task.value)
+  startPolling()
 })
 
 function openCenteredWindow(url, width, height) {

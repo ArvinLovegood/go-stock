@@ -1,14 +1,15 @@
-import { ref } from 'vue'
-import * as echarts from 'echarts'
+import * as echarts from "../../echartsSetup";
 import { GetStockMinutePriceLineData } from '../../../wailsjs/go/main/StockService'
+import { usePolling } from '../../utils/usePolling'
 
 // 分时图（echarts 版）：showFsChart 渲染价格/成交量 + 10 秒轮询刷新（handleFeishi）
 export function useFeishiChart({ data, kLineChartRef2, modalShow2, message }) {
-  const feishiInterval = ref(null)
+  // usePolling：分时图 10 秒轮询刷新；窗口隐藏时自动暂停（本 composable 在组件 setup 内调用）
+  const {start: startFeishiPoll, stop: stopFeishiPoll} = usePolling(() => showFsChart(data.code, data.name), 1000 * 10)
 
   function clearFeishi() {
     //console.log("clearFeishi")
-    clearInterval(feishiInterval.value)
+    stopFeishiPoll()
   }
 
   function showFsChart(code, name) {
@@ -263,15 +264,13 @@ export function useFeishiChart({ data, kLineChartRef2, modalShow2, message }) {
 
   function handleFeishi() {
     showFsChart(data.code, data.name);
-    // 避免重复点击时叠加多个定时器
-    clearInterval(feishiInterval.value);
-    feishiInterval.value = setInterval(() => {
-      showFsChart(data.code, data.name);
-    }, 1000 * 10)
+    // 避免重复点击时叠加多个定时器（usePolling 内部保证不重复启动）
+    stopFeishiPoll();
+    startFeishiPoll()
   }
 
   return {
-    feishiInterval,
+    stopFeishiPoll,
     clearFeishi,
     showFsChart,
     showFenshi,

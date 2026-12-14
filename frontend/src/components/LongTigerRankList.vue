@@ -3,7 +3,7 @@ import {onBeforeMount, ref} from 'vue'
 import { LongTigerRank, GetLhbSeatDetail } from '../../wailsjs/go/main/MarketService';
 import {BrowserOpenURL} from "../../wailsjs/runtime";
 import {ArrowDownOutline} from "@vicons/ionicons5";
-import _ from "lodash";
+import {uniqBy, map, filter} from "lodash-es";
 import KLineChart from "./KLineChart.vue";
 import MoneyTrend from "./moneyTrend.vue";
 import HotMoneySeatsManager from "./HotMoneySeatsManager.vue";
@@ -141,7 +141,7 @@ function longTiger_old(date) {
     if (res.length === 0) {
       message.info("暂无数据,请切换日期")
     }
-    EXPLANATIONs.value=_.uniqBy(_.map(lhbList.value,function (item){
+    EXPLANATIONs.value=uniqBy(map(lhbList.value,function (item){
       return {
         label: item['EXPLANATION'],
         value: item['EXPLANATION'],
@@ -185,7 +185,7 @@ function longTiger(date) {
       } else {
         lhbList.value = res;
         loading1.destroy();
-        EXPLANATIONs.value = _.uniqBy(_.map(lhbList.value, function (item) {
+        EXPLANATIONs.value = uniqBy(map(lhbList.value, function (item) {
           return {
             label: item['EXPLANATION'],
             value: item['EXPLANATION'],
@@ -206,7 +206,7 @@ function handleEXPLANATION(value, option){
   SearchForm.value.EXPLANATION = value
   if(value){
     LongTigerRank(SearchForm.value.dateValue).then(res => {
-      lhbList.value=_.filter(res, function(o) { return o['EXPLANATION']===value; });
+      lhbList.value=filter(res, function(o) { return o['EXPLANATION']===value; });
       if (res.length === 0) {
         message.info("暂无数据,请切换日期")
       }

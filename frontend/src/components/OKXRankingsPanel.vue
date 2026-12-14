@@ -3,6 +3,7 @@
 // - 公共行情数据，无需交易密钥；后端统一缓存，模拟盘/实盘共用
 // - 仅在页签激活时轮询（60 秒），切走即暂停
 import {ref, watch, onBeforeUnmount} from 'vue'
+import {usePolling} from '../utils/usePolling'
 import { GetOKXRankings } from '../../wailsjs/go/main/TradeService'
 
 const props = defineProps<{ darkTheme: boolean; active: boolean }>()
@@ -17,7 +18,6 @@ const RANK_TABS = [
 const rankTab = ref('gainers')
 const rankItems = ref<any[]>([])
 const rankLoading = ref(false)
-let rankTimer: any = null
 
 async function loadRankings() {
   rankLoading.value = true
@@ -63,17 +63,16 @@ function rankColor(v: number): string {
   return v > 0 ? '#e05252' : v < 0 ? '#2e9e6b' : 'inherit'
 }
 
+// usePolling：窗口隐藏时自动暂停，恢复可见后续跑；组件卸载自动清理
+const {start: startPolling, stop: stopPolling} = usePolling(loadRankings, 60000)
+
 function startTimer() {
-  if (rankTimer) return
   loadRankings()
-  rankTimer = setInterval(loadRankings, 60000)
+  startPolling()
 }
 
 function stopTimer() {
-  if (rankTimer) {
-    clearInterval(rankTimer)
-    rankTimer = null
-  }
+  stopPolling()
 }
 
 watch(() => props.active, (v) => {

@@ -146,11 +146,13 @@
                     <NIcon :component="DownloadOutline" />
                   </template>
                 </NButton>
-                <NButton quaternary circle size="small" title="分享到社区" :loading="shareLoading" @click="shareAiToCommunity">
-                  <template #icon>
-                    <NIcon :component="ShareSocialOutline" />
-                  </template>
-                </NButton>
+                <NDropdown trigger="click" :options="shareTargetOptions" :z-index="10010" @select="onShareHeaderSelect">
+                  <NButton quaternary circle size="small" title="分享" :loading="shareLoading">
+                    <template #icon>
+                      <NIcon :component="ShareSocialOutline" />
+                    </template>
+                  </NButton>
+                </NDropdown>
                 <NButton quaternary circle size="small" title="关闭" @click="closePanel">
                   <template #icon>
                     <NIcon :component="CloseOutline" />
@@ -193,7 +195,7 @@
                   @open-feedback="openFeedbackDialog(group)"
                   @export-image="(evt) => exportAiReplyImage(group.assistantIndex, evt)"
                   @export-md="exportGroupMarkdown(group)"
-                  @share="shareAiContent(group.assistantMsg)"
+                  @share="(key) => onShareTargetSelect(key, group.assistantMsg)"
                   @regenerate="regenerateMessage(group)"
                   @regenerate-with-model="(mid) => regenerateMessage(group, mid)"
                   @open-report="openReportModal(group)"
@@ -533,7 +535,7 @@
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount, onBeforeMount } from 'vue'
 import { useRoute } from 'vue-router'
 import { useEdgeTriggerDrag } from './useEdgeTriggerDrag'
-import { NButton, NCard, NEmpty, NIcon, NImage, NInput, NModal, NPopconfirm, NPopover, NScrollbar, NSelect, NSpin, NSwitch, useMessage } from 'naive-ui'
+import { NButton, NCard, NDropdown, NEmpty, NIcon, NImage, NInput, NModal, NPopconfirm, NPopover, NScrollbar, NSelect, NSpin, NSwitch, useMessage } from 'naive-ui'
 import {
   CloseOutline,
   SparklesOutline,
@@ -556,9 +558,9 @@ import { SearchStock } from '../../wailsjs/go/main/StockService'
 import { ExportSessionMarkdown } from '../../wailsjs/go/main/AgentService'
 import { models } from '../../wailsjs/go/models'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime'
-import html2canvas from 'html2canvas'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 import { getEffectiveVip } from '../utils/vipStatus'
+import { shareToDanmuChat, isShareInFlight } from '../utils/danmuShare'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import MessageGroup from './agent/MessageGroup.vue'
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from './kline/useKlineModalFit'
@@ -1513,6 +1515,67 @@ function shareAiContent(msg) {
   shareTextToCommunity(text, findPrecedingUserQuestion(msg))
 }
 
+// 分享目标下拉：community=社区网站（提示词广场），danmu=弹幕聊天室
+const shareTargetOptions = [
+  { label: '分享到社区网站', key: 'community' },
+  { label: '分享到弹幕聊天室', key: 'danmu' },
+]
+
+async function shareAiToDanmu(msg) {
+  const text = (msg?.content ?? '').trim()
+  if (!text) {
+    shareTipText.value = '暂无可分享的 AI 回答内容'
+    shareTipVisible.value = true
+    return
+  }
+  if (isShareInFlight()) {
+    shareTipText.value = '分享正在处理中，请稍候'
+    shareTipVisible.value = true
+    return
+  }
+  // 长文本需渲染图片并上传图床，耗时数秒，期间按钮 loading 防重复点击
+  shareLoading.value = true
+  try {
+    await shareToDanmuChat(text, findPrecedingUserQuestion(msg))
+  } finally {
+    shareLoading.value = false
+  }
+}
+
+/** MessageGroup 分享下拉选择：按 key 分发到社区或聊天室 */
+function onShareTargetSelect(key, msg) {
+  if (key === 'danmu') {
+    shareAiToDanmu(msg)
+  } else {
+    shareAiContent(msg)
+  }
+}
+
+/** 头部分享下拉：分享最近一条 AI 回复 */
+async function onShareHeaderSelect(key) {
+  if (key === 'danmu') {
+    const text = getLastAssistantContent()
+    if (!text) {
+      shareTipText.value = '暂无可分享的 AI 回复内容'
+      shareTipVisible.value = true
+      return
+    }
+    if (isShareInFlight()) {
+      shareTipText.value = '分享正在处理中，请稍候'
+      shareTipVisible.value = true
+      return
+    }
+    shareLoading.value = true
+    try {
+      await shareToDanmuChat(text, getLastUserQuestion())
+    } finally {
+      shareLoading.value = false
+    }
+  } else {
+    shareAiToCommunity()
+  }
+}
+
 function getLastAssistantContent() {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const m = messages.value[i]
@@ -1591,6 +1654,7 @@ async function exportAiReplyImage(assistantIndex, evt) {
     target.style.overflow = 'visible'
     target.style.overflowY = 'visible'
     await nextTick()
+    const {default: html2canvas} = await import('html2canvas')
     const canvas = await html2canvas(target, {
       useCORS: true,
       scale: 2,

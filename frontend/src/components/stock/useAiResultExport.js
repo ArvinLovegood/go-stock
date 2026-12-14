@@ -1,6 +1,5 @@
 import { h, nextTick } from 'vue'
 import { NAvatar } from 'naive-ui'
-import html2canvas from "html2canvas";
 import {asBlob} from 'html-docx-js-typescript';
 import { SaveAsMarkdown, SaveImage, SaveWordFile, ShareAnalysis } from '../../../wailsjs/go/main/SystemService'
 import { Environment } from '../../../wailsjs/runtime'
@@ -37,6 +36,7 @@ export function useAiResultExport({ data, mdPreviewRef, mdEditorRef, tipsRef, ai
     nextTick(async () => {
       const isDark = document.documentElement.getAttribute('theme-mode') === 'dark'
       try {
+        const {default: html2canvas} = await import('html2canvas')
         const canvas = await html2canvas(element, {
           useCORS: true,
           scale: 2,

@@ -146,6 +146,10 @@ export function FetchAiModels(arg1, arg2, arg3) {
   return window['go']['main']['AgentService']['FetchAiModels'](arg1, arg2, arg3);
 }
 
+export function FetchDogeStickers(arg1) {
+  return window['go']['main']['AgentService']['FetchDogeStickers'](arg1);
+}
+
 export function GetAIResponseResult(arg1) {
   return window['go']['main']['AgentService']['GetAIResponseResult'](arg1);
 }
@@ -314,6 +318,10 @@ export function PackSkillToBase64(arg1) {
   return window['go']['main']['AgentService']['PackSkillToBase64'](arg1);
 }
 
+export function PickImageFileAsDataUrl() {
+  return window['go']['main']['AgentService']['PickImageFileAsDataUrl']();
+}
+
 export function PickKBFilePath() {
   return window['go']['main']['AgentService']['PickKBFilePath']();
 }
@@ -352,6 +360,10 @@ export function SaveUserProfile(arg1) {
 
 export function SearchAllKnowledge(arg1, arg2) {
   return window['go']['main']['AgentService']['SearchAllKnowledge'](arg1, arg2);
+}
+
+export function SearchDogeStickers(arg1, arg2) {
+  return window['go']['main']['AgentService']['SearchDogeStickers'](arg1, arg2);
 }
 
 export function SearchKnowledgeBase(arg1, arg2, arg3) {

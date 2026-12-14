@@ -2,8 +2,9 @@
 
 import { GetTodayMarketStatistic, GetMarketStatisticByDate, GetIndexTline, GetSectorAnchors, GetMarketEmotion, GetIndexQuotes, GlobalStockIndexes, GetGlobalIndexTrend, GetKoreaDayKLine } from '../../wailsjs/go/main/MarketService'
 import { RzrqTrend } from '../../wailsjs/go/main/MarketService';
-import * as echarts from "echarts";
+import * as echarts from "../echartsSetup";
 import {onMounted, onUnmounted, ref, computed, nextTick, watch} from "vue";
+import {usePolling} from '../utils/usePolling'
 import {ChevronDownOutline, ChevronForwardOutline, ExpandOutline, CloseOutline} from "@vicons/ionicons5";
 const {darkTheme, chartHeight} = defineProps({
   chartHeight: {
@@ -21,8 +22,19 @@ const rzrqChartRef = ref(null);
 const kospiChartRef = ref(null);
 const hynixChartRef = ref(null);
 const samsungChartRef = ref(null);
-let handleChartInterval = null
-
+// usePolling：每分钟刷新市场数据；窗口隐藏时自动暂停，卸载自动清理
+const {start: startPolling, stop: stopPolling} = usePolling(function () {
+  handleGlobalIndexes()
+  handleIndexQuotes()
+  handleEmotion()
+  // 韩国KOSPI指数与SK海力士分时始终为当日实时数据（KST交易时段与A股不同，不受日期筛选影响）
+  handleKoreaCharts()
+  // 仅查看当日时自动刷新涨跌停和分时
+  if (viewingToday.value) {
+    handleChart()
+    handleTlineChart()
+  }
+}, 1000 * 60)
 // 图表全屏查看：fullscreenType 取 'tline'（指数分时）/ 'limit'（涨跌停家数比）/ 'rzrq'（融资融券走势）
 const fullscreenChartRef = ref(null)
 const showFullscreen = ref(false)
@@ -179,22 +191,12 @@ onMounted(() => {
   handleGlobalIndexes()
   handleIndexQuotes()
   handleEmotion()
-  handleChartInterval = setInterval(function () {
-    handleGlobalIndexes()
-    handleIndexQuotes()
-    handleEmotion()
-    // 韩国KOSPI指数与SK海力士分时始终为当日实时数据（KST交易时段与A股不同，不受日期筛选影响）
-    handleKoreaCharts()
-    // 仅查看当日时自动刷新涨跌停和分时
-    if (viewingToday.value) {
-      handleChart()
-      handleTlineChart()
-    }
-  }, 1000 * 60)
+  // 每分钟刷新行情；窗口隐藏（最小化/托盘）时 usePolling 自动暂停
+  startPolling()
 })
 
 onUnmounted(() => {
-  clearInterval(handleChartInterval)
+  stopPolling()
 })
 
 // 日期变更时重新加载

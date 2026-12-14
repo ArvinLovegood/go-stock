@@ -1,9 +1,9 @@
 <script setup>
 
 import { GetStockKLine } from '../../wailsjs/go/main/StockService';
-import * as echarts from "echarts";
+import * as echarts from "../echartsSetup";
 import {onMounted, ref} from "vue";
-import _ from "lodash";
+import {filter} from "lodash-es";
 const { code,stockName,darkTheme,kDays ,chartHeight} = defineProps({
   code: {
     type: String,
@@ -103,13 +103,13 @@ function  handleKLine(code,stockName){
         },
         formatter: function (params) {//修改鼠标划过显示为中文
           //console.log("params",params)
-          let currentItemData =  _.filter(params,  (param) => param.seriesIndex === 0)[0].data;
-          let ma5=_.filter(params,  (param) => param.seriesIndex === 1)[0].data;//ma5的值
-          let ma10=_.filter(params,  (param) => param.seriesIndex === 2)[0].data;//ma10的值
-          let ma20=_.filter(params,  (param) => param.seriesIndex === 3)[0].data;//ma20的值
-          let ma30=_.filter(params,  (param) => param.seriesIndex === 4)[0].data;//ma30的值
-          let volum=_.filter(params,  (param) => param.seriesIndex === 5)[0].data;
-          return _.filter(params,  (param) => param.seriesIndex === 0)[0].name + '<br>' +
+          let currentItemData =  filter(params,  (param) => param.seriesIndex === 0)[0].data;
+          let ma5=filter(params,  (param) => param.seriesIndex === 1)[0].data;//ma5的值
+          let ma10=filter(params,  (param) => param.seriesIndex === 2)[0].data;//ma10的值
+          let ma20=filter(params,  (param) => param.seriesIndex === 3)[0].data;//ma20的值
+          let ma30=filter(params,  (param) => param.seriesIndex === 4)[0].data;//ma30的值
+          let volum=filter(params,  (param) => param.seriesIndex === 5)[0].data;
+          return filter(params,  (param) => param.seriesIndex === 0)[0].name + '<br>' +
               '开盘:' + currentItemData[1] + '<br>' +
               '收盘:' + currentItemData[2] + '<br>' +
               '最低:' + currentItemData[3] + '<br>' +

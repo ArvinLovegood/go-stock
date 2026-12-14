@@ -2,8 +2,9 @@
 // 币安 USDT-M 永续合约衍生指标面板：资金费率（当期 + 下次结算倒计时）、标记价/指数价/基差、
 // 未平仓量（OI）曲线、多空比曲线。数据来自 /fapi/v1/premiumIndex、/futures/data/* 等端点。
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {usePolling} from '../utils/usePolling'
 import { GetBinanceFuturesDerivatives } from '../../wailsjs/go/main/MarketService';
-import * as echarts from "echarts";
+import * as echarts from "../echartsSetup";
 
 const props = defineProps({
   symbol: {type: String, default: ''},
@@ -29,7 +30,8 @@ const oiRef = ref<HTMLElement | null>(null)
 const lsRef = ref<HTMLElement | null>(null)
 let oiChart: echarts.ECharts | null = null
 let lsChart: echarts.ECharts | null = null
-let clock: any = null
+// usePolling：1 秒时钟；窗口隐藏时自动暂停（隐藏时无人看表，省去无谓唤醒）
+const {start: startClock, stop: stopClock} = usePolling(() => { now.value = Date.now() }, 1000)
 
 function num(v: any): number {
   const n = Number(v)
@@ -164,15 +166,13 @@ function onResize() {
 }
 
 onMounted(() => {
-  clock = setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
+  startClock()
   window.addEventListener('resize', onResize)
   fetchData()
 })
 
 onBeforeUnmount(() => {
-  if (clock) clearInterval(clock)
+  stopClock()
   window.removeEventListener('resize', onResize)
   oiChart?.dispose()
   lsChart?.dispose()

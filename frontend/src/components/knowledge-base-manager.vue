@@ -763,6 +763,7 @@
 
 <script setup>
 import { ref, reactive, computed, h, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { usePolling } from '../utils/usePolling'
 import {
   NButton, NIcon, NTag, NSpace, NPopconfirm, useMessage, NText, NCard,
   NInput, NAlert, NModal, NForm, NFormItem, NInputNumber, NDataTable,
@@ -785,7 +786,6 @@ import {
 import { GetConfig, ShareText, SaveImage } from '../../wailsjs/go/main/SystemService'
 import { ListKnowledgeBases, CreateKnowledgeBase, DeleteKnowledgeBase, UploadKBFiles, AddKBDocument, SearchKnowledgeBase, ListKBDocuments, ListKBDocumentsPaged, DeleteKBDocument, PickKBFilePaths, ListAIServicesForKB, GetLongTermMemoryAiConfigId, SetLongTermMemoryAiConfigId, GetLongTermMemoryRetentionSetting, SetLongTermMemoryRetentionSetting, GetAllKBVectorizingStatuses, GetKBVectorizingStatus, GetKnowledgeBase, GetLongTermMemoryInfo, SearchLongTermMemory, SearchAllKnowledge, GetAiConfigs } from '../../wailsjs/go/main/AgentService'
 import { ChatWithAgentKBQA, AbortChatWithAgent } from '../../wailsjs/go/main/AgentService'
-import html2canvas from 'html2canvas'
 import { EventsOn, EventsOff } from '../../wailsjs/runtime'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 
@@ -1082,6 +1082,7 @@ async function exportKbqaAnswerImage() {
     target.style.overflow = 'visible'
     target.style.overflowY = 'visible'
     await nextTick()
+    const {default: html2canvas} = await import('html2canvas')
     const canvas = await html2canvas(target, {
       useCORS: true,
       scale: 2,
@@ -1716,7 +1717,8 @@ async function onLtmServiceChange(id) {
 // ============ 向量化状态轮询 ============
 // 记录每个 KB 的向量化状态（name → status），用于列表显示进度徽标
 const vectorizingStatuses = ref({})
-let vectorizingPollTimer = null
+// usePolling：2 秒轮询向量化进度；窗口隐藏时自动暂停，卸载自动清理
+const {start: startVectorizingPolling, stop: stopVectorizingPolling} = usePolling(loadVectorizingStatuses, 2000)
 // 记录已通知完成的 KB（避免重复 toast）
 const notifiedFinishedKBs = new Set()
 
@@ -1748,9 +1750,8 @@ async function loadVectorizingStatuses() {
       }
     }
     // 无进行中任务时停止轮询
-    if (!anyActive && vectorizingPollTimer) {
-      clearInterval(vectorizingPollTimer)
-      vectorizingPollTimer = null
+    if (!anyActive) {
+      stopVectorizingPolling()
     }
   } catch (e) {
     // 静默失败，不打断用户
@@ -1760,9 +1761,8 @@ async function loadVectorizingStatuses() {
 function startVectorizingPoll() {
   // 立即查一次
   loadVectorizingStatuses()
-  // 避免重复启动
-  if (vectorizingPollTimer) return
-  vectorizingPollTimer = setInterval(loadVectorizingStatuses, 2000)
+  // usePolling 内部保证不重复启动
+  startVectorizingPolling()
 }
 
 // 获取某 KB 的向量化状态（列表列渲染用）
@@ -1788,10 +1788,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  if (vectorizingPollTimer) {
-    clearInterval(vectorizingPollTimer)
-    vectorizingPollTimer = null
-  }
+  stopVectorizingPolling()
   EventsOff(KBQA_EVENT)
 })
 </script>

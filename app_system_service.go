@@ -25,6 +25,8 @@ import (
 	"go-stock/backend/machineid"
 	"go-stock/backend/models"
 	"go-stock/backend/util"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1405,9 +1407,14 @@ func (s *SystemService) OpenURL(url string) {
 //	@param base64Data
 //	@return error
 func (s *SystemService) SaveImage(name, base64Data string) string {
+	// name 已带 .png 后缀（如聊天室图片保存）时直接使用，不再强拼 AI分析后缀
+	defaultName := name + "AI分析.png"
+	if strings.HasSuffix(strings.ToLower(name), ".png") {
+		defaultName = name
+	}
 	filePath, err := runtime.SaveFileDialog(s.app.ctx, runtime.SaveDialogOptions{
 		Title:           "保存图片",
-		DefaultFilename: name + "AI分析.png",
+		DefaultFilename: defaultName,
 		Filters: []runtime.FileFilter{
 			{
 				DisplayName: "PNG 图片",
@@ -1444,6 +1451,31 @@ func (s *SystemService) SaveImage(name, base64Data string) string {
 		return "保存结果异常,无法保存。"
 	}
 	return filePath
+}
+
+// DownloadImageAsBase64
+//
+//	@Description: 下载远程图片并返回 raw base64。WebView 直接 fetch 外站图床会被 CORS 拦截，
+//	保存/复制剪贴板等对图片的二进制操作统一走 Go 侧下载。
+//	@receiver s
+//	@param url 图片外链
+//	@return string raw base64（不含 data: 前缀）
+//	@return error
+func (s *SystemService) DownloadImageAsBase64(url string) (string, error) {
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("下载图片失败，HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 30<<20))
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(data), nil
 }
 
 // SaveWordFile

@@ -2,6 +2,7 @@
 // 币安 USDT-M 永续合约榜单：24h 行情 + 资金费率/标记价/基差，支持搜索、排序与详情查看。
 // 数据来自 fapi.binance.com；国内直连受限时由后端自动降级用户代理，仍不可达则提示配置代理。
 import {computed, h, onBeforeUnmount, onBeforeMount, ref, watch} from 'vue'
+import {usePolling} from '../utils/usePolling'
 import { GetBinanceFuturesPremium, GetBinanceFuturesSymbols, GetBinanceFuturesTicker } from '../../wailsjs/go/main/MarketService';
 import BinanceDerivativesPanel from "./BinanceDerivativesPanel.vue";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
@@ -16,7 +17,6 @@ const props = defineProps({
 })
 
 const REFRESH_MS = 5000
-const task = ref<any>(null)
 const loading = ref(false)
 const errorMsg = ref('')
 /** 合并后的榜单数据：ticker 为主，叠加 premium 的资金费率/标记价/基差与 symbol 的展示名 */
@@ -160,18 +160,18 @@ async function fetchData() {
   }
 }
 
+// usePolling：窗口隐藏（最小化/托盘）时自动暂停轮询，恢复可见后自动续跑
+const {start: startPolling, stop: stopPolling} = usePolling(fetchData, REFRESH_MS)
+
 function startRefresh() {
   stopRefresh()
   fetchData()
   // 加密合约 7x24 交易，无需交易时段判断
-  task.value = setInterval(fetchData, REFRESH_MS)
+  startPolling()
 }
 
 function stopRefresh() {
-  if (task.value) {
-    clearInterval(task.value)
-    task.value = null
-  }
+  stopPolling()
 }
 
 // 仅激活页签才轮询：切走即停，切回立即刷新并重启轮询

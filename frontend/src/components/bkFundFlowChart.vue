@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import {onBeforeUnmount, onMounted, ref, watch, computed} from "vue";
+import {usePolling} from '../utils/usePolling'
 import { GetBKFundFlowListByDate, GetBKFundFlowTopListByDate, GetAllBKCodes, IsTradingDay, GetLatestTradingDay } from '../../wailsjs/go/main/MarketService';
 import BKConstituentsModal from "./BKConstituentsModal.vue";
-import * as echarts from "echarts";
+import * as echarts from "../echartsSetup";
 
 const props = defineProps({
   darkTheme: {
@@ -23,7 +24,12 @@ const props = defineProps({
 const chartRef = ref(null)
 const topList = ref<any[]>([])
 const loading = ref(false)
-const refreshInterval = ref<any>(null)
+// usePolling：仅交易时间每分钟刷新（A股收盘后不请求）；窗口隐藏时自动暂停，卸载自动清理
+const {start: startPolling, stop: stopPolling} = usePolling(async () => {
+  if (isToday.value && isTradingTime()) {
+    await loadAllData()
+  }
+}, 60000)
 let chart: echarts.ECharts | null = null
 
 // 临时添加的板块
@@ -253,21 +259,15 @@ onMounted(async () => {
     if (codes && Array.isArray(codes)) allBKCodes.value = codes
 
     await loadAllData()
-    // 定时刷新：仅交易时间每分钟刷新（A股收盘后不请求）
-    refreshInterval.value = setInterval(async () => {
-      if (isToday.value && isTradingTime()) {
-        await loadAllData()
-      }
-    }, 60000)
+    // 定时刷新：仅交易时间每分钟刷新（A股收盘后不请求）；窗口隐藏时 usePolling 自动暂停
+    startPolling()
   } catch (e) {
     console.error('onMounted error:', e)
   }
 })
 
 onBeforeUnmount(() => {
-  if (refreshInterval.value) {
-    clearInterval(refreshInterval.value)
-  }
+  stopPolling()
   stopPlay()
   if (chart) {
     chart.dispose()

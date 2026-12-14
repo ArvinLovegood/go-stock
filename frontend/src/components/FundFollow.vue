@@ -1,5 +1,6 @@
 <script setup>
 import {h, onBeforeMount, onBeforeUnmount, onMounted, reactive, ref, computed, watch} from "vue";
+import {usePolling} from '../utils/usePolling'
 import {Add, RefreshOutline} from "@vicons/ionicons5";
 import {NButton, NEllipsis, NText, useMessage, NTag, NModal, NDataTable, NPopover, NIcon} from "naive-ui";
 import { GetConfig, GetVersionInfo, OpenURL } from '../../wailsjs/go/main/SystemService'
@@ -54,8 +55,9 @@ const followLoading = ref(false)
 const followKeyword = ref('')
 let followSearchTimer = null
 const options = ref([])
-const ticker = ref({})
 const REFRESH_INTERVAL = 60
+// usePolling：定时刷新自选基金净值；窗口隐藏时自动暂停
+const {start: startPolling, stop: stopPolling} = usePolling(refreshAllFunds, 1000 * REFRESH_INTERVAL)
 const countdown = ref(REFRESH_INTERVAL)
 const refreshing = ref(false)
 const countdownTimer = ref({})
@@ -136,9 +138,8 @@ onMounted(() => {
     icon.value = res.icon
   })
 
-  ticker.value = setInterval(() => {
-    refreshAllFunds()
-  }, 1000 * REFRESH_INTERVAL)
+  // usePolling：窗口隐藏（最小化/托盘）时自动暂停轮询，恢复可见后自动续跑，卸载自动清理
+  startPolling()
 
   countdownTimer.value = setInterval(() => {
     if (countdown.value > 0) {
@@ -148,7 +149,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  clearInterval(ticker.value)
+  stopPolling()
   clearInterval(countdownTimer.value)
   message.destroyAll()
 })

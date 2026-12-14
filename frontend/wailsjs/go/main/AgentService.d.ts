@@ -77,6 +77,8 @@ export function FetchAiModelInfo(arg1:string,arg2:string,arg3:string,arg4:string
 
 export function FetchAiModels(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
 
+export function FetchDogeStickers(arg1:number):Promise<Array<Record<string, string>>>;
+
 export function GetAIResponseResult(arg1:string):Promise<models.AIResponseResult>;
 
 export function GetAIResponseResultList(arg1:models.AIResponseResultQuery):Promise<models.AIResponseResultPageData>;
@@ -161,6 +163,8 @@ export function NewChatStream(arg1:string,arg2:string,arg3:string,arg4:number,ar
 
 export function PackSkillToBase64(arg1:string):Promise<Record<string, any>>;
 
+export function PickImageFileAsDataUrl():Promise<string>;
+
 export function PickKBFilePath():Promise<string>;
 
 export function PickKBFilePaths():Promise<Array<string>>;
@@ -180,6 +184,8 @@ export function SaveAiAssistantSession(arg1:string,arg2:Array<models.AiAssistant
 export function SaveUserProfile(arg1:string):Promise<void>;
 
 export function SearchAllKnowledge(arg1:string,arg2:number):Promise<Array<agent.UnifiedKnowledgeHit>>;
+
+export function SearchDogeStickers(arg1:string,arg2:number):Promise<Array<Record<string, string>>>;
 
 export function SearchKnowledgeBase(arg1:string,arg2:string,arg3:number):Promise<Array<agent.KnowledgeBaseSearchResult>>;
 

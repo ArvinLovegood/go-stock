@@ -144,7 +144,7 @@ const formValue = ref({
     httpProxyEnabled:false,
     httpProxyMode:"overseas",
   },
-  enableDanmu: false,
+  enableDanmu: true,
   browserPath: '',
   enableNews: false,
   darkTheme: true,
@@ -422,7 +422,7 @@ onMounted(() => {
     }
 
 
-    formValue.value.enableDanmu = res.enableDanmu
+    formValue.value.enableDanmu = res.enableDanmu !== false
     formValue.value.browserPath = res.browserPath
     formValue.value.enableNews = res.enableNews
     formValue.value.darkTheme = res.darkTheme
@@ -1118,7 +1118,7 @@ function importConfig() {
         crawlTimeOut: config.crawlTimeOut,
         kDays: config.kDays
       }
-      formValue.value.enableDanmu = config.enableDanmu
+      formValue.value.enableDanmu = config.enableDanmu !== false
       formValue.value.browserPath = config.browserPath
       formValue.value.enableNews = config.enableNews
       formValue.value.darkTheme = config.darkTheme

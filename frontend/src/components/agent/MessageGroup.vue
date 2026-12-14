@@ -220,12 +220,15 @@
                 </template>
                 导出MD
               </NButton>
-              <NButton quaternary size="tiny" class="msg-share-btn" :loading="shareLoading" @click="emit('share')">
-                <template #icon>
-                  <NIcon :component="ShareSocialOutline" />
-                </template>
-                分享
-              </NButton>
+              <!-- 分享目标下拉：社区网站（提示词广场）或弹幕聊天室，选择结果经 share 事件上抛宿主 -->
+              <NDropdown trigger="click" :options="shareTargetOptions" :z-index="10010" @select="(key) => emit('share', key)">
+                <NButton quaternary size="tiny" class="msg-share-btn" :loading="shareLoading">
+                  <template #icon>
+                    <NIcon :component="ShareSocialOutline" />
+                  </template>
+                  分享
+                </NButton>
+              </NDropdown>
               <NButton
                 v-if="isLast && !isStreamLoad"
                 quaternary
@@ -281,7 +284,7 @@
 // 会话消息组子组件：单条问答对（用户提问 + AI 回答）的纯展示组件。
 // 从 FloatingAgentAssistant.vue 拆出（阶段2），展示逻辑内置、业务动作通过事件上抛。
 // 展开状态（expanded）与折叠面板状态（reasoningMap）由父组件按会话持久化管理。
-import { NButton, NIcon, NImage, NPopover, NSpin } from 'naive-ui'
+import { NButton, NDropdown, NIcon, NImage, NPopover, NSpin } from 'naive-ui'
 import {
   ChevronDownOutline,
   ChevronForwardOutline,
@@ -329,8 +332,13 @@ const props = defineProps({
   currentModelId: { type: [Number, String], default: null }
 })
 
-const emit = defineEmits([
-  'toggle-expand',
+// 分享目标下拉选项：community=社区网站（提示词广场），danmu=弹幕聊天室
+const shareTargetOptions = [
+  { label: '分享到社区网站', key: 'community' },
+  { label: '分享到弹幕聊天室', key: 'danmu' },
+]
+
+const emit = defineEmits([  'toggle-expand',
   'toggle-reasoning',
   'edit',
   'copy',

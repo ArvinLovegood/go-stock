@@ -151,6 +151,8 @@ export function DeleteTradingRecord(arg1:number):Promise<void>;
 
 export function DisableFilesystemSkill(arg1:string):Promise<string>;
 
+export function DownloadImageAsBase64(arg1:string):Promise<string>;
+
 export function EMDictCode(arg1:string):Promise<Array<any>>;
 
 export function EnableCronTask(arg1:number,arg2:boolean):Promise<string>;
@@ -176,6 +178,8 @@ export function FetchAiModelInfo(arg1:string,arg2:string,arg3:string,arg4:string
 export function FetchAiModels(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
 
 export function FetchAndSaveMarketStatistic():Promise<void>;
+
+export function FetchDogeStickers(arg1:number):Promise<Array<Record<string, string>>>;
 
 export function FindConceptCodeByName(arg1:string):Promise<string>;
 
@@ -689,6 +693,8 @@ export function OpenURL(arg1:string):Promise<void>;
 
 export function PackSkillToBase64(arg1:string):Promise<Record<string, any>>;
 
+export function PickImageFileAsDataUrl():Promise<string>;
+
 export function PickKBFilePath():Promise<string>;
 
 export function PickKBFilePaths():Promise<Array<string>>;
@@ -768,6 +774,8 @@ export function SaveWordFile(arg1:string,arg2:string):Promise<string>;
 export function SearchAllKnowledge(arg1:string,arg2:number):Promise<Array<agent.UnifiedKnowledgeHit>>;
 
 export function SearchCronTasks(arg1:string):Promise<Array<models.CronTask>>;
+
+export function SearchDogeStickers(arg1:string,arg2:number):Promise<Array<Record<string, string>>>;
 
 export function SearchFundCodes(arg1:string):Promise<Array<data.FundSearchItem>>;
 

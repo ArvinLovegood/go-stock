@@ -1,5 +1,5 @@
 <script setup>
-import * as echarts from "echarts";
+import * as echarts from "../echartsSetup";
 import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref} from 'vue'
 import { GetConfig, OpenURL, SaveAsMarkdown, ShareAnalysis, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
 import { GetIndustryRank, GetTelegraphList, GlobalStockIndexes, ReFleshTelegraphList, SummaryStockNews, AbortSummaryStockNewsByEvent } from '../../wailsjs/go/main/MarketService'
@@ -13,6 +13,7 @@ import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import { CaretDown, CaretUp, PulseOutline,} from "@vicons/ionicons5";
 import {NAvatar, NButton, NFlex, NText, useMessage, useNotification} from "naive-ui";
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
+import { shareToDanmuChat, isShareInFlight } from '../utils/danmuShare'
 import {useRoute} from 'vue-router'
 import {usePolling} from "../utils/usePolling";
 import RankTable from "./rankTable.vue";
@@ -540,9 +541,37 @@ function saveAsMarkdown() {
   })
 }
 
+// 分享目标下拉：社区网站（提示词广场）或弹幕聊天室
+const shareTargetOptions = [
+  { label: '分享到社区网站', key: 'community' },
+  { label: '分享到弹幕聊天室', key: 'danmu' },
+]
+// 分享到聊天室的进行中状态：长文本转图片上传耗时，按钮 loading 防重复点击
+const shareDanmuLoading = ref(false)
+
+async function onShareTargetSelect(key) {
+  if (key === 'danmu') {
+    if (!aiSummary.value?.trim()) {
+      message.warning('暂无可分享的 AI 总结内容')
+      return
+    }
+    if (isShareInFlight()) {
+      message.warning('分享正在处理中，请稍候')
+      return
+    }
+    shareDanmuLoading.value = true
+    try {
+      await shareToDanmuChat(aiSummary.value)
+    } finally {
+      shareDanmuLoading.value = false
+    }
+  } else {
+    share()
+  }
+}
+
 function share() {
-  ShareAnalysis('市场资讯', '市场资讯').then(msg => {
-    //message.info(msg)
+  ShareAnalysis('市场资讯', '市场资讯').then(msg => {    //message.info(msg)
     notify.info({
       avatar: () =>
           h(NAvatar, {
@@ -1086,7 +1115,9 @@ function ReFlesh(source) {
         <n-button v-if="isSummaryStreaming" size="tiny" type="error" @click="abortSummary">中断</n-button>
         <n-button size="tiny" type="success" @click="copyToClipboard">复制到剪切板</n-button>
         <n-button size="tiny" type="primary" @click="saveAsMarkdown">保存为Markdown文件</n-button>
-        <n-button size="tiny" type="error" @click="share">分享到项目社区</n-button>
+        <n-dropdown trigger="click" :options="shareTargetOptions" @select="onShareTargetSelect">
+          <n-button size="tiny" type="error" :loading="shareDanmuLoading">分享</n-button>
+        </n-dropdown>
       </n-flex>
     </template>
   </n-modal>

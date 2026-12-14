@@ -1,6 +1,6 @@
 <script setup>
 import {onBeforeUnmount, onMounted, ref} from 'vue'
-import * as echarts from 'echarts'
+import * as echarts from "../echartsSetup";
 import { GetStockKLine } from '../../wailsjs/go/main/StockService'
 import { GetFuturesPositionTrend } from '../../wailsjs/go/main/MarketService'
 

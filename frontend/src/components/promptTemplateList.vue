@@ -7,7 +7,7 @@ import { GetPromptTemplateList, AddPromptTemplate, DeletePromptTemplate, UpdateP
 import { EventsEmit } from "../../wailsjs/runtime";
 import { getEffectiveVip } from '../utils/vipStatus'
 import {NButton, NInput, NTag, NText, NSwitch, useMessage, useNotification,useDialog, NModal, NCard, NForm, NFormItem, NSpace, NPopover, NTable, NTooltip, NStatistic, NGrid, NGridItem, NDivider, NGradientText, NAlert, NSelect} from "naive-ui";
-import * as echarts from 'echarts';
+import * as echarts from "../echartsSetup";
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 
 const notify = useNotification()

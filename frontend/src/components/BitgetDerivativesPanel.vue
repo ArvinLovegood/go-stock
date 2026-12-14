@@ -3,8 +3,9 @@
 // 当前未平仓量（OI）、资金费率历史曲线。数据来自 /current-fund-rate、/funding-time、/open-interest、/history-fund-rate。
 // 说明：Bitget 美股永续不提供多空持仓比，也无 OI 历史端点，故本面板不含多空比曲线与 OI 历史曲线。
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {usePolling} from '../utils/usePolling'
 import { GetBitgetFuturesDerivatives, GetBitgetFundingRateHistory } from '../../wailsjs/go/main/MarketService';
-import * as echarts from "echarts";
+import * as echarts from "../echartsSetup";
 
 const props = defineProps({
   symbol: {type: String, default: ''},
@@ -20,7 +21,8 @@ const now = ref(Date.now())
 
 const fundingRef = ref<HTMLElement | null>(null)
 let fundingChart: echarts.ECharts | null = null
-let clock: any = null
+// usePolling：1 秒时钟；窗口隐藏时自动暂停（隐藏时无人看表，省去无谓唤醒）
+const {start: startClock, stop: stopClock} = usePolling(() => { now.value = Date.now() }, 1000)
 
 function num(v: any): number {
   const n = Number(v)
@@ -126,15 +128,13 @@ function onResize() {
 }
 
 onMounted(() => {
-  clock = setInterval(() => {
-    now.value = Date.now()
-  }, 1000)
+  startClock()
   window.addEventListener('resize', onResize)
   fetchData()
 })
 
 onBeforeUnmount(() => {
-  if (clock) clearInterval(clock)
+  stopClock()
   window.removeEventListener('resize', onResize)
   fundingChart?.dispose()
   fundingChart = null

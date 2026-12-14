@@ -9,6 +9,8 @@ import { TDesignResolver } from '@tdesign-vue-next/auto-import-resolver';
 // https://vitejs.dev/config/
 export default defineConfig({
   build: {
+    // Wails 桌面端 WebView2/WKWebView/WebKitGTK 均为常青内核，无需为老浏览器做语法降级
+    target: 'esnext',
     // 桌面端资源走本地文件系统，大包解析代价远低于 Web 首屏场景。
     // 第三方库已按 manualChunks 拆分，剩余业务 chunk 偏大属于预期内。
     chunkSizeWarningLimit: 6500,

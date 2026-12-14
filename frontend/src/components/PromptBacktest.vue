@@ -134,7 +134,7 @@ import {
 import { GetAiConfigs, GetPromptTemplates } from '../../wailsjs/go/main/AgentService'
 import { CreatePromptBacktestTask, DeletePromptBacktestTask, GetPromptBacktestPicks, GetPromptBacktestTaskDetail, GetPromptBacktestTaskList } from '../../wailsjs/go/main/StrategyService'
 import {EventsOn, EventsOff} from '../../wailsjs/runtime'
-import * as echarts from 'echarts'
+import * as echarts from "../echartsSetup";
 
 const message = useMessage()
 const dialog = useDialog()

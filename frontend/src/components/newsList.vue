@@ -2,12 +2,11 @@
 import { GetConfig, SaveImage, SaveNewsAIMarkdown, ShareText } from '../../wailsjs/go/main/SystemService'
 import { AbortNewsAI, GetAiConfigs, GetNewsAIHistory, InterpretNewsFollowUpStream, InterpretNewsStream } from '../../wailsjs/go/main/AgentService';
 import {EventsOff, EventsOn} from '../../wailsjs/runtime'
-import html2canvas from "html2canvas";
 import {RefreshCircle, RefreshCircleSharp, RefreshOutline, SparklesOutline, StopCircleOutline} from "@vicons/ionicons5";
 import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref, watch} from 'vue'
 import {useMessage} from 'naive-ui'
 import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
-import { shareToDanmuChat } from '../utils/danmuShare'
+import { shareToDanmuChat, isShareInFlight } from '../utils/danmuShare'
 
 const { headerTitle,newsList } = defineProps({
   headerTitle: {
@@ -248,6 +247,8 @@ function reInterpret() {
 
 // ==================== 导出与分享 ====================
 const aiContentRef = ref(null)
+// 分享到聊天室的进行中状态：长文本转图片上传耗时，按钮 loading 防重复点击
+const shareDanmuLoading = ref(false)
 
 // 构建导出/分享用的完整 Markdown 文本（解读 + 全部追问）
 function buildExportMarkdown() {
@@ -283,8 +284,32 @@ function saveNewsMarkdown() {
 }
 
 // 分享到弹幕聊天室：发送完整解读 Markdown（含追问），发送结果由聊天室抽屉提示
-function shareNewsToDanmu() {
-  shareToDanmuChat(buildExportMarkdown())
+async function shareNewsToDanmu() {
+  if (isShareInFlight()) {
+    message.warning('分享正在处理中，请稍候')
+    return
+  }
+  // 长文本需渲染图片并上传图床，耗时数秒，期间按钮 loading 防重复点击
+  shareDanmuLoading.value = true
+  try {
+    await shareToDanmuChat(buildExportMarkdown())
+  } finally {
+    shareDanmuLoading.value = false
+  }
+}
+
+// 分享目标下拉：社区网站（提示词广场）或弹幕聊天室
+const shareTargetOptions = [
+  { label: '分享到社区网站', key: 'community' },
+  { label: '分享到弹幕聊天室', key: 'danmu' },
+]
+
+function onShareTargetSelect(key) {
+  if (key === 'danmu') {
+    shareNewsToDanmu()
+  } else {
+    shareNews()
+  }
 }
 
 // 导出图片：对解读内容区整体截图（含追问），展开父级滚动限制后恢复
@@ -334,6 +359,7 @@ function saveNewsImage() {
       const bg = isDark ? '#1e1e1e' : '#ffffff'
       const savedBg = element.style.background
       element.style.background = bg
+      const {default: html2canvas} = await import('html2canvas')
       const canvas = await html2canvas(element, {
         useCORS: true,
         scale: 2,
@@ -470,12 +496,11 @@ function shareNews() {
               <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="saveNewsMarkdown">
                 Markdown
               </n-button>
-              <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNews">
-                分享
-              </n-button>
-              <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNewsToDanmu">
-                聊天室
-              </n-button>
+              <n-dropdown trigger="click" :options="shareTargetOptions" @select="onShareTargetSelect">
+                <n-button size="small" type="info" :loading="shareDanmuLoading" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive">
+                  分享
+                </n-button>
+              </n-dropdown>
             </n-space>
             <n-space :size="8" :wrap="false">
               <n-button size="small" type="info" v-if="!aiStreamActive" @click="reInterpret">

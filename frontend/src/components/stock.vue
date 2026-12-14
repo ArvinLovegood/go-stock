@@ -40,7 +40,7 @@ import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
 
 import { AsyncExportPDF as ExportPDF } from '../utils/mdEditorAsync';
 
-import {keys, padStart} from "lodash";
+import {keys, padStart} from "lodash-es";
 import {useRoute, useRouter} from 'vue-router'
 import MoneyTrend from "./moneyTrend.vue";
 import StockSparkLine from "./stockSparkLine.vue";
@@ -189,7 +189,7 @@ const {
 
 // 分时图（echarts）
 const {
-  feishiInterval, clearFeishi, showFenshi, handleFeishi,
+  clearFeishi, showFenshi, handleFeishi,
 } = useFeishiChart({ data, kLineChartRef2, modalShow2, message })
 
 // 日K线图（echarts）
@@ -202,12 +202,15 @@ const {
 
 const aiAnalysisTimeout = ref(null)
 
+// 全市场股票列表模块级缓存（list + 搜索 options）：跨路由切换复用，仅首次进入拉取
+let stockListCache = null
+
 
 const currentGroupId = ref(0)
 
 watch(stocks, (codes) => {
   stockCodeSet.value = new Set(codes)
-}, { deep: true, flush: 'sync' })
+}, { deep: true })
 
 const theme = computed(() => {
   return data.darkTheme ? 'dark' : 'light'
@@ -239,18 +242,24 @@ const sortedResults = computed(() => {
   return sortedObject
 });
 
-const groupResults = computed(() => {
-  if (currentGroupId.value === 0) {
-    return sortedResults.value
+// 按分组 ID 预分桶的行情结果：每个分组页签只渲染自己分组的卡片。
+// 旧实现 groupResults 按 currentGroupId 过滤却被所有已挂载页签的 v-for 复用，
+// 导致切换页签时其他页签的卡片跟着整个重渲染，行情推送也被放大到每个页签。
+const groupedResults = computed(() => {
+  const map = new Map()
+  for (const g of groupList.value) {
+    if (g && g.ID) map.set(g.ID, {})
   }
-  const group = {}
   for (const key in sortedResults.value) {
     const item = sortedResults.value[key]
-    if (item && stockCodeSet.value.has(item['股票代码'])) {
-      group[key] = item
+    const gids = codeToGroupIds.value.get(item['股票代码'])
+    if (!gids) continue
+    for (const gid of gids) {
+      const bucket = map.get(gid)
+      if (bucket) bucket[key] = item
     }
   }
-  return group
+  return map
 })
 
 // 当前分组内还没有行情数据的股票（用于页签切换时的占位骨架卡片）
@@ -589,15 +598,22 @@ onBeforeMount(() => {
     conceptList.value = result
   }).catch(err => { console.error("GetConceptList error:", err) })
   refreshCodeToConcepts()
-  GetStockList("").then(result => {
-    stockList.value = result
-    options.value = result.map(item => {
-      return {
-        label: item.name + " - " + item.ts_code,
-        value: item.ts_code
-      }
-    })
-  }).catch(err => { console.error("GetStockList error:", err) })
+  // 全市场股票列表走模块级缓存：代码全集基本不变，路由每次进入不重复拉取
+  if (stockListCache) {
+    stockList.value = stockListCache.list
+    options.value = stockListCache.options
+  } else {
+    GetStockList("").then(result => {
+      stockList.value = result
+      options.value = result.map(item => {
+        return {
+          label: item.name + " - " + item.ts_code,
+          value: item.ts_code
+        }
+      })
+      stockListCache = {list: result, options: options.value}
+    }).catch(err => { console.error("GetStockList error:", err) })
+  }
   GetConfig().then(result => {
     if (result.openAiEnable) {
       data.openAiEnable = true
@@ -832,7 +848,7 @@ onBeforeUnmount(() => {
   //clearInterval(ticker.value)
   message.destroyAll()
   notify.destroyAll()
-  clearInterval(feishiInterval.value)
+  // 分时图轮询由 usePolling 在组件卸载时自动清理
   // 清理 AI 分析超时定时器
   if (aiAnalysisTimeout.value) {
     clearTimeout(aiAnalysisTimeout.value)
@@ -1137,7 +1153,19 @@ function queueStockUpdate(item) {
 }
 
 let followLoadSeq = 0
+// 页签切换防抖缓存：记录最近加载的分组与时间（5 秒 TTL），见 loadFollowStocks
+const lastLoadedGroupId = ref(null)
+let lastLoadedAt = 0
+// 「全部」页签全量行情快照（模块级，跨路由切换复用）：进入页面时先渲染快照再等实时数据
+let allStockInfosCache = null
+let allStockInfosCacheAt = 0
 async function loadFollowStocks(groupId, showLoading = false) {
+  // 同一分组短时间重复切换（如页签来回点）直接复用上次结果：
+  // 分组成员不变时重拉 GetFollowList/GetFollowStockInfos 纯属浪费，行情差额由 stock_price 事件持续补齐
+  if (groupId === lastLoadedGroupId.value && followList.value.length && Date.now() - lastLoadedAt < 5000) {
+    if (showLoading) message.destroyAll()
+    return
+  }
   const seq = ++followLoadSeq
   if (showLoading) message.loading('Loading...')
   try {
@@ -1146,12 +1174,25 @@ async function loadFollowStocks(groupId, showLoading = false) {
     if (seq !== followLoadSeq || groupId !== currentGroupId.value) return
     followList.value = Array.isArray(list) ? list : []
     setFollowStocks(followList.value)
+    // 「全部」页签：先用上次批量行情快照立即填充表格（秒开），随后的实时批量拉取会覆盖为最新数据
+    // （仅在快照足够新鲜时使用，避免展示过期价格）
+    if (groupId === 0 && allStockInfosCache && Date.now() - allStockInfosCacheAt < 60000) {
+      updateDataBatch(allStockInfosCache)
+    }
+    // 分组成员已就绪即可记录缓存命中；行情随后异步填充
+    lastLoadedGroupId.value = groupId
+    lastLoadedAt = Date.now()
     loadHolderData()
     if (showLoading) message.destroyAll()
     if (!stocks.value.length) showPopover.value = true
     const infos = await GetFollowStockInfos(groupId)
     if (seq !== followLoadSeq || groupId !== currentGroupId.value) return
     updateDataBatch(Array.isArray(infos) ? infos : [])
+    // 「全部」页签的全量行情批量的模块级快照：下次进入页面时秒开表格
+    if (groupId === 0) {
+      allStockInfosCache = Array.isArray(infos) ? infos : []
+      allStockInfosCacheAt = Date.now()
+    }
   } catch (error) {
     console.error('加载自选行情失败:', error)
     message.error('加载自选行情失败: ' + (error?.message || String(error)))
@@ -1690,7 +1731,7 @@ watch(modalShow6, (newVal) => {
     </n-tab-pane>
     <n-tab-pane closable v-for="group in groupList" :group-id="group.ID" :name="String(group.ID)" :tab="group.name" display-directive="show:lazy">
       <n-grid :x-gap="8" :cols="3" :y-gap="8">
-        <n-gi :id="result['股票代码']+'_gi'" v-for="result in groupResults" :key="result.key" style="margin-left: 2px;">
+        <n-gi :id="result['股票代码']+'_gi'" v-for="result in (groupedResults.get(group.ID) || {})" :key="result.key" style="margin-left: 2px;">
           <n-card :data-sort="result.sort" :id="result['股票代码']" :data-code="result['股票代码']" :bordered="true"
                   :title="result['股票名称']" :closable="false"
                   @close="removeMonitor(result['股票代码'],result['股票名称'],result.key)">

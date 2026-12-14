@@ -14,6 +14,10 @@ export function CheckUpdate(arg1) {
   return window['go']['main']['SystemService']['CheckUpdate'](arg1);
 }
 
+export function DownloadImageAsBase64(arg1) {
+  return window['go']['main']['SystemService']['DownloadImageAsBase64'](arg1);
+}
+
 export function ExportConfig() {
   return window['go']['main']['SystemService']['ExportConfig']();
 }

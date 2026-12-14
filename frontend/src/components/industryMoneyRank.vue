@@ -3,6 +3,7 @@
 import {CaretDown, CaretUp, RefreshCircleOutline} from "@vicons/ionicons5";
 import {NText,useMessage} from "naive-ui";
 import {onBeforeUnmount, onMounted, onUnmounted, ref} from "vue";
+import {usePolling} from '../utils/usePolling'
 import { GetIndustryMoneyRankSina } from '../../wailsjs/go/main/MarketService';
 import KLineChart from "./KLineChart.vue";
 
@@ -25,17 +26,16 @@ const dataList= ref([])
 const sort = ref(props.sort)
 const fenlei= ref(props.fenlei)
 
-const interval = ref(null)
+// usePolling：窗口隐藏时自动暂停轮询，卸载自动清理
+const {start: startPolling, stop: stopPolling} = usePolling(GetRankData, 1000 * 60)
 onMounted(()=>{
   sort.value=props.sort
   fenlei.value=props.fenlei
   GetRankData()
-  interval.value=setInterval(()=>{
-    GetRankData()
-  },1000*60)
+  startPolling()
 })
 onBeforeUnmount(()=>{
-  clearInterval(interval.value)
+  stopPolling()
 })
 function GetRankData(){
   message.loading("正在刷新数据...")
