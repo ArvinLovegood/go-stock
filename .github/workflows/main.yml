@@ -265,6 +265,11 @@ jobs:
           RELEASE_BODY: ${{ steps.update_release.outputs.release_body }}
           RELEASE_URL: ${{ steps.update_release.outputs.release_url }}
         run: |
+          # secrets 未配置时显式告警并跳过（避免拿空密钥发出必然 403 的请求）
+          if [ -z "$DANMU_ADMIN_KEY" ]; then
+            echo "::warning::Secret DANMU_ADMIN_KEY 未配置或为空，公告发布已跳过"
+            exit 0
+          fi
           CONTENT=$(printf '# %s 发布\n\n%s\n\n[前往下载](%s)' "$TAG" "$RELEASE_BODY" "$RELEASE_URL")
           payload=$(jq -n --arg content "$CONTENT" '{content: $content}')
           echo "公告内容预览:"
