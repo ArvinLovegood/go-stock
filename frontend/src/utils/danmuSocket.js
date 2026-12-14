@@ -9,6 +9,7 @@ import { GetConfig } from '../../wailsjs/go/main/SystemService'
 
 const DANMU_DEFAULT_PORT = '1918'
 const DEFAULT_DANMU_WS_URL = 'ws://go-stock.sparkmemory.top:1918/ws'
+const PLAZA_TOKEN_KEY = 'promptPlazaToken'
 
 async function resolveDanmuWsUrl() {
   try {
@@ -23,9 +24,12 @@ async function resolveDanmuWsUrl() {
   }
 }
 
-// 附加客户端标识（服务端随弹幕落库并在后台展示）
+// 附加客户端标识与登录 token（服务端升级前校验 JWT，未登录拒绝连接）。
+// token 在每次 connect 时实时读取：登录成功后的下一次重连即可拿到新 token，
+// token 过期导致被服务端拒绝时也会随指数退避重连，重新登录后自动恢复。
 function withClientParams(url) {
-  return url + '?client=go-stock'
+  const token = String(localStorage.getItem(PLAZA_TOKEN_KEY) || '').trim()
+  return `${url}?client=go-stock&token=${encodeURIComponent(token)}`
 }
 
 export function createDanmuSocket(onMessage, onError, onStatus) {

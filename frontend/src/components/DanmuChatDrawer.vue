@@ -1,6 +1,7 @@
 <script setup>
 // 弹幕聊天室：参考 AI 助手抽屉交互（右侧边缘触发条 + 滑出抽屉 + 底部输入）。
-// 挂载于 App.vue 全局；广播消息以列表呈现（含 24h 回放），发送后由服务端回显一次。
+// 挂载于 App.vue 全局；广播消息以聊天气泡呈现（含 24h 回放），发送后由服务端回显一次。
+// 需登录提示词广场账号使用：WS 连接强制携带 token，未登录打开抽屉显示登录蒙版。
 import { nextTick, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue'
 import { NButton, NEmpty, NIcon, NInput, NTag, useThemeVars } from 'naive-ui'
 import { useMessage } from 'naive-ui'
@@ -10,6 +11,7 @@ import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
 import { createDanmuSocket } from '../utils/danmuSocket'
 import { DANMU_SHARE_EVENT } from '../utils/danmuShare'
 import { useEdgeTriggerDrag } from './useEdgeTriggerDrag'
+import PlazaAuthModal from './plazaAuthModal.vue'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
 
@@ -35,27 +37,63 @@ const pendingImages = ref([])
 // 图片放大预览：抽屉内部弹出层（z-index 高于抽屉面板），点击空白处关闭
 const previewUrl = ref('')
 
+// —— 登录门：WS 强制 JWT，未登录打开抽屉显示蒙版 + 登录弹窗（复用提示词广场账号体系） ——
+const PLAZA_TOKEN_KEY = 'promptPlazaToken'
+const isLoggedIn = ref(false)
+const myUserId = ref(0)
+const myUsername = ref('')
+const authModalShow = ref(false)
+const authTab = ref('login')
+
+/** 从 JWT payload 提取 userId（仅用于“自己的消息”右侧气泡判定，展示名以服务端信封为准） */
+function parseTokenUserId(token) {
+  try {
+    const seg = String(token).split('.')[1] || ''
+    const b64 = seg.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+    const bin = atob(padded)
+    const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0))
+    const payload = JSON.parse(new TextDecoder().decode(bytes))
+    return Number(payload?.userId) || 0
+  } catch (_) {
+    return 0
+  }
+}
+
+function refreshLoginState() {
+  const token = String(localStorage.getItem(PLAZA_TOKEN_KEY) || '').trim()
+  isLoggedIn.value = !!token
+  myUserId.value = parseTokenUserId(token)
+  myUsername.value = String(localStorage.getItem('promptPlazaUsername') || '').trim()
+}
+refreshLoginState()
+
 const statusText = { connecting: '连接中', open: '已连接', reconnecting: '重连中', closed: '未连接' }
 const statusType = { connecting: 'warning', open: 'success', reconnecting: 'warning', closed: 'default' }
 
-// WS 连接须等 GetConfig 异步返回、确认 enableDanmu 后再建立（onMounted 时配置往往未返回，
-// 若在 onMounted 里守卫判断会导致连接永不建立、状态一直显示"未连接"）
+// WS 连接须等 GetConfig 异步返回、确认 enableDanmu 且已登录后再建立
 onBeforeMount(() => {
   GetConfig().then(result => {
     enableDanmu.value = !!result.enableDanmu
     plazaApiBase.value = String(result.promptPlazaApiBase || '').trim()
-    if (enableDanmu.value && !ws.value) connectWs()
+    if (enableDanmu.value && isLoggedIn.value && !ws.value) connectWs()
   })
   // 接收各业务组件（AI 解读弹窗、AI 助手等）的「分享到聊天室」事件
   window.addEventListener(DANMU_SHARE_EVENT, onDanmuShare)
 })
 
-/** 分享到聊天室：校验启用/连接状态后经 WS 发送，成功则打开抽屉展示服务端回显 */
+/** 分享到聊天室：校验登录/启用/连接状态后经 WS 发送，成功则打开抽屉展示服务端回显 */
 function onDanmuShare(e) {
   const mdText = String(e.detail?.text || '').trim()
   if (!mdText) return
   if (!enableDanmu.value) {
     message.warning('弹幕聊天室未启用，请在设置页开启后再分享')
+    return
+  }
+  if (!isLoggedIn.value) {
+    drawerVisible.value = true
+    authModalShow.value = true
+    message.warning('请先登录提示词广场账号后再分享')
     return
   }
   if (!ws.value || !ws.value.send(mdText)) {
@@ -66,12 +104,29 @@ function onDanmuShare(e) {
   message.success('已分享到弹幕聊天室')
 }
 
+/** 解析服务端消息信封 {"type":"msg","userId","username","content","ts"}；纯文本兜底（异常场景不丢消息） */
+function parseDanmuMessage(raw) {
+  try {
+    const obj = JSON.parse(raw)
+    if (obj && obj.type === 'msg' && typeof obj.content === 'string') {
+      return {
+        userId: Number(obj.userId) || 0,
+        username: String(obj.username || ''),
+        content: obj.content,
+        ts: Number(obj.ts) || Date.now(),
+      }
+    }
+  } catch (_) { /* 非 JSON：兼容纯文本 */ }
+  return { userId: 0, username: '', content: raw, ts: Date.now() }
+}
+
 function connectWs() {
   ws.value = createDanmuSocket(
     (event) => {
       if (!enableDanmu.value) return
-      const text = String(event.data ?? '').trim()
-      if (!text) return
+      const raw = String(event.data ?? '').trim()
+      if (!raw) return
+      const msg = parseDanmuMessage(raw)
       const isReplay = Date.now() < replayWindowEnd
       // 重连场景：服务端 upgrade 后会重发 24h 全量回放，与列表中已显示的旧消息重复
       // （表现为同一批弹幕出现两次）。回放是完整快照，故在窗口内收到首条消息时
@@ -80,7 +135,12 @@ function connectWs() {
         messages.value = []
         replayFlushPending = false
       }
-      messages.value.push({ text, html: renderDanmuMarkdown(text), time: new Date() })
+      messages.value.push({
+        isOwn: msg.userId > 0 && msg.userId === myUserId.value,
+        username: msg.username,
+        html: renderDanmuMarkdown(msg.content),
+        ts: msg.ts,
+      })
       if (messages.value.length > MAX_MESSAGES) messages.value.shift()
       // 连接成功后短时间窗内到达的是服务端 24h 回放的历史消息：只进列表不计未读，
       // 避免用户已看过历史弹幕后每次重启/重连又重新提示未读；未读只统计抽屉关闭期间实时收到的新消息
@@ -108,10 +168,37 @@ onBeforeUnmount(() => {
   if (ws.value) ws.value.close()
 })
 
-// 打开抽屉清零未读；新消息到达且抽屉打开时自动滚动到底部
+// 打开抽屉清零未读；未登录则弹出登录弹窗（蒙版已在抽屉内容区呈现）
 watch(drawerVisible, (visible) => {
-  if (visible) unread.value = 0
+  if (!visible) return
+  unread.value = 0
+  if (!isLoggedIn.value) {
+    authModalShow.value = true
+  }
 })
+
+// 登录态变化：登录成功建立连接；退出/清空 token 断开并清空本地消息
+watch(isLoggedIn, (loggedIn) => {
+  if (loggedIn) {
+    if (enableDanmu.value && !ws.value) connectWs()
+  } else {
+    if (ws.value) {
+      ws.value.close()
+      ws.value = null
+    }
+    messages.value = []
+    unread.value = 0
+    status.value = 'closed'
+  }
+})
+
+/** 登录/注册成功（plazaAuthModal 已自行写入 localStorage）：记录身份并连接 */
+function onPlazaLoggedIn(data) {
+  refreshLoginState()
+  if (!myUserId.value && data?.user?.id) myUserId.value = Number(data.user.id) || 0
+  if (!myUsername.value && data?.user?.username) myUsername.value = String(data.user.username)
+  message.success('登录成功，欢迎加入弹幕聊天室')
+}
 watch(() => messages.value.length, async () => {
   if (!drawerVisible.value) return
   await nextTick()
@@ -119,12 +206,32 @@ watch(() => messages.value.length, async () => {
   if (el) el.scrollTop = el.scrollHeight
 })
 
-function formatTime(d) {
+function formatTime(ts) {
+  const d = ts instanceof Date ? ts : new Date(Number(ts) || Date.now())
   const p = (n) => String(n).padStart(2, '0')
   return `${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+// —— 头像：用户名首字符 + 按用户名哈希取色的圆形头像 ——
+const AVATAR_COLORS = ['#36cfc9', '#1677ff', '#722ed1', '#eb2f96', '#fa8c16', '#52c41a', '#f97316', '#13c2c2']
+
+function avatarChar(name) {
+  const s = String(name || '').trim()
+  return s ? s[0].toUpperCase() : '?'
+}
+
+function avatarColor(name) {
+  const s = String(name || '')
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return AVATAR_COLORS[h % AVATAR_COLORS.length]
+}
+
 function send() {
+  if (!isLoggedIn.value) {
+    authModalShow.value = true
+    return
+  }
   const parts = []
   if (text.value) parts.push(text.value)
   for (const img of pendingImages.value) parts.push(img.url)
@@ -133,7 +240,7 @@ function send() {
     message.warning("请输入弹幕内容")
     return
   }
-  if (!ws.value.send(payload)) {
+  if (!ws.value || !ws.value.send(payload)) {
     message.error("弹幕服务未连接，请稍后再试")
     return
   }
@@ -275,6 +382,10 @@ function onTriggerClick() {
             <n-flex align="center" :size="8">
               <span class="danmu-title">弹幕聊天室</span>
               <NTag size="small" :type="statusType[status]" :bordered="false">{{ statusText[status] }}</NTag>
+              <NTag v-if="myUsername" size="small" round :bordered="false" type="info">
+                <NIcon :component="ChatboxOutline" size="12" style="margin-right: 3px; vertical-align: -2px"/>
+                {{ myUsername }}
+              </NTag>
             </n-flex>
             <span class="danmu-subtitle" :style="{ color: themeVars.textColor3 }">只显示最近 24 小时的消息</span>
           </div>
@@ -286,38 +397,65 @@ function onTriggerClick() {
         </NButton>
       </div>
 
-      <div ref="listRef" class="danmu-list thin-scroll"
-           :style="{ color: themeVars.textColorBase }"
-           @click="onListClick">
-        <NEmpty v-if="messages.length === 0" description="还没有弹幕，来发第一条吧~" style="margin-top: 48px;"/>
-        <div v-for="(m, i) in messages" :key="i" class="danmu-msg">
-          <span class="danmu-msg-time" :style="{ color: themeVars.textColor3 }">{{ formatTime(m.time) }}</span>
-          <div class="danmu-msg-text danmu-msg-md" v-html="m.html"></div>
+      <div class="danmu-body">
+        <div ref="listRef" class="danmu-list thin-scroll"
+             :style="{ color: themeVars.textColorBase }"
+             @click="onListClick">
+          <NEmpty v-if="messages.length === 0" description="还没有弹幕，来发第一条吧~" style="margin-top: 48px;"/>
+          <div v-for="(m, i) in messages" :key="i" :class="['danmu-msg', { 'danmu-msg-own': m.isOwn }]">
+            <div v-if="!m.isOwn" class="danmu-avatar" :style="{ background: avatarColor(m.username) }">
+              {{ avatarChar(m.username) }}
+            </div>
+            <div class="danmu-msg-main">
+              <div class="danmu-msg-meta">
+                <span class="danmu-msg-user" :style="{ color: themeVars.textColor3 }">{{ m.username || '匿名' }}</span>
+                <span class="danmu-msg-time" :style="{ color: themeVars.textColor3 }">{{ formatTime(m.ts) }}</span>
+              </div>
+              <div :class="['danmu-bubble', 'danmu-msg-md', m.isOwn ? 'danmu-bubble-own' : 'danmu-bubble-other']"
+                   v-html="m.html"></div>
+            </div>
+          </div>
         </div>
-      </div>
 
-      <div v-if="pendingImages.length" class="danmu-pending">
-        <div v-for="(img, i) in pendingImages" :key="img.url" class="danmu-pending-item">
-          <img :src="img.url" class="danmu-pending-img" title="点击放大预览" @click="previewUrl = img.url"/>
-          <NButton size="tiny" circle quaternary class="danmu-pending-remove"
-                   title="移除" @click="pendingImages.splice(i, 1)">
-            <template #icon>
-              <NIcon :component="CloseOutline"/>
-            </template>
-          </NButton>
+        <!-- 登录蒙版：未登录时遮住消息列表与输入区，header 保持可见以便关闭抽屉 -->
+        <div v-if="!isLoggedIn" class="danmu-login-overlay" :style="{ background: themeVars.cardColor }">
+          <div class="danmu-login-icon">
+            <NIcon :component="ChatboxOutline" size="44"/>
+          </div>
+          <div class="danmu-login-title" :style="{ color: themeVars.textColorBase }">登录后加入弹幕聊天室</div>
+          <div class="danmu-login-desc" :style="{ color: themeVars.textColor3 }">
+            与社区用户实时互动，分享 AI 分析与投资灵感
+          </div>
+          <NButton type="info" @click="authModalShow = true">立即登录 / 注册</NButton>
         </div>
-      </div>
-      <div class="danmu-input-row" :style="{ borderTopColor: themeVars.dividerColor }">
-        <NInput v-model:value="text" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }"
-                placeholder="发条弹幕参与互动吧~~~（可直接粘贴图片，回车发送）" clearable :maxlength="120"
-                @keydown="onInputKeydown" @paste="onInputPaste"/>
-        <NButton type="info" @click="send">发送</NButton>
-      </div>
-      <div v-if="uploadingImg > 0" class="danmu-uploading" :style="{ color: themeVars.textColor3 }">
-        图片上传中（{{ uploadingImg }}）...
+
+        <div v-if="pendingImages.length" class="danmu-pending">
+          <div v-for="(img, i) in pendingImages" :key="img.url" class="danmu-pending-item">
+            <img :src="img.url" class="danmu-pending-img" title="点击放大预览" @click="previewUrl = img.url"/>
+            <NButton size="tiny" circle quaternary class="danmu-pending-remove"
+                     title="移除" @click="pendingImages.splice(i, 1)">
+              <template #icon>
+                <NIcon :component="CloseOutline"/>
+              </template>
+            </NButton>
+          </div>
+        </div>
+        <div class="danmu-input-row" :style="{ borderTopColor: themeVars.dividerColor }">
+          <NInput v-model:value="text" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }"
+                  placeholder="发条弹幕参与互动吧~~~（可直接粘贴图片，回车发送）" clearable :maxlength="120"
+                  @keydown="onInputKeydown" @paste="onInputPaste"/>
+          <NButton type="info" @click="send">发送</NButton>
+        </div>
+        <div v-if="uploadingImg > 0" class="danmu-uploading" :style="{ color: themeVars.textColor3 }">
+          图片上传中（{{ uploadingImg }}）...
+        </div>
       </div>
     </div>
   </div>
+
+  <!-- 登录 / 注册弹窗：复用提示词广场账号体系（与设置页、提示词广场一致） -->
+  <PlazaAuthModal v-model:show="authModalShow" v-model:tab="authTab"
+                  :api-base="plazaApiBase" @logged-in="onPlazaLoggedIn"/>
 
   <!-- 图片放大预览：抽屉内部弹出层，点击任意处关闭 -->
   <Transition name="fade">
@@ -503,28 +641,82 @@ function onTriggerClick() {
   padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
+/* 内容区（列表 + 输入），登录蒙版覆盖其上 */
+.danmu-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* —— 聊天气泡布局：他人消息靠左带头像，自己消息靠右高亮气泡 —— */
 .danmu-msg {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  line-height: 1.6;
-  word-break: break-all;
+}
+.danmu-msg-own {
+  flex-direction: row-reverse;
+}
+.danmu-msg-own .danmu-msg-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.danmu-avatar {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  margin-top: 18px;
+}
+.danmu-msg-main {
+  min-width: 0;
+  max-width: 86%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.danmu-msg-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1;
+  margin-bottom: 3px;
+}
+.danmu-msg-user {
+  font-weight: 600;
 }
 .danmu-msg-time {
-  flex-shrink: 0;
-  font-size: 12px;
-  padding-top: 2px;
   font-variant-numeric: tabular-nums;
+  opacity: 0.85;
 }
-.danmu-msg-text {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  white-space: pre-wrap;
-  word-break: break-all;
+.danmu-bubble {
+  padding: 6px 10px;
+  border-radius: 10px;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.6;
   text-align: left;
+}
+.danmu-bubble-other {
+  background: rgba(128, 128, 128, 0.12);
+  border-top-left-radius: 2px;
+}
+.danmu-bubble-own {
+  background: rgba(22, 119, 255, 0.14);
+  border-top-right-radius: 2px;
 }
 /* Markdown 消息排版（v-html 内容需 :deep 穿透 scoped 作用域）
    对齐 AI 解读弹窗（newsList.vue .ai-news-md）的紧凑排版：小字号、标题不放大、全部自然左对齐 */
@@ -645,6 +837,35 @@ function onTriggerClick() {
   margin: 4px 0;
   border-radius: 6px;
   cursor: zoom-in;
+}
+/* 登录蒙版：遮住列表与输入区（header 保持可见），提供登录入口 */
+.danmu-login-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.danmu-login-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(54, 207, 201, 0.18) 0%, rgba(22, 119, 255, 0.18) 100%);
+  color: #1677ff;
+}
+.danmu-login-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.danmu-login-desc {
+  font-size: 13px;
+  margin-bottom: 6px;
 }
 .danmu-uploading {
   padding: 0 16px 8px;
