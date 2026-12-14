@@ -11,6 +11,7 @@ import { PromptPlazaRequest, PickImageFileAsDataUrl, FetchDogeStickers, SearchDo
 import { createDanmuSocket } from '../utils/danmuSocket'
 import { DANMU_SHARE_EVENT } from '../utils/danmuShare'
 import { useEdgeTriggerDrag } from './useEdgeTriggerDrag'
+import { BrowserOpenURL } from '../../wailsjs/runtime'
 import PlazaAuthModal from './plazaAuthModal.vue'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
@@ -921,8 +922,25 @@ async function copyPreviewImage() {
   }
 }
 
-/** v-html 内容无法直接绑定事件：在列表容器上委托处理——消息内图片点击放大、引用块点击跳转原消息 */
+/** v-html 内容无法直接绑定事件：在列表容器上委托处理——链接外部打开、消息内图片点击放大、引用块点击跳转原消息 */
 function onListClick(e) {
+  // 公告面板 @click.stop 会阻断冒泡，main.js 的全局外链委托收不到事件，
+  // 必须在此拦截链接点击：http(s) 用系统浏览器打开，其余协议（javascript: 等）直接阻断不响应
+  const anchor = e.target && typeof e.target.closest === 'function' ? e.target.closest('a[href]') : null
+  if (anchor) {
+    const href = anchor.getAttribute('href') || ''
+    if (/^https?:\/\//i.test(href)) {
+      e.preventDefault()
+      try {
+        BrowserOpenURL(href)
+      } catch {
+        window.open(href, '_blank', 'noopener,noreferrer')
+      }
+    } else {
+      e.preventDefault()
+    }
+    return
+  }
   const img = e.target && typeof e.target.closest === 'function' ? e.target.closest('img') : null
   if (img && img.src) {
     openImage(img.src)
