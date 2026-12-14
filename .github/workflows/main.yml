@@ -187,8 +187,13 @@ jobs:
             const channelLabel = '${{ steps.channel.outputs.channel_label }}';
             const prerelease = '${{ steps.channel.outputs.prerelease }}' === 'true';
 
-            const { data: releases } = await github.rest.repos.listReleases({ owner, repo });
-            const release = releases.find(r => r.tag_name === tag);
+            // per_page 拉满：默认仅 30 条，release 数量超限后目标会找不到
+            const { data: releases } = await github.rest.repos.listReleases({ owner, repo, per_page: 100 });
+            // 只认已发布的 release：重跑/重推同一 tag 时仓库会残留同 tag 的 draft release（匿名不可见、
+            // 且 listReleases 排序中 draft 优先），命中 draft 会使 make_latest 校验失败
+            // （"Latest release cannot be draft or prerelease."），getReleaseByTag 同样查不到 draft
+            const publishedReleases = releases.filter(r => !r.draft);
+            const release = publishedReleases.find(r => r.tag_name === tag);
 
             if (!release) {
               core.warning(`Release not found for tag ${tag}`);
@@ -224,8 +229,9 @@ jobs:
 
             if (bodyWasEmpty) {
               try {
-                const idx = releases.findIndex(r => r.tag_name === tag);
-                const prevTag = idx >= 0 && releases[idx + 1] ? releases[idx + 1].tag_name : null;
+                // prevTag 只从已发布列表里取，避免 stale draft 抢占 idx 导致取错上一个版本
+                const idx = publishedReleases.findIndex(r => r.tag_name === tag);
+                const prevTag = idx >= 0 && publishedReleases[idx + 1] ? publishedReleases[idx + 1].tag_name : null;
                 const lines = [];
                 if (prevTag) {
                   const { data: cmp } = await github.rest.repos.compareCommits({ owner, repo, base: prevTag, head: tag });
