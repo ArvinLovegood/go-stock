@@ -178,6 +178,7 @@ jobs:
 
       - name: Update release
         uses: actions/github-script@v7
+        id: update_release
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -248,3 +249,27 @@ jobs:
             updateParams.body = body;
             await github.rest.repos.updateRelease(updateParams);
             core.info(`Updated release ${tag}: prerelease=${prerelease}, channel=${channel}, body=${body ? 'generated/preserved' : 'empty'}`);
+            // 输出 Release 正文与链接，供后续公告步骤复用（公告内容与 Release 页保持一致）
+            core.setOutput('release_body', body);
+            core.setOutput('release_url', release.html_url);
+
+      # 发布完成后自动向客户端「项目公告和通知」频道推送公告：
+      # 仅稳定版（*-release）发通知，dev/pre 版不在公告频道打扰用户；失败不阻断已完成的 Release
+      - name: Publish release announcement
+        if: steps.channel.outputs.channel == 'release'
+        continue-on-error: true
+        shell: bash
+        env:
+          DANMU_ADMIN_KEY: ${{ secrets.DANMU_ADMIN_KEY }}
+          TAG: ${{ github.ref_name }}
+          RELEASE_BODY: ${{ steps.update_release.outputs.release_body }}
+          RELEASE_URL: ${{ steps.update_release.outputs.release_url }}
+        run: |
+          CONTENT=$(printf '# %s 发布\n\n%s\n\n[前往下载](%s)' "$TAG" "$RELEASE_BODY" "$RELEASE_URL")
+          payload=$(jq -n --arg content "$CONTENT" '{content: $content}')
+          echo "公告内容预览:"
+          echo "$CONTENT"
+          curl -sS --max-time 15 -X POST http://45.136.15.224:1918/danmu/announce \
+            -H "X-Admin-Key: $DANMU_ADMIN_KEY" \
+            -H "Content-Type: application/json" \
+            -d "$payload"
