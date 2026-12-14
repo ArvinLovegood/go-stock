@@ -272,9 +272,12 @@ onBeforeUnmount(() => {
   if (ws.value) ws.value.close()
 })
 
-// 打开抽屉清零未读；未登录仅在面板内显示登录蒙版（不自动弹全局登录框，点蒙版按钮再弹出）
+// 打开抽屉清零未读，并滚动到最新一条公告（消息列表已提前加载、数量不变时不会触发消息 watch）
 watch(drawerVisible, (visible) => {
-  if (visible) unread.value = 0
+  if (visible) {
+    unread.value = 0
+    scrollListToBottom()
+  }
 })
 
 // 登录态变化：登录成功建立连接；退出/清空 token 断开并清空本地消息
@@ -303,9 +306,27 @@ function onPlazaLoggedIn(data) {
 watch(() => messages.value.length, async () => {
   if (!drawerVisible.value) return
   await nextTick()
-  const el = listRef.value
-  if (el) el.scrollTop = el.scrollHeight
+  scrollListToBottom()
 })
+
+/** 滚动消息列表到底部：Markdown 异步渲染与图片加载会持续改变高度，多次补滚确保到位；
+ *  补滚仅在用户仍停留在底部附近时执行，避免打扰正在向上翻看历史的操作 */
+function scrollListToBottom() {
+  nextTick(() => {
+    const el = listRef.value
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+    const stickToBottom = () => {
+      const cur = listRef.value
+      if (!cur || !drawerVisible.value) return
+      if (cur.scrollTop + cur.clientHeight >= cur.scrollHeight - 200) {
+        cur.scrollTop = cur.scrollHeight
+      }
+    }
+    setTimeout(stickToBottom, 300)
+    setTimeout(stickToBottom, 800)
+  })
+}
 
 function formatTime(ts) {
   const d = ts instanceof Date ? ts : new Date(Number(ts) || Date.now())
