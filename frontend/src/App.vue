@@ -44,7 +44,7 @@ import {LocalFireDepartmentRound} from "@vicons/material";
 import {AppsList20Regular, BoxSearch20Regular,SlideHide24Filled, CommentNote20Filled} from "@vicons/fluent";
 import {FireFilled, MoneyCollectOutlined, NotificationFilled, StockOutlined} from "@vicons/antd";
 import {renderMarkdown} from './markdown';
-import { getEffectiveVip } from './utils/vipStatus'
+import { getEffectiveVip, syncSponsorOnStartup } from './utils/vipStatus'
 import { usePolling } from './utils/usePolling'
 
 
@@ -1551,6 +1551,8 @@ onBeforeMount(() => {
 })
 
 onMounted(() => {
+  // 启动时异步同步一次赞助码到广场服务端（静默执行，不阻塞界面）
+  syncSponsorOnStartup()
   updateMarketStatus()
   marketStatusTimer.start()
   GetConfig().then((res) => {

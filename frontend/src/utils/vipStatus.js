@@ -26,7 +26,7 @@
  * 返回结构与 GetEffectiveSponsorVip() 对齐（额外附 source 字段），各门控点判断逻辑无需改动。
  */
 
-import { GetConfig, GetEffectiveSponsorVip } from '../../wailsjs/go/main/SystemService'
+import { GetConfig, GetEffectiveSponsorVip, GetSponsorInfo, GetMachineId } from '../../wailsjs/go/main/SystemService'
 import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
 
 /** 单次联网校验的硬超时：绑定调用若挂起，不能让门控点无限等待 */
@@ -204,4 +204,45 @@ export async function getEffectiveVip() {
 export async function hasVipLevel(minLevel = 2) {
   const status = await getEffectiveVip()
   return !!status.active && (Number(status.vipLevel) || 0) >= minLevel
+}
+
+/** 模块级标记：每次应用启动只同步一次，避免重复提交 */
+let sponsorSyncStarted = false
+
+/**
+ * 启动时异步同步一次赞助码到广场服务端（POST /user/vip），
+ * 让服务端尽早完成赞助码与账号/设备的绑定校验，无需用户手动进入广场页面。
+ * 静默执行：未登录广场或未配置赞助码时直接跳过，失败仅记录日志，不打扰用户。
+ */
+export function syncSponsorOnStartup() {
+  if (sponsorSyncStarted) return
+  sponsorSyncStarted = true
+  ;(async () => {
+    try {
+      const token = getPlazaToken()
+      if (!token) return
+      const cfg = await GetConfig()
+      const sponsorCode = String(cfg?.sponsorCode || '').trim()
+      if (!sponsorCode) return
+      const sponsorInfo = await GetSponsorInfo()
+      const vipLevel = sponsorInfo?.vipLevel ? Number(sponsorInfo.vipLevel) : 0
+      let uuid = ''
+      try {
+        uuid = await GetMachineId()
+      } catch (_) {
+        // 机器 ID 获取失败不阻塞同步，服务端会按无 uuid 处理
+      }
+      const body = { vipLevel, uuid, sponsorCode }
+      if (sponsorInfo?.vipEndTime) {
+        const d = new Date(String(sponsorInfo.vipEndTime).replace(' ', 'T'))
+        body.vipExpireAt = Number.isNaN(d.getTime()) ? '' : d.toISOString()
+      } else {
+        body.vipExpireAt = ''
+      }
+      const apiBase = await getApiBase()
+      await PromptPlazaRequest('POST', apiBase, '/user/vip', null, JSON.stringify(body), token)
+    } catch (e) {
+      console.warn('启动同步赞助码失败', e)
+    }
+  })()
 }
