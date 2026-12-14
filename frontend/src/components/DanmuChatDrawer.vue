@@ -998,7 +998,7 @@ function onTriggerClick() {
           <NEmpty v-if="messages.length === 0" description="暂无公告内容" style="margin-top: 48px;"/>
           <div v-for="(m, i) in messages" :key="i"
                :data-idx="i"
-               :class="['danmu-msg', { 'danmu-msg-own': m.isOwn, 'danmu-msg-flash': flashIdx === i }]">
+               :class="['danmu-msg', { 'danmu-msg-own': m.isOwn, 'danmu-msg-flash': flashIdx === i, 'danmu-msg-announce': m.username === 'system' }]">
             <div class="danmu-avatar" :style="{ background: avatarColor(m.username) }">
               <span>{{ avatarChar(m.nickname || m.username) }}</span>
               <img v-if="m.avatar" :src="m.avatar" class="danmu-avatar-img" alt=""
@@ -1006,13 +1006,14 @@ function onTriggerClick() {
             </div>
             <div class="danmu-msg-main">
               <div class="danmu-msg-meta">
+                <span v-if="m.username === 'system'" class="danmu-announce-badge">公告</span>
                 <span class="danmu-msg-user" :style="{ color: themeVars.textColor3 }">{{ m.nickname || m.username || '匿名' }}</span>
                 <span class="danmu-msg-time" :style="{ color: themeVars.textColor3 }">{{ formatTime(m.ts) }}</span>
               </div>
               <div :class="['danmu-bubble', 'danmu-msg-md', m.isOwn ? 'danmu-bubble-own' : 'danmu-bubble-other']"
                    v-html="m.html"></div>
-              <!-- 引用按钮：悬停消息时在气泡下方浮出 -->
-              <NButton quaternary size="tiny" class="danmu-quote-btn" title="引用回复" @click="setQuote(m)">
+              <!-- 引用按钮：悬停消息时在气泡下方浮出（系统公告不支持引用） -->
+              <NButton v-if="m.username !== 'system'" quaternary size="tiny" class="danmu-quote-btn" title="引用回复" @click="setQuote(m)">
                 <template #icon>
                   <NIcon :component="ArrowUndoOutline" size="12"/>
                 </template>
@@ -1728,6 +1729,23 @@ function onTriggerClick() {
   text-align: center;
   font-size: 12.5px;
   color: #faad14;
+}
+/* 系统公告消息：橙色官方样式，与普通用户消息区分 */
+.danmu-msg-announce .danmu-avatar {
+  background: linear-gradient(135deg, #ffa940, #fa541c) !important;
+}
+.danmu-msg-announce .danmu-bubble-other {
+  background: rgba(250, 173, 20, 0.12);
+  border: 1px solid rgba(250, 173, 20, 0.45);
+}
+.danmu-announce-badge {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #ffa940, #fa541c);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
 }
 /* 输入工具栏（表情/图片）：QQ 群聊同款布局 */
 .danmu-toolbar {
