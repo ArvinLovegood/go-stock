@@ -1,7 +1,7 @@
 <script setup>
 import {computed, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref} from "vue";
 import {useRouter} from "vue-router";
-import { ExportConfig, GetConfig, UpdateConfig, CheckSponsorCode, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
+import { ExportConfig, GetConfig, UpdateConfig, CheckSponsorCode, GetVersionInfo, GetEffectiveSponsorVip, GetMachineId } from '../../wailsjs/go/main/SystemService'
 import { AddPrompt, DelPrompt, GetPromptTemplates, UpdateAiConfigs, PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
 import { TestDingDingNotice, TestFeishuNotice, StartFeishuBot, StopFeishuBot, GetFeishuBotStatus } from '../../wailsjs/go/main/NotifyService'
 import { GetLocalAPIStatus, SetLocalAPIEnabled, SetLocalAPIWriteEnabled, SetLocalAPIDomains, RegenerateLocalAPIToken } from '../../wailsjs/go/main/LocalAPIService';
@@ -10,6 +10,7 @@ import {data, models} from "../../wailsjs/go/models";
 import {EventsEmit} from "../../wailsjs/runtime";
 import {HelpCircleFilledIcon, HelpIcon} from "tdesign-icons-vue-next";
 import PlazaAuthModal from './plazaAuthModal.vue'
+import { syncSponsorCode } from '../utils/syncSponsorCode.mjs'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -757,8 +758,7 @@ function applySignalPreset(key) {
   message.success(`已填入「${p.label}」，点击保存生效`)
 }
 
-function saveConfig() {
-  console.log('开始保存设置', formValue.value);
+async function saveConfig() {
   // AI 模型服务配置已迁移到独立页面，此处不传 aiConfigs（后端收到 nil 保留现有配置，避免覆盖）
   let config = new data.SettingConfig({
     ID: formValue.value.ID,
@@ -867,22 +867,37 @@ function saveConfig() {
     promptPlazaApiBase: formValue.value.promptPlazaApiBase,
   })
 
-  if (config.sponsorCode) {
-    CheckSponsorCode(config.sponsorCode).then(res => {
-      if (!res.code) {
-        message.warning(res.msg || '赞助码验证失败')
-      }
-    })
+  const res = await UpdateConfig(config)
+  if (res !== '保存成功！') {
+    message.error(res)
+    return
   }
+  message.success(res)
+  EventsEmit("updateSettings", config)
 
-  return UpdateConfig(config).then(res => {
-    if (res === '保存成功！') {
-      message.success(res)
-    } else {
-      message.error(res)
+  if (!config.sponsorCode?.trim()) return
+  try {
+    const checked = await CheckSponsorCode(config.sponsorCode)
+    if (!checked.code) message.warning(checked.msg || '赞助码验证失败')
+
+    const savedConfig = await GetConfig()
+    const result = await syncSponsorCode({
+      sponsorCode: savedConfig.sponsorCode,
+      apiBase: savedConfig.promptPlazaApiBase,
+      token: localStorage.getItem('promptPlazaToken') || '',
+      getVipStatus: GetEffectiveSponsorVip,
+      getMachineId: GetMachineId,
+      request: PromptPlazaRequest
+    })
+    if (result.status === 'not-logged-in') {
+      message.warning('设置已保存，请登录账号以同步赞助码')
+    } else if (result.status === 'synced' && plazaUser.value && result.data) {
+      plazaUser.value.vipLevel = result.data.vipLevel
+      plazaUser.value.vipExpireAt = result.data.vipExpireAt
     }
-    EventsEmit("updateSettings", config);
-  })
+  } catch (e) {
+    message.warning('设置已保存，但赞助码同步失败：' + (e?.message || String(e)))
+  }
 }
 
 
