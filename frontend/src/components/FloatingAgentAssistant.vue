@@ -496,6 +496,7 @@
       editor-id="agent-report-modal"
       :sanitize="sanitizeMd"
       class="msg-markdown report-modal-md"
+      @onHtmlChanged="scheduleGlobalLinkify"
     />
   </NModal>
 
@@ -953,7 +954,8 @@ watch(klineModalShow, (v) => {
 
 // 匹配股票代码：带显式前缀/后缀的代码（高置信度）+ 6位 A 股代码（首位 6/0/3/8/9）
 // 注意：\d{6}\.(?:SH|SZ|BJ) 必须排在 [60389]\d{5} 之前，否则会先匹配纯数字部分
-const STOCK_CODE_REGEX = /\b(?:(?:sh|sz|bj)\d{6}|\d{6}\.(?:SH|SZ|BJ)|hk\d{4,5}|\d{4,5}\.HK|gb_[a-zA-Z]{1,6}|[A-Z]{1,6}\.US|\d{4,6}\.CSI|100\.[A-Z]+|[60389]\d{5})\b/g
+// i 标志：大小写形式都能命中（000721.SZ / 000721.sz / SZ000721 等），下游 toEastMoneyCode 统一归一化
+const STOCK_CODE_REGEX = /\b(?:(?:sh|sz|bj)\d{6}|\d{6}\.(?:SH|SZ|BJ)|hk\d{4,5}|\d{4,5}\.HK|gb_[a-zA-Z]{1,6}|[A-Z]{1,6}\.US|\d{4,6}\.CSI|100\.[A-Z]+|[60389]\d{5})\b/gi
 
 /** 将各类股票代码归一化为东方财富格式（如 600519.SH / 00700.HK / AAPL.US），与 stock.vue 一致 */
 function toEastMoneyCode(code) {
@@ -1178,9 +1180,12 @@ function linkifyStocksInPreview(scopeRoot) {
       const match = STOCK_CODE_REGEX.exec(text)
       if (!match || match[0] !== text) return
       // 仅处理 linkify 自动链接（href 为代码本身或 http://代码），保留用户真实 markdown 链接
-      const href = a.getAttribute('href') || ''
+      // 注意：linkify-it 生成 href 时会把域名转成小写（000721.SZ → http://000721.sz），
+      // 必须大小写不敏感比较，否则 .SZ/.SH 形式的代码链接会被当成真实外链漏掉
+      const href = (a.getAttribute('href') || '').replace(/\/+$/, '').toLowerCase()
       const code = parseStockCodeMatch(text)
-      const isAutoLink = href === text || href === 'http://' + text || href === 'https://' + text
+      const textLower = text.toLowerCase()
+      const isAutoLink = href === textLower || href === 'http://' + textLower || href === 'https://' + textLower
       if (!isAutoLink) return
       const name = nameForCode(code)
       a.classList.add('stock-link')
@@ -1909,8 +1914,8 @@ const followUpChips = ref([])
 
 function extractCodesFromText(text) {
   const codes = []
-  // 复制正则源避免共享 lastIndex 污染 linkify 逻辑
-  const re = new RegExp(STOCK_CODE_REGEX.source, 'g')
+  // 复制正则源避免共享 lastIndex 污染 linkify 逻辑（flags 同步保留 i 标志）
+  const re = new RegExp(STOCK_CODE_REGEX.source, STOCK_CODE_REGEX.flags)
   let m
   while ((m = re.exec(text)) !== null) {
     const code = parseStockCodeMatch(m[0])

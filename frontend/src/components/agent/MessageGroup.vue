@@ -27,6 +27,7 @@
               :editor-id="'agent-msg-' + group.userIndex"
               :sanitize="sanitizeMd"
               class="msg-markdown"
+              @onHtmlChanged="emit('md-html-changed', groupRootRef)"
             />
             <div v-if="group.userMsg.role === 'user' && group.userMsg.images && group.userMsg.images.length" class="msg-image-grid">
               <NImage
@@ -126,6 +127,7 @@
                   :editor-id="'agent-reasoning-' + group.assistantIndex"
                   :sanitize="sanitizeMd"
                   class="msg-markdown"
+                  @onHtmlChanged="emit('md-html-changed', groupRootRef)"
                 />
               </div>
             </div>
