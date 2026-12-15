@@ -671,7 +671,7 @@ func iwencaiResultCountLabel(result *IwencaiResponse, kind iwencaiResultKind) st
 	}
 	count := len(result.Datas)
 	if result.CodeCount > 0 {
-		count = result.CodeCount
+		count = int(result.CodeCount)
 	}
 	unit := "条记录"
 	switch kind {

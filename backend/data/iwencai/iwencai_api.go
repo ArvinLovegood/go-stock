@@ -115,11 +115,13 @@ type IwencaiRequest struct {
 	ExpandIndex string `json:"expand_index"`
 }
 
+// 问财 query2data 接口的数字字段可能返回浮点形式（如 code_count: 51.0），
+// Go 的 int 反序列化会直接报错 "cannot unmarshal number 51.0"，因此统一用 float64 接收
 type IwencaiResponse struct {
-	StatusCode int              `json:"status_code"`
+	StatusCode float64          `json:"status_code"`
 	StatusMsg  string           `json:"status_msg"`
 	Datas      []map[string]any `json:"datas"`
-	CodeCount  int              `json:"code_count"`
+	CodeCount  float64          `json:"code_count"`
 	ChunksInfo any              `json:"chunks_info"`
 }
 
@@ -224,11 +226,12 @@ type iwencaiGatewaySearchItem struct {
 	PublishDate string `json:"publish_date"`
 }
 
+// 同一厂商的网关搜索接口同样可能返回浮点数字，统一 float64 接收避免 int 反序列化失败
 type iwencaiGatewaySearchResponse struct {
-	StatusCode int                        `json:"status_code"`
+	StatusCode float64                    `json:"status_code"`
 	StatusMsg  string                     `json:"status_msg"`
-	Total      int                        `json:"total"`
-	Took       int                        `json:"took"`
+	Total      float64                    `json:"total"`
+	Took       float64                    `json:"took"`
 	Data       []iwencaiGatewaySearchItem `json:"data"`
 }
 
