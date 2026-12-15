@@ -4,13 +4,29 @@ import { nextTick, onBeforeUnmount, ref, type Ref } from 'vue'
  * K 线弹窗的统一尺寸与高度自适应。
  *
  * 全站用模态框承载 StockLightweightKlineChart 的地方都对齐「信号监控」抽屉里的那一个：
- * 弹窗宽度吃满视口 92%，图表高度按「实测卡片高度」反推，一次收敛到刚好铺满而不出滚动条。
+ * 弹窗宽度吃满视口 92%、高度由 minHeight 钉在视口 95%（CSS 保证，不依赖 JS）；
+ * 图表高度按「实测开销」一次反推（视口预算 - 卡片实测高 - 图表容器实测高），铺满弹窗且不出滚动条。
  */
 
 /** 弹窗宽度：留出两侧可视边距，避免贴边 */
 export const KLINE_MODAL_WIDTH = '92vw'
 
+/** 弹窗高度：直接钉在视口 95%，不依赖 JS 收敛——即使图表高度自适应失准，弹窗本体也足够大 */
+export const KLINE_MODAL_HEIGHT_RATIO = 0.95
+
 export const KLINE_MODAL_STYLE = {
+  width: KLINE_MODAL_WIDTH,
+  maxWidth: KLINE_MODAL_WIDTH,
+  minHeight: `${KLINE_MODAL_HEIGHT_RATIO * 100}vh`,
+  boxSizing: 'border-box',
+}
+
+/**
+ * 无强制高度的变体：供内容不止图表的弹窗使用（多 Tab 切换、图表+可滚动表格等）。
+ * 这类弹窗卡片高度由内容决定，强钉 95vh 会在无图表的 Tab 或短内容下撑出大片空白；
+ * 其图表高度自适应仍可用（实测开销一次反推，不依赖卡片被钉高）。
+ */
+export const KLINE_MODAL_STYLE_AUTO = {
   width: KLINE_MODAL_WIDTH,
   maxWidth: KLINE_MODAL_WIDTH,
   boxSizing: 'border-box',
@@ -22,8 +38,8 @@ export const KLINE_MODAL_CONTENT_STYLE = {
   boxSizing: 'border-box',
 }
 
-/** 弹窗卡片占视口高度的比例 */
-const KLINE_CARD_BUDGET_RATIO = 0.95
+/** 弹窗卡片占视口高度的比例（与 KLINE_MODAL_STYLE 的 minHeight 保持一致） */
+const KLINE_CARD_BUDGET_RATIO = KLINE_MODAL_HEIGHT_RATIO
 /** 图表高度下限，防止小窗口下把图压没 */
 const KLINE_MIN_CHART_PX = 320
 /** 图表外还有可滚动内容时，图表按视口高度取比例值 */
@@ -56,6 +72,8 @@ export function useKlineModalFit(wrapRef: Ref<HTMLElement | null>, options: Klin
 
   const chartHeight = ref(scrollable ? ratioHeight() : Math.max(initialHeight, winHeight.value - 230))
   let observer: ResizeObserver | null = null
+  /** attach 调度的延迟补量定时器，detach 时统一清理 */
+  let refitTimers: ReturnType<typeof setTimeout>[] = []
 
   /**
    * 卡片查找：preset="card" 的模态卡片同时带 n-modal 与 n-card class，
@@ -69,14 +87,17 @@ export function useKlineModalFit(wrapRef: Ref<HTMLElement | null>, options: Klin
   /**
    * 组件内除图表外还有工具条/图例/提示行等固定开销（且会随数据加载变化），
    * 用固定值估算必然对不上——算小了留白、算大了弹窗出现滚动条。
-   * 这里按实测卡片高度反推：卡片比预算高就缩、比预算矮就长。
+   * 这里按实测反推：图表外开销 = 卡片实测高 - 图表容器实测高（DOM 实测，不用响应式值，
+   * 避免测量时 DOM 尚未跟上响应式更新导致的开销错位），图表高 = 视口预算 - 开销。
+   * 卡片高度已被 minHeight 钉在预算值，因此一次计算即可铺满，无需依赖反馈式收敛。
    */
   function fitKlineChart() {
-    const card = cardOf(wrapRef.value)
-    if (!card) return
+    const el = wrapRef.value
+    const card = cardOf(el)
+    if (!card || !el) return
     const budget = Math.round(winHeight.value * KLINE_CARD_BUDGET_RATIO)
-    const next = Math.max(KLINE_MIN_CHART_PX, chartHeight.value + (budget - card.offsetHeight))
-    // 4px 阈值：避免与 ResizeObserver 互相触发形成抖动
+    const overhead = card.offsetHeight - el.offsetHeight
+    const next = Math.max(KLINE_MIN_CHART_PX, budget - overhead)
     if (Math.abs(next - chartHeight.value) > 4) chartHeight.value = next
   }
 
@@ -104,9 +125,14 @@ export function useKlineModalFit(wrapRef: Ref<HTMLElement | null>, options: Klin
       return
     }
     fitKlineChart()
+    // 组件内工具条/信号汇总会随数据加载分帧变高，定时补量几次；
+    // ResizeObserver 负责后续持续跟随（含窗口缩放、左侧指标栏收起展开）
+    for (const delay of [300, 900]) {
+      const t = setTimeout(fitKlineChart, delay)
+      refitTimers.push(t)
+    }
     if (typeof ResizeObserver === 'undefined') return
     if (observer) observer.disconnect()
-    // 组件内的工具条/信号汇总会随数据加载变高，观测后再校正一次
     observer = new ResizeObserver(() => fitKlineChart())
     observer.observe(el)
   }
@@ -115,6 +141,8 @@ export function useKlineModalFit(wrapRef: Ref<HTMLElement | null>, options: Klin
     window.removeEventListener('resize', onWinResize)
     if (observer) observer.disconnect()
     observer = null
+    refitTimers.forEach(clearTimeout)
+    refitTimers = []
   }
 
   onBeforeUnmount(detach)

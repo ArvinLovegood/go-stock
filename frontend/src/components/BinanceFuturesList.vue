@@ -6,7 +6,7 @@ import {usePolling} from '../utils/usePolling'
 import { GetBinanceFuturesPremium, GetBinanceFuturesSymbols, GetBinanceFuturesTicker } from '../../wailsjs/go/main/MarketService';
 import BinanceDerivativesPanel from "./BinanceDerivativesPanel.vue";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
-import {KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit} from "./kline/useKlineModalFit";
+import {KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE_AUTO, useKlineModalFit} from "./kline/useKlineModalFit";
 
 const props = defineProps({
   darkTheme: {type: Boolean, default: false},
@@ -295,7 +295,7 @@ const columns = computed(() => [
       v-model:show="detailShow"
       preset="card"
       :title="detailName + ' ' + detailSymbol + ' 永续合约详情'"
-      :style="KLINE_MODAL_STYLE"
+      :style="KLINE_MODAL_STYLE_AUTO"
       :content-style="KLINE_MODAL_CONTENT_STYLE"
     >
       <n-tabs v-model:value="detailTab" type="line" animated>

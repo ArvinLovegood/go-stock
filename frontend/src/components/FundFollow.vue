@@ -8,7 +8,7 @@ import { FollowFund, GetFollowedFundPaged, GetfundList, UnFollowFund, GetFundHis
 import {Environment} from "../../wailsjs/runtime";
 import FundKlineChart from "./FundKlineChart.vue";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
-import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
+import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE_AUTO, useKlineModalFit } from "./kline/useKlineModalFit";
 
 const icon = ref(null)
 const message = useMessage()
@@ -455,7 +455,7 @@ function blinkBorder(findId) {
     v-model:show="chartModalShow"
     :title="chartFundName + ' - ' + chartFundCode"
     preset="card"
-    :style="KLINE_MODAL_STYLE"
+    :style="KLINE_MODAL_STYLE_AUTO"
     :content-style="{
       ...KLINE_MODAL_CONTENT_STYLE,
       overflowY: 'auto',

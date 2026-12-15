@@ -7,7 +7,7 @@ import { RunRecommendBacktest, ListRecommendBacktest } from '../../wailsjs/go/ma
 import { GetAiRecommendStocksList, GetAiRecommendStocksTodayStats, DeleteAiRecommendStocks, UpdateAiRecommendStocksAlert } from '../../wailsjs/go/main/StrategyService';
 import {NAvatar, NButton, NEllipsis, NSwitch, NTag, NText, useMessage, useNotification} from "naive-ui";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
-import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
+import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE_AUTO, useKlineModalFit } from "./kline/useKlineModalFit";
 import { detectRecentBuySell, formatSignalTime, SIGNAL_INTERVAL_OPTIONS } from "./kline/signalMonitor";
 import { BUY_SELL_SCORE_OPTIONS } from "./kline/constants";
 import { BUY_SELL_MAX_SCORE } from "./kline/calc";
@@ -1303,7 +1303,7 @@ const signalColumns = [
     v-model:show="modalDataRef.visible"
     :title="modalDataRef.title"
     preset="card"
-    :style="KLINE_MODAL_STYLE"
+    :style="KLINE_MODAL_STYLE_AUTO"
     :content-style="{
       ...KLINE_MODAL_CONTENT_STYLE,
       overflowY: 'auto',
