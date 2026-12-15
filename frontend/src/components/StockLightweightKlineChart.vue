@@ -10,7 +10,7 @@ import {
   LineStyle,
   MismatchDirection,
 } from 'lightweight-charts'
-import { NButton, NDropdown, NFlex, NInput, NModal, NText, NTooltip, useMessage } from 'naive-ui'
+import { NButton, NDropdown, NFlex, NInput, NModal, NTag, NText, NTooltip, useMessage } from 'naive-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   smaValues, emaFinite, emaLeadingNull, weightedMaValues, bollingerBands, obvValues,
@@ -108,6 +108,9 @@ let resolvingDefault = false
 const quickIndexKey = ref('')
 const quickIndexCode = ref('')
 const quickIndexName = ref('')
+// 板块K线视图态：点击板块/概念 tag 时覆盖 effectiveCode（通达信 880/881 板块代码）
+const boardViewCode = ref('')
+const boardViewName = ref('')
 // 场内 ETF 识别：沪市前缀 50/51/52/53/56/58，深市前缀 15/16；ETF 默认不复权且隐藏复权切换
 const isEtfCode = computed(() => {
   const digits = String(effectiveCode() || '').replace(/[^\d]/g, '')
@@ -211,6 +214,11 @@ const QUICK_INDEXES = [
 ]
 /** 切换/取消快捷指数：保持当前周期不变，重载数据并重启轮询 */
 async function onQuickIndexSelect(item) {
+  if (boardViewCode.value) {
+    // 快捷指数优先于板块视图，直接退出板块视图（不重复触发加载）
+    boardViewCode.value = ''
+    boardViewName.value = ''
+  }
   if (quickIndexKey.value === item.key) {
     quickIndexKey.value = ''
     quickIndexCode.value = ''
@@ -230,9 +238,9 @@ async function onQuickIndexSelect(item) {
   refreshFollowStatus()
 }
 
-/** 业务层代码：优先快捷指数覆盖，其次 props.code，其次自选列表 fallback 出的 internalCode；用于 guard/缓存 key/请求参数等一切"当前股票代码"场景 */
-function effectiveCode() { return quickIndexCode.value || props.code || internalCode.value }
-function effectiveName() { return quickIndexName.value || props.stockName || internalName.value }
+/** 业务层代码：优先板块K线视图覆盖，其次快捷指数覆盖，其次 props.code，其次自选列表 fallback 出的 internalCode；用于 guard/缓存 key/请求参数等一切"当前股票代码"场景 */
+function effectiveCode() { return boardViewCode.value || quickIndexCode.value || props.code || internalCode.value }
+function effectiveName() { return boardViewName.value || quickIndexName.value || props.stockName || internalName.value }
 /** 只传了代码没传名称时，从本地股票库反查名称补全（工具栏展示用） */
 async function maybeResolveStockName() {
   if (quickIndexName.value || props.stockName || internalName.value) return
@@ -246,6 +254,69 @@ async function maybeResolveStockName() {
 /** 工具栏展示名/代码：跟随当前生效标的（快捷指数覆盖时显示指数名） */
 const displayCode = computed(() => effectiveCode())
 const displayName = computed(() => effectiveName())
+// ===== 板块/概念 tag（通达信 MAC 所属板块接口：名称与涨跌幅一体，仅 A 股） =====
+import { GetTdxSymbolBelongBoard } from '../../wailsjs/go/main/StockService'
+const boardQuotesRef = ref([])
+/** 仅 A 股请求所属板块（000721.SZ / sh000001 / 600519 等格式） */
+const isAshareCode = (code) => /^(SH|SZ|BJ)?\d{6}(\.(SH|SZ|BJ))?$/.test(String(code || '').toUpperCase())
+// MAC 返回的 BoardType 为数字代码文本，实测口径：12=行业、4=概念、5=风格、3=地区
+const boardIndustries = computed(() => boardQuotesRef.value.filter((it) => it.boardType === '12' || /HY|行业/i.test(String(it.boardType || ''))))
+const boardConcepts = computed(() => boardQuotesRef.value.filter((it) => it.boardType === '4' || /GN|概念/i.test(String(it.boardType || ''))))
+const displayIndustry = computed(() => boardIndustries.value[0]?.boardName || '')
+const displayConcepts = computed(() => boardConcepts.value.slice(0, 4).map((it) => it.boardName))
+const extraConceptCount = computed(() => Math.max(0, boardConcepts.value.length - 4))
+const allConceptsText = computed(() => boardConcepts.value.map((it) => it.boardName).join('、'))
+function pctFor(name) {
+  const it = boardQuotesRef.value.find((x) => x.boardName === name)
+  if (!it || !it.preClose) return undefined
+  return (it.price - it.preClose) / it.preClose * 100
+}
+const pctTextFor = (name) => {
+  const p = pctFor(name)
+  return p === undefined ? '' : ` ${p > 0 ? '+' : ''}${p.toFixed(2)}%`
+}
+const tagTypeFor = (name) => {
+  const p = pctFor(name)
+  if (p === undefined) return 'default'
+  return p > 0 ? 'error' : p < 0 ? 'success' : 'default'
+}
+async function loadBoardQuotes() {
+  // 板块K线视图下保留个股的板块 tag（可继续切换其它板块或点关闭返回）
+  if (boardViewCode.value) return
+  const code = displayCode.value
+  if (!code || !isAshareCode(code)) {
+    boardQuotesRef.value = []
+    return
+  }
+  try {
+    const list = await GetTdxSymbolBelongBoard(code)
+    boardQuotesRef.value = Array.isArray(list) ? list : []
+  } catch { /* 涨幅获取失败静默，tag 只显示名称 */ boardQuotesRef.value = [] }
+}
+watch(displayCode, (code) => { if (code) loadBoardQuotes() })
+// ===== 板块K线视图：点击板块/概念 tag 切换查看该板块指数 K 线（通达信 880/881 板块代码，走 MAC 数据源） =====
+/** 点击板块/概念 tag：切入该板块 K 线；再次点击当前板块 tag 返回个股 */
+function onBoardTagClick(boardName) {
+  const item = boardQuotesRef.value.find((x) => x.boardName === boardName)
+  if (!item?.boardCode) return
+  const code = `${item.boardCode}.SH` // 通达信 880/881 板块指数挂在沪市
+  if (boardViewCode.value === code) {
+    exitBoardView()
+    return
+  }
+  boardViewCode.value = code
+  boardViewName.value = boardName
+  loadData()
+  setupPoll()
+}
+/** 退出板块K线视图，回到个股 */
+function exitBoardView() {
+  if (!boardViewCode.value) return
+  boardViewCode.value = ''
+  boardViewName.value = ''
+  loadData()
+  setupPoll()
+}
 async function resolveFirstFollowedStock() {
   if (resolvingDefault) return true
   resolvingDefault = true
@@ -2649,6 +2720,8 @@ watch(longCostStr, (v) => {
 })
 
 onMounted(() => {
+  // 挂载时即拉取所属板块/概念（通达信 MAC），切换标的时由 watch(displayCode) 触发
+  loadBoardQuotes()
   try {
     sidebarCollapsed.value = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
   } catch {}
@@ -2783,7 +2856,41 @@ watch(activeDataSource, () => setupPoll())
             <span class="lw-kline-toolbar-name">{{ displayName || displayCode }}</span>
             <span v-if="displayName && displayCode" class="lw-kline-toolbar-code">{{ displayCode }}</span>
           </div>
-          <template v-if="displayCode">
+          <NTag
+            v-if="boardViewCode"
+            size="small"
+            type="warning"
+            :bordered="false"
+            round
+            closable
+            style="font-size: 11px;"
+            @close="exitBoardView"
+          >
+            板块K线：{{ boardViewName }}
+          </NTag>
+          <template v-if="displayIndustry || displayConcepts.length">
+            <NTooltip v-if="displayIndustry" :delay="300">
+              <template #trigger>
+                <NTag size="small" :type="pctFor(displayIndustry) === undefined ? 'info' : tagTypeFor(displayIndustry)" :bordered="false" round style="font-size: 11px; cursor: pointer;" @click="onBoardTagClick(displayIndustry)">
+                  {{ displayIndustry }}{{ pctTextFor(displayIndustry) }}
+                </NTag>
+              </template>
+              点击查看板块K线：{{ displayIndustry }}
+            </NTooltip>
+            <NTooltip v-for="c in displayConcepts" :key="c" :delay="300">
+              <template #trigger>
+                <NTag size="small" :type="tagTypeFor(c)" :bordered="false" round style="font-size: 11px; cursor: pointer;" @click="onBoardTagClick(c)">{{ c }}{{ pctTextFor(c) }}</NTag>
+              </template>
+              点击查看板块K线：{{ c }}
+            </NTooltip>
+            <NTooltip v-if="extraConceptCount > 0" :delay="300">
+              <template #trigger>
+                <NTag size="small" :bordered="false" round style="font-size: 11px;">+{{ extraConceptCount }}</NTag>
+              </template>
+              {{ allConceptsText }}
+            </NTooltip>
+          </template>
+          <template v-if="displayCode && !boardViewCode">
             <NDropdown
               v-if="!isFollowed"
               trigger="click"
