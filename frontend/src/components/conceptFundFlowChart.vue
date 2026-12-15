@@ -67,8 +67,10 @@ const inflowList = computed(() => topList.value.filter((item: any) => item.netIn
 // 流出前20
 const outflowList = computed(() => topList.value.filter((item: any) => item.netInflow < 0).slice(-20).reverse())
 
-// ===== 视图模式：trend=聚焦折线趋势（默认），rank=发散条形排名 =====
-const viewMode = ref<'rank' | 'trend'>('trend')
+// ===== 视图模式：rank=发散条形排名（默认），trend=聚焦折线趋势 =====
+const viewMode = ref<'rank' | 'trend'>('rank')
+// 趋势视图是否显示流出板块折线：默认只看流入，勾选"显示流出"后展示
+const showOutflow = ref(false)
 const focusCode = ref('')
 let chartClickBound = false
 const focusSectorName = computed(() => {
@@ -117,7 +119,9 @@ async function focusSector(code: string) {
 }
 
 function bindChartClick() {
-  if (!chart || chartClickBound) return
+  if (!chart) return
+  bindLabelHover()
+  if (chartClickBound) return
   chartClickBound = true
   chart.on('click', (params: any) => {
     // 排名视图：点击条形聚焦；趋势视图：点击其他折线切换聚焦
@@ -127,6 +131,37 @@ function bindChartClick() {
       code = found?.code
     }
     if (code) focusSector(code)
+  })
+}
+
+// ===== 末端标签悬停联动：标签文本默认不可被鼠标命中（依附在 size 0 的符号上），
+// 通过 zrender mousemove 对标签区域做命中检测，悬停时高亮对应折线并淡化其他 =====
+let labelHitRects: { x: number; y: number; w: number; h: number; seriesIndex: number }[] = []
+let hoverLabelIdx = -1
+let zrLabelEventsBound = false
+
+function bindLabelHover() {
+  if (!chart || zrLabelEventsBound) return
+  zrLabelEventsBound = true
+  const zr = chart.getZr()
+  zr.on('mousemove', (e: any) => {
+    if (labelHitRects.length === 0) return
+    let idx = -1
+    for (const r of labelHitRects) {
+      if (e.offsetX >= r.x && e.offsetX <= r.x + r.w && e.offsetY >= r.y && e.offsetY <= r.y + r.h) {
+        idx = r.seriesIndex
+        break
+      }
+    }
+    if (idx === hoverLabelIdx) return
+    if (hoverLabelIdx >= 0) chart!.dispatchAction({type: 'downplay', seriesIndex: hoverLabelIdx})
+    if (idx >= 0) chart!.dispatchAction({type: 'highlight', seriesIndex: idx})
+    hoverLabelIdx = idx
+    zr.setCursorStyle(idx >= 0 ? 'pointer' : 'default')
+  })
+  zr.on('globalout', () => {
+    if (hoverLabelIdx >= 0) chart!.dispatchAction({type: 'downplay', seriesIndex: hoverLabelIdx})
+    hoverLabelIdx = -1
   })
 }
 
@@ -232,6 +267,9 @@ function renderRankChart() {
   }
   chart.setOption(option, true)
   chart.resize()
+  // 排名视图无末端标签，清空悬停命中区域
+  labelHitRects = []
+  hoverLabelIdx = -1
 }
 
 // ===== 成分股弹窗 =====
@@ -340,6 +378,8 @@ async function loadAllData() {
     )
 
     stopPlay()
+    // 缓存全量数据：排名视图下也要缓存，否则切趋势时无数据可渲染
+    cachedAllData.value = allData
     await nextTick()
     if (viewMode.value === 'rank') {
       renderRankChart()
@@ -366,6 +406,59 @@ function isValidTime(t: string): boolean {
   const m = parseInt(t.substring(3, 5), 10)
   const mins = h * 60 + m
   return mins >= 569 // 9:29
+}
+
+// 末端"名称: 数值"标签（官方 line-race 示例样式）：挂在折线最后一个数据点上
+// （showAllSymbol + symbolSize 0，圆点不可见）；重叠由 series.labelLayout.moveOverlap='shiftY' 纵向错开
+function attachEndLabel(s: any, values: any[], textColor: string) {
+  let lastIdx = -1
+  for (let i = values.length - 1; i >= 0; i--) {
+    if (values[i] != null) { lastIdx = i; break }
+  }
+  if (lastIdx < 0) return
+  s.__endLabelIdx = lastIdx
+  s.data[lastIdx] = {
+    value: s.data[lastIdx],
+    label: {
+      show: true,
+      position: 'right',
+      distance: 12,
+      formatter: (p: any) => {
+        const v = p.value
+        if (v == null) return p.seriesName
+        const sign = v > 0 ? '+' : ''
+        return `${p.seriesName}: ${sign}${(v / 100000000).toFixed(1)}亿`
+      },
+      fontSize: props.compact ? 10 : 11,
+      color: textColor
+    }
+  }
+}
+
+// 同步末端标签悬停命中区域：标签位置由 labelLayout.moveOverlap='shiftY' 决定，
+// 渲染后从 zrender 元素反查实际像素位置（官方 line-race 同款布局，重叠自动纵向错开）
+function syncLabelHitRects(seriesList: any[]) {
+  if (!chart) return
+  hoverLabelIdx = -1
+  labelHitRects = []
+  const storage = (chart.getZr() as any).storage
+  const displayList = storage ? storage.getDisplayList(false) : null
+  if (!displayList) return
+  for (const el of displayList) {
+    const text = el && el.style && el.style.text
+    if (typeof text !== 'string') continue
+    const s = seriesList.find(x => text.startsWith(x.name + ': '))
+    if (!s) continue
+    const rect = el.getBoundingRect().clone()
+    rect.applyTransform(el.getComputedTransform())
+    labelHitRects.push({
+      x: rect.x - 2,
+      y: rect.y - 2,
+      w: rect.width + 4,
+      h: rect.height + 4,
+      seriesIndex: seriesList.indexOf(s)
+    })
+  }
 }
 
 function renderChart(allData: { code: string; name: string; isInflow: boolean; points: any[] }[], fullRender: boolean = false) {
@@ -415,45 +508,33 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
     if (sector.isInflow) rankNo = ++inflowIdx
     else rankNo = ++outflowIdx
     const color = isFocus ? getSeriesColor(rankNo - 1, sector.isInflow) : dimColor
-    seriesList.push({
+    // 流出板块默认隐藏：勾选"显示流出"、聚焦该板块或用户手动添加时才显示（配色序号不受隐藏影响）
+    if (!sector.isInflow && !showOutflow.value && sector.code !== focus
+      && !extraSectors.value.some((e: any) => e.code === sector.code)) continue
+    const s: any = {
       name: sector.name,
       type: 'line',
       data: values,
       smooth: true,
-      showSymbol: false,
+      // 标签依附于数据点符号元素：showAllSymbol 强制所有符号存在（symbolSize 0 不可见），
+      // 避免末尾标签因类目抽稀被忽略
+      showSymbol: true,
+      showAllSymbol: true,
+      symbolSize: 0,
       z: isFocus ? 10 : 2,
-      lineStyle: {width: isFocus ? 3 : 1.5, color, opacity: isFocus ? 1 : 0.55},
+      lineStyle: {width: isFocus ? 2 : 1, color, opacity: isFocus ? 1 : 0.55},
       itemStyle: {color},
-      labelLayout: {hideOverlap: true, moveOverlap: 'shiftY'},
-      labelLine: {
-        show: isFocus,
-        length: 8,
-        length2: 14,
-        smooth: false,
-        lineStyle: {color, width: 1, opacity: 0.85}
-      },
+      label: {show: false},
+      // 官方 line-race 示例防重叠布局：重叠标签纵向错开
+      labelLayout: {moveOverlap: 'shiftY'},
       emphasis: {
-        lineStyle: {width: 4},
+        lineStyle: {width: 3},
         focus: 'series'
-      },
-      // 折线末尾显示名称+资金量（聚焦概念才显示，避免标签堆叠）
-      endLabel: {
-        show: isFocus,
-        formatter: (p: any) => {
-          const v = p.value
-          if (v == null) return `{name|${p.seriesName}}`
-          const sign = v > 0 ? '+' : ''
-          return `{name|${p.seriesName}} {value|${sign}${(v / 100000000).toFixed(2)}亿}`
-        },
-        fontSize: 12,
-        fontWeight: 'bold',
-        distance: 12,
-        rich: {
-          name: {fontSize: 11, color},
-          value: {fontSize: 11, color, fontWeight: 'bold'}
-        }
       }
-    })
+    }
+    // 末端标签（名称: 数值），挂在最后一个数据点上
+    attachEndLabel(s, values, color)
+    seriesList.push(s)
   }
 
   if (!chart && chartRef.value) {
@@ -507,9 +588,10 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
     legend: {show: false},
     grid: {
       left: '8%',
-      right: compact ? '18%' : '24%',
-      top: compact ? 55 : 120,
-      height: compact ? '60%' : '52%'
+      // 右侧留白容纳末端标签（官方 line-race 示例同为 140）
+      right: 140,
+      top: compact ? 45 : 120,
+      height: compact ? '72%' : '58%'
     },
     xAxis: {
       type: 'category',
@@ -562,6 +644,9 @@ function renderChart(allData: { code: string; name: string; isInflow: boolean; p
 
   chart.setOption(option, true)
   chart.resize()
+
+  // 渲染后同步末端标签悬停命中区域
+  syncLabelHitRects(seriesList)
 }
 
 // ===== 播放控制 =====
@@ -606,42 +691,31 @@ function renderPlayFrame() {
     let rankNo = 0
     if (sector.isInflow) rankNo = ++inflowIdx
     else rankNo = ++outflowIdx
+    // 流出板块默认隐藏：勾选"显示流出"、聚焦该板块或用户手动添加时才显示
+    if (!sector.isInflow && !showOutflow.value && sector.code !== focusCode.value
+      && !extraSectors.value.some((e: any) => e.code === sector.code)) continue
     const color = getSeriesColor(rankNo - 1, sector.isInflow)
-    seriesList.push({
+    const s: any = {
       name: sector.name,
       type: 'line',
       data: values,
       smooth: true,
-      showSymbol: false,
-      lineStyle: {width: 3, color},
+      showSymbol: true,
+      showAllSymbol: true,
+      symbolSize: 0,
+      lineStyle: {width: 2, color},
       itemStyle: {color},
-      labelLayout: {hideOverlap: true, moveOverlap: 'shiftY'},
-      labelLine: {
-        show: true,
-        length: 8,
-        length2: 14,
-        smooth: false,
-        lineStyle: {color, width: 1, opacity: 0.85}
-      },
+      label: {show: false},
+      // 官方 line-race 示例防重叠布局：重叠标签纵向错开
+      labelLayout: {moveOverlap: 'shiftY'},
       emphasis: {
-        lineStyle: {width: 4},
+        lineStyle: {width: 3},
         focus: 'series'
-      },
-      endLabel: {
-        show: true,
-        formatter: (p: any) => {
-          const v = p.value
-          if (v == null) return `{name|${p.seriesName}}`
-          const sign = v > 0 ? '+' : ''
-          return `{name|${p.seriesName}} {value|${sign}${(v / 100000000).toFixed(2)}亿}`
-        },
-        fontSize: 12,
-        fontWeight: 'bold',
-        distance: 12,
-        rich: {
-        }
       }
-    })
+    }
+    // 末端标签（名称: 数值），挂在最后一个数据点上
+    attachEndLabel(s, values, color)
+    seriesList.push(s)
   }
 
   if (!chart) return
@@ -653,7 +727,10 @@ function renderPlayFrame() {
     backgroundColor: bgColor,
     xAxis: {data: times},
     series: seriesList
-  })
+  }, {replaceMerge: ['series']})
+
+  // 播放帧渲染后同步末端标签悬停命中区域
+  syncLabelHitRects(seriesList)
 }
 
 function pausePlay() {
@@ -728,6 +805,13 @@ watch(() => props.darkTheme, () => {
   loadAllData()
 })
 
+// 切换"显示流出"：趋势视图下即时重渲染
+watch(showOutflow, () => {
+  if (viewMode.value === 'trend' && cachedAllData.value.length > 0) {
+    renderChart(cachedAllData.value, false)
+  }
+})
+
 watch(() => props.active, async (active) => {
   if (!active) return
   await nextTick()
@@ -767,6 +851,9 @@ watch(() => props.chartHeight, () => {
         <n-button size="tiny" :type="viewMode === 'trend' ? 'primary' : 'default'"
                   @click="onViewModeChange('trend')">趋势</n-button>
       </n-button-group>
+      <n-checkbox v-if="viewMode === 'trend'" v-model:checked="showOutflow" size="small">
+        显示流出
+      </n-checkbox>
       <n-tag v-if="viewMode === 'trend' && focusSectorName" closable size="small" type="info"
              @close="clearFocus">聚焦: {{ focusSectorName }}</n-tag>
       <n-text v-if="isToday" :depth="3" style="font-size: 12px; margin-left: auto;">
@@ -785,6 +872,9 @@ watch(() => props.chartHeight, () => {
         <n-button size="small" :type="viewMode === 'trend' ? 'primary' : 'default'"
                   @click="onViewModeChange('trend')">趋势</n-button>
       </n-button-group>
+      <n-checkbox v-if="viewMode === 'trend'" v-model:checked="showOutflow" size="small">
+        显示流出
+      </n-checkbox>
       <n-tag v-if="viewMode === 'trend' && focusSectorName" closable size="small" type="info"
              @close="clearFocus">聚焦: {{ focusSectorName }}</n-tag>
       <n-tag v-if="viewMode === 'rank'" :bordered="false" size="small" type="primary">点击条形查看该概念日内趋势</n-tag>

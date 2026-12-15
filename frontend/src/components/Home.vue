@@ -93,10 +93,10 @@ function refreshTelegraph() {
       </div>
       <n-flex v-if="fundFlowVisible" :size="12" :wrap="false" style="align-items: stretch;">
         <div style="flex: 1; min-width: 0;">
-          <BKFundFlowChart :dark-theme="darkTheme" :chart-height="300" compact/>
+          <BKFundFlowChart :dark-theme="darkTheme" :chart-height="260" compact/>
         </div>
         <div style="flex: 1; min-width: 0;">
-          <ConceptFundFlowChart :dark-theme="darkTheme" :chart-height="300" compact/>
+          <ConceptFundFlowChart :dark-theme="darkTheme" :chart-height="260" compact/>
         </div>
       </n-flex>
 
