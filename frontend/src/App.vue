@@ -38,6 +38,7 @@ import FloatingAiAssistant from "./components/FloatingAiAssistant.vue";
 import DanmuChatDrawer from "./components/DanmuChatDrawer.vue";
 import FloatingAgentAssistant from "./components/FloatingAgentAssistant.vue";
 import SignalMonitorPanel from "./components/SignalMonitorPanel.vue";
+import ChristmasEffect from "./components/ChristmasEffect.vue";
 import {Dragon, Fire, FirefoxBrowser, Gripfire, Robot} from "@vicons/fa";
 import {Prompt, ReportAnalytics, ReportMoney, ReportSearch, TrendingUp} from "@vicons/tabler";
 import {LocalFireDepartmentRound} from "@vicons/material";
@@ -1759,6 +1760,7 @@ onMounted(() => {
 </script>
 <template>
   <n-config-provider ref="containerRef" class="app-config-provider" :theme="enableDarkTheme" :locale="zhCN" :date-locale="dateZhCN">
+    <ChristmasEffect />
     <n-message-provider>
       <n-notification-provider>
         <n-modal-provider>
@@ -1822,6 +1824,12 @@ onMounted(() => {
   </n-config-provider>
 </template>
 <style>
+/* 圣诞期间给顶部导航卡片加一圈淡淡红绿光晕（由 ChristmasEffect 在 body 上打 go-stock-xmas 标记）
+   只作用于装饰，不改变布局，也不影响看盘数据可读性 */
+body.go-stock-xmas .app-navigation .n-card {
+  box-shadow: inset 0 0 0 1px rgba(196, 38, 48, 0.28), 0 0 14px rgba(52, 140, 84, 0.14);
+}
+
 /* 通知卡片默认固定宽度（新闻/复盘/提醒等）；
    异动类通知（内容带 data-widen 标记，如通达信异动每条一行）保持按最长一行自适应 */
 .n-notification-container .n-notification {
