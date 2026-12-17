@@ -101,6 +101,8 @@ func (s *AgentService) PromptPlazaRequest(method, apiBase, path string, query ma
 	return result
 }
 
+// NewChatStream 启动传统股票分析流。
+// 根据 enableTools 控制是否向模型暴露桌面端工具集，并通过 Wails "newChatStream" 事件输出增量内容。
 func (s *AgentService) NewChatStream(stock, stockCode, question string, aiConfigId int, sysPromptId *int, enableTools bool, think bool) {
 	defer func() {
 		if err := recover(); err != nil {
@@ -351,6 +353,217 @@ func (s *AgentService) AbortNewsAI() {
 		logger.SugaredLogger.Infof("AbortNewsAI: news AI stream canceled by user")
 		cancel()
 	}
+}
+
+// ==================== K线AI分析流（专用事件 klineAIStream，与资讯解读/通用对话互不干扰） ====================
+
+var (
+	klineAIStreamMu      sync.Mutex
+	klineAIStreamCancels = map[int64]context.CancelFunc{} // 多任务并行：taskId → 取消句柄
+	klineAIStreamSeq     int64
+)
+
+// AbortKlineAI 手动中止指定 K线AI分析任务（取消底层 HTTP 请求与工具调用）；taskId<=0 时中止全部。
+func (s *AgentService) AbortKlineAI(taskId int64) {
+	klineAIStreamMu.Lock()
+	if taskId <= 0 {
+		for id, cancel := range klineAIStreamCancels {
+			logger.SugaredLogger.Infof("AbortKlineAI: cancel kline AI stream task %d by user", id)
+			cancel()
+		}
+		klineAIStreamCancels = map[int64]context.CancelFunc{}
+		klineAIStreamMu.Unlock()
+		return
+	}
+	cancel, ok := klineAIStreamCancels[taskId]
+	if ok {
+		delete(klineAIStreamCancels, taskId)
+	}
+	klineAIStreamMu.Unlock()
+	if ok {
+		logger.SugaredLogger.Infof("AbortKlineAI: cancel kline AI stream task %d by user", taskId)
+		cancel()
+	}
+}
+
+// runKlineAIStream K线AI分析流执行器：启动一条新的分析流并返回任务 ID。
+// 多任务并行：新任务不取消旧任务；事件增量携带 taskId 供前端路由，任务结束发送 {taskId, done:true}。
+func (s *AgentService) runKlineAIStream(messages []map[string]interface{}, aiConfigId int, enableTools bool, think bool) int64 {
+	klineAIStreamMu.Lock()
+	klineAIStreamSeq++
+	taskId := klineAIStreamSeq
+	streamCtx, cancel := context.WithCancel(s.app.ctx)
+	klineAIStreamCancels[taskId] = cancel
+	klineAIStreamMu.Unlock()
+
+	ch := make(chan map[string]any, 512)
+	o := llmapi.NewDeepSeekOpenAi(streamCtx, aiConfigId)
+	go func() {
+		defer func() {
+			if err := recover(); err != nil {
+				logger.SugaredLogger.Errorf("runKlineAIStream goroutine panic: %v", err)
+			}
+		}()
+		tools := []toolkit.Tool{}
+		if enableTools {
+			// 挂载全局 AI 工具（行情/板块/资金流等），模型可调用工具核实实时数据再下结论
+			tools = s.app.getAiTools()
+		}
+		llmapi.AskAiWithTools(o, nil, messages, ch, "", tools, think)
+		close(ch)
+	}()
+	go func() {
+		defer func() {
+			// 流结束后移除本任务的取消句柄
+			klineAIStreamMu.Lock()
+			delete(klineAIStreamCancels, taskId)
+			klineAIStreamMu.Unlock()
+		}()
+		for msg := range ch {
+			// 用户手动中止后停止转发剩余增量
+			if streamCtx.Err() != nil {
+				break
+			}
+			out := make(map[string]any, len(msg)+1)
+			for k, v := range msg {
+				out[k] = v
+			}
+			out["taskId"] = taskId
+			runtime.EventsEmit(s.app.ctx, "klineAIStream", out)
+		}
+		runtime.EventsEmit(s.app.ctx, "klineAIStream", map[string]any{"taskId": taskId, "done": true})
+	}()
+	return taskId
+}
+
+// AskAIAnalysisStream K线AI分析流式输出（K线弹窗专用，事件名 klineAIStream，多任务并行）。
+// mode 决定执行引擎：
+//   - summary:   直调 LLM（不带工具）
+//   - tools:     直调 LLM + 全局行情工具
+//   - deep:      直调 LLM + 工具 + 深度思考
+//   - deepagent: Agent 引擎 DeepAgents 深度智能体模式（规划+委派+反思，深度思考）
+//
+// historyJson 为空：首轮分析，messages 仅含 question（数据快照提示词）。
+// historyJson 非空：多轮追问，按此前对话轮次续聊，question 为本轮追问。
+// historyJson 为 JSON 数组（仅含 role=user/assistant 的 content 文本，不含 system）。
+func (s *AgentService) AskAIAnalysisStream(stock, stockCode, question, historyJson string, aiConfigId int, mode string) int64 {
+	defer func() {
+		if err := recover(); err != nil {
+			logger.SugaredLogger.Errorf("AskAIAnalysisStream panic: %v", err)
+			runtime.EventsEmit(s.app.ctx, "klineAIStream", map[string]any{
+				"code":    0,
+				"content": fmt.Sprintf("AI分析异常: %v", err),
+				"done":    true,
+			})
+		}
+	}()
+	var history []map[string]interface{}
+	if strings.TrimSpace(historyJson) != "" {
+		var parsed []map[string]interface{}
+		if err := json.Unmarshal([]byte(historyJson), &parsed); err != nil {
+			logger.SugaredLogger.Warnf("AskAIAnalysisStream invalid history json: %v", err)
+		}
+		for _, item := range parsed {
+			role, _ := item["role"].(string)
+			content, _ := item["content"].(string)
+			if content == "" || (role != "user" && role != "assistant") {
+				continue
+			}
+			history = append(history, map[string]interface{}{"role": role, "content": content})
+		}
+	}
+	// Agent 引擎模式：DeepAgents 深度智能体，复用悬浮助手全链路（规划、委派、工具、进度注入）
+	if mode == "deepagent" {
+		return s.runKlineAIAgentStream(question, history, aiConfigId, "deepagents", true)
+	}
+	// LLM 直调模式（summary/tools/deep）
+	messages := make([]map[string]interface{}, 0, len(history)+1)
+	messages = append(messages, history...)
+	if len(messages) == 0 {
+		messages = []map[string]interface{}{{"role": "user", "content": question}}
+	} else {
+		messages = append(messages, map[string]interface{}{"role": "user", "content": question})
+	}
+	return s.runKlineAIStream(messages, aiConfigId, mode != "summary", mode == "deep")
+}
+
+// runKlineAIAgentStream K线AI分析 Agent 引擎执行器（plan=plan_execute / deepagent=deepagents）。
+// 复用悬浮助手的 ChatWithContext 全链路（任务规划、子 Agent 委派、工具调用、进度注入），
+// 仅 assistant 增量转发到 klineAIStream 事件并携带 taskId；取消复用 AbortKlineAI。
+// Agent 引擎不做外部多轮记忆，追问历史以内联对话文本拼进本轮提问。
+func (s *AgentService) runKlineAIAgentStream(question string, history []map[string]interface{}, aiConfigId int, agentMode string, think bool) int64 {
+	klineAIStreamMu.Lock()
+	klineAIStreamSeq++
+	taskId := klineAIStreamSeq
+	streamCtx, cancel := context.WithCancel(s.app.ctx)
+	klineAIStreamCancels[taskId] = cancel
+	klineAIStreamMu.Unlock()
+
+	prompt := question
+	if len(history) > 0 {
+		var sb strings.Builder
+		sb.WriteString("此前对话轮次：\n")
+		for _, item := range history {
+			role, _ := item["role"].(string)
+			content, _ := item["content"].(string)
+			if content == "" || (role != "user" && role != "assistant") {
+				continue
+			}
+			if role == "user" {
+				sb.WriteString("【用户】")
+			} else {
+				sb.WriteString("【助手】")
+			}
+			sb.WriteString(content)
+			sb.WriteString("\n")
+		}
+		sb.WriteString("\n请基于以上对话与可用工具，回答本轮追问：")
+		sb.WriteString(question)
+		prompt = sb.String()
+	}
+
+	ch := agent.NewStockAiAgentApi().ChatWithContext(streamCtx, agent.ChatRequest{
+		Question:    prompt,
+		AIConfigID:  aiConfigId,
+		MemoryMode:  false,
+		ThinkingMode: think,
+		AgentMode:   agentMode,
+	})
+	go func() {
+		defer func() {
+			if err := recover(); err != nil {
+				logger.SugaredLogger.Errorf("runKlineAIAgentStream goroutine panic: %v", err)
+			}
+			klineAIStreamMu.Lock()
+			delete(klineAIStreamCancels, taskId)
+			klineAIStreamMu.Unlock()
+		}()
+		for msg := range ch {
+			// 用户手动中止后停止转发剩余增量
+			if streamCtx.Err() != nil {
+				break
+			}
+			if msg == nil {
+				continue
+			}
+			out := agentMessageToFrontendMap(msg)
+			if role, _ := out["role"].(string); role != "" && role != "assistant" {
+				continue
+			}
+			content, _ := out["content"].(string)
+			if content == "agent-DONE" {
+				break
+			}
+			reasoning, _ := out["reasoning_content"].(string)
+			if content == "" && reasoning == "" {
+				continue
+			}
+			out["taskId"] = taskId
+			runtime.EventsEmit(s.app.ctx, "klineAIStream", out)
+		}
+		runtime.EventsEmit(s.app.ctx, "klineAIStream", map[string]any{"taskId": taskId, "done": true})
+	}()
+	return taskId
 }
 
 // NewsAIHistory 资讯 AI 解读历史：解读记录 + 关联的追问问答。

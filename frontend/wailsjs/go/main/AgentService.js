@@ -10,6 +10,10 @@ export function AbortChatWithAgentBySession(arg1) {
   return window['go']['main']['AgentService']['AbortChatWithAgentBySession'](arg1);
 }
 
+export function AbortKlineAI(arg1) {
+  return window['go']['main']['AgentService']['AbortKlineAI'](arg1);
+}
+
 export function AbortNewsAI() {
   return window['go']['main']['AgentService']['AbortNewsAI']();
 }
@@ -32,6 +36,10 @@ export function AnalyzeSentiment(arg1) {
 
 export function AnalyzeSentimentWithFreqWeight(arg1) {
   return window['go']['main']['AgentService']['AnalyzeSentimentWithFreqWeight'](arg1);
+}
+
+export function AskAIAnalysisStream(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['AgentService']['AskAIAnalysisStream'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
 export function BatchDeleteAIResponseResult(arg1) {

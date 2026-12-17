@@ -41,9 +41,22 @@ const aiModal = ref({
 })
 let aiStreamActive = ref(false)
 const followUpInput = ref('')
+// AI 思考过程（reasoning_content 增量），与正文分离展示，不参与导出/分享
+const newsAiThinking = ref('')
+const aiThinkingExpanded = ref(false)
+const aiThinkingScrollRef = ref(null)
 const darkTheme = ref(false)
 const mdPreviewTheme = computed(() => darkTheme.value ? 'dark' : 'light')
 const aiScrollbarRef = ref(null)
+
+// 思考过程折叠条实时预览：最新一行（随流式增量实时刷新）
+const aiThinkingPreview = computed(() => {
+  const s = (newsAiThinking.value || '').trimEnd()
+  if (!s) return ''
+  const idx = s.lastIndexOf('\n')
+  const line = (idx >= 0 ? s.slice(idx + 1) : s).trim()
+  return line.length > 80 ? line.slice(0, 80) + '…' : line
+})
 
 // 流式输出自动滚动到底部（任一块内容增长时触发）
 watch(() => aiModal.value.blocks.map(b => b.a.length).join(','), () => {
@@ -52,6 +65,38 @@ watch(() => aiModal.value.blocks.map(b => b.a.length).join(','), () => {
     if (sb) {
       sb.scrollTo({top: sb.contentEl?.scrollHeight || 999999, behavior: 'auto'})
     }
+  })
+})
+
+// 思考过程展开时自动滚动到底部
+watch(() => newsAiThinking.value, () => {
+  if (!aiModal.value.show || !aiStreamActive.value || !aiThinkingExpanded.value) return
+  nextTick(() => {
+    const el = aiThinkingScrollRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+})
+
+// 追问思考最新一行预览（截断 80 字符）
+function newsAiThinkingPreview(s) {
+  const str = (s || '').trimEnd()
+  if (!str) return ''
+  const idx = str.lastIndexOf('\n')
+  const line = (idx >= 0 ? str.slice(idx + 1) : str).trim()
+  return line.length > 80 ? line.slice(0, 80) + '…' : line
+}
+
+// 追问思考自动滚动：最后一个追问块的思考增量到达时滚到底部（仅展开且输出中）
+watch(() => {
+  const blocks = aiModal.value.blocks
+  const last = blocks.length ? blocks[blocks.length - 1] : null
+  return last?.thinking || ''
+}, () => {
+  if (!aiModal.value.show || !aiStreamActive.value) return
+  nextTick(() => {
+    const bodies = document.querySelectorAll('.ai-think__body')
+    const el = bodies[bodies.length - 1]
+    if (el && el.offsetParent !== null) el.scrollTop = el.scrollHeight
   })
 })
 
@@ -95,12 +140,23 @@ onMounted(() => {
     }
     if (msg && (msg.content || msg.reasoning_content || msg.extraContent)) {
       aiModal.value.loading = false
+      const blocks = aiModal.value.blocks
+      const last = blocks.length > 0 ? blocks[blocks.length - 1] : null
+      const isFollowUp = !!(last && last.q)
+      // 思考过程与正文分离：主解读思考 → newsAiThinking；追问思考 → 折叠进对应追问块
+      if (msg.reasoning_content) {
+        if (isFollowUp) {
+          last.thinking = (last.thinking || '') + msg.reasoning_content
+        } else {
+          newsAiThinking.value += msg.reasoning_content
+        }
+        return
+      }
       let delta = ''
       if (msg.content) delta += msg.content
-      if (msg.reasoning_content) delta += msg.reasoning_content
       if (msg.extraContent) delta += msg.extraContent
-      if (delta && aiModal.value.blocks.length > 0) {
-        aiModal.value.blocks[aiModal.value.blocks.length - 1].a += delta
+      if (delta && last) {
+        last.a += delta
       }
     }
   })
@@ -159,7 +215,7 @@ function sendFollowUp() {
     return
   }
   followUpInput.value = ''
-  aiModal.value.blocks.push({q: q, a: ''})
+  aiModal.value.blocks.push({q: q, a: '', thinking: '', thinkOpen: false})
   aiStreamActive.value = true
   aiModal.value.loading = true
   InterpretNewsFollowUpStream(aiModal.value.recordId || 0, q, JSON.stringify(buildFollowUpHistory()), aiConfigId.value).catch(err => {
@@ -216,6 +272,8 @@ function interpretNews(item) {
 // 发起新的解读流
 function startNewsAIStream(item, title) {
   aiStreamActive.value = true
+  newsAiThinking.value = ''
+  aiThinkingExpanded.value = false
   aiModal.value = {
     show: true,
     loading: true,
@@ -461,6 +519,18 @@ function shareNews() {
       <template #header-extra>
         <n-text depth="3" style="font-size: 12px">{{ headerTitle }}</n-text>
       </template>
+      <!-- 思考过程：与正文分离；默认折叠显示最新一行，展开后小区域自动滚动；不参与导出/分享 -->
+      <div v-if="newsAiThinking" class="ai-think" :class="{ 'ai-think--dark': darkTheme }" style="margin-bottom: 10px">
+        <div class="ai-think__head" @click="aiThinkingExpanded = !aiThinkingExpanded">
+          <n-flex :size="6" align="center" :wrap="false" style="flex: 1; min-width: 0">
+            <n-spin v-if="aiStreamActive" :size="11" />
+            <span style="white-space: nowrap">💭 思考过程{{ aiStreamActive ? '（输出中）' : '' }}</span>
+            <span v-if="aiThinkingPreview" class="ai-think__preview">{{ aiThinkingPreview }}</span>
+          </n-flex>
+          <span class="ai-think__toggle">{{ aiThinkingExpanded ? '收起 ▲' : '展开 ▼' }}</span>
+        </div>
+        <div v-show="aiThinkingExpanded" ref="aiThinkingScrollRef" class="ai-think__body">{{ newsAiThinking }}</div>
+      </div>
       <n-spin :show="aiModal.loading">
         <n-scrollbar ref="aiScrollbarRef" style="max-height: 60vh" v-if="aiModal.blocks.some(b => b.a)">
           <div ref="aiContentRef" style="padding: 2px 4px">
@@ -468,6 +538,18 @@ function shareNews() {
               <n-alert v-if="b.q" type="info" :bordered="false" style="padding: 6px 10px; font-size: 12.5px">
                 <b>追问：</b>{{ b.q }}
               </n-alert>
+              <!-- 追问思考：折叠在对应问题块内部，默认收起、标题实时预览最新一行 -->
+              <div v-if="b.q && b.thinking" class="ai-think" :class="{ 'ai-think--dark': darkTheme }" style="margin: 6px 0;">
+                <div class="ai-think__head" @click="b.thinkOpen = !b.thinkOpen">
+                  <n-flex :size="6" align="center" :wrap="false" style="flex: 1; min-width: 0">
+                    <n-spin v-if="aiStreamActive && i === aiModal.blocks.length - 1" :size="11" />
+                    <span style="white-space: nowrap">💭 追问思考{{ (aiStreamActive && i === aiModal.blocks.length - 1) ? '（输出中）' : '' }}</span>
+                    <span v-if="newsAiThinkingPreview(b.thinking)" class="ai-think__preview">{{ newsAiThinkingPreview(b.thinking) }}</span>
+                  </n-flex>
+                  <span class="ai-think__toggle">{{ b.thinkOpen ? '收起 ▲' : '展开 ▼' }}</span>
+                </div>
+                <div v-show="b.thinkOpen" class="ai-think__body">{{ b.thinking }}</div>
+              </div>
               <AsyncMdPreview :model-value="b.a" :theme="mdPreviewTheme" preview-theme="github"
                          :code-foldable="false" class="ai-news-md" style="background: transparent"/>
             </div>
@@ -530,6 +612,60 @@ function shareNews() {
   </n-list>
 </template>
 <style scoped>
+/* AI 思考过程折叠区（与K线AI分析同款）：默认一条实时预览，展开后小区域滚动；不参与导出/分享 */
+.ai-think {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.ai-think--dark {
+  border-color: #27272a;
+  background: #141414;
+}
+.ai-think__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+  background: rgba(148, 163, 184, 0.08);
+  color: #64748b;
+}
+.ai-think--dark .ai-think__head {
+  color: #94a3b8;
+}
+.ai-think__toggle {
+  font-size: 11px;
+  opacity: 0.8;
+  white-space: nowrap;
+  margin-left: 8px;
+}
+.ai-think__preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+.ai-think__body {
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64748b;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+}
+.ai-think--dark .ai-think__body {
+  color: #94a3b8;
+}
+
 /* AI 解读内容紧凑排版：小字号、收紧标题与段落间距 */
 .ai-news-md :deep(.md-editor-preview-wrapper) {
   padding: 0 4px;

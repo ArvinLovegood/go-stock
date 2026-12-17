@@ -1837,9 +1837,11 @@ async function togglePanel() {
 
 function scrollToBottom(force = false) {
   // 用户翻阅历史时不打扰；发送消息/切换会话/打开面板等场景 force=true 强制跟随
+  // 流式跟随用瞬时滚动（auto）：平滑动画（smooth）在输出密集时会滞后于内容增长，
+  // 瞬时距底距离被动画放大到超过 80px 阈值，被 onMsgScroll 误判为用户上翻而中断跟随
   if (!force && userScrolledUp.value) return
   nextTick(() => {
-    scrollbarRef.value?.scrollTo({ top: 99999, behavior: 'smooth' })
+    scrollbarRef.value?.scrollTo({ top: 99999, behavior: force ? 'smooth' : 'auto' })
   })
 }
 

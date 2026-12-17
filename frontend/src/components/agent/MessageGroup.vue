@@ -118,8 +118,9 @@
                   <template v-else-if="group.assistantMsg.thinkingDuration">💭 已深度思考 · 用时 {{ formatThinkingDuration(group.assistantMsg.thinkingDuration) }}</template>
                   <template v-else>💭 思考过程</template>
                 </span>
+                <span v-if="reasoningPreview" class="msg-reasoning-preview">{{ reasoningPreview }}</span>
               </div>
-              <div v-show="reasoningMap['r-' + group.assistantIndex]" class="msg-reasoning-content">
+              <div v-show="reasoningMap['r-' + group.assistantIndex]" ref="reasoningBodyRef" class="msg-reasoning-content">
                 <AsyncMdPreview
                   :theme="theme"
                   :style="{ textAlign: 'left' }"
@@ -304,7 +305,7 @@ import {
   ChatbubbleEllipsesOutline
 } from '@vicons/ionicons5'
 import { AsyncMdPreview, AsyncMdEditor } from '../../utils/mdEditorAsync'
-import { ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { sanitizeMd } from './format'
 
 const props = defineProps({
@@ -399,6 +400,25 @@ function formatThinkingDuration(ms) {
   const s = Math.round(ms / 1000)
   return s >= 60 ? Math.floor(s / 60) + 'm' + (s % 60) + 's' : s + 's'
 }
+
+// ---- 思考区标题行实时预览：最新一行思考内容（随流式增量实时刷新） ----
+const reasoningBodyRef = ref(null)
+const reasoningPreview = computed(() => {
+  const s = (props.group?.assistantMsg?.reasoning || '').trimEnd()
+  if (!s) return ''
+  const idx = s.lastIndexOf('\n')
+  const line = (idx >= 0 ? s.slice(idx + 1) : s).trim()
+  return line.length > 80 ? line.slice(0, 80) + '…' : line
+})
+// 思考区展开且思考中时，内容自动滚动到底部
+// 注意：reasoningMap 是 prop，脚本内必须经 props 访问（裸标识符会 ReferenceError 导致滚动失效）
+watch(() => props.group?.assistantMsg?.reasoning, () => {
+  if (!props.reasoningMap?.['r-' + props.group?.assistantIndex] || !thinkingActive(props.group?.assistantMsg || {})) return
+  nextTick(() => {
+    const el = reasoningBodyRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+})
 
 function visibleSteps(item) {
   return (item.steps || []).filter(s => {
@@ -883,6 +903,18 @@ function runningToolName(item) {
   font-size: 13px;
   font-weight: 500;
   color: var(--n-text-color-2);
+  white-space: nowrap;
+}
+/* 标题行实时预览：思考内容最新一行，单行省略，空间不足自动压缩 */
+.msg-reasoning-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--n-text-color-3);
+  opacity: 0.85;
 }
 .msg-reasoning-content {
   font-size: 12px;

@@ -2,7 +2,12 @@
 // 从 FloatingAgentAssistant.vue 拆出：把 [STEP] 文本标记与模型输出文本
 // 解析为结构化的任务清单/步骤数据。
 
-// 解析 [STEP]📝 文本为 todos 数组；非清单文本或解析不出条目时返回 null（走原步骤列表兜底）
+/**
+ * Parses a [STEP] task-list snapshot emitted by the agent.
+ * @param {string} text - Raw step text from the agent stream.
+ * @returns {{text: string, status: 'completed'|'in_progress'|'pending'}[]|null}
+ * Returns null when the text is not a recognized checklist or contains no items.
+ */
 export function parseTodosSnapshot(text) {
   if (!text) return null
   const trimmed = text.replace(/^📝\s*/, '').trim()
@@ -24,10 +29,15 @@ export function parseTodosSnapshot(text) {
   return items.length > 0 ? items : null
 }
 
-// 从 content 累积文本中提取 PlanExecute 提示词约定的任务清单（至少 2 条才认定为清单）
-// 约定格式：- [1] 步骤描述 [pending|in_progress|completed]
-// 提示词要求模型每完成一步重新输出整份清单，累积文本会包含多轮快照；
-// 只取最后一个连续清单块（最新快照），否则新旧状态混杂、条目重复，清单看起来"不更新"
+/**
+ * Extracts the latest PlanExecute checklist from accumulated content.
+ *
+ * The model may emit multiple snapshots while one task is in progress.
+ * This function keeps only the final contiguous checklist so stale items and
+ * statuses from earlier snapshots do not leak into the active task list.
+ * @param {string} raw - Accumulated assistant content.
+ * @returns {{text: string, status: 'pending'|'in_progress'|'completed'}[]|null}
+ */
 export function extractPlanChecklist(raw) {
   if (!raw) return null
   const re = /^-\s*\[\d+\]\s*(.+?)\s*\[(pending|in_progress|completed)\]\s*$/
@@ -46,7 +56,11 @@ export function extractPlanChecklist(raw) {
   return latest
 }
 
-// 尝试把 JSON 形式的步骤文本展开为编号列表；非 JSON 或无结构时原样返回
+/**
+ * Converts a JSON step payload into a numbered display list.
+ * @param {string} text - Plain text or JSON containing a step array/object.
+ * @returns {string[]} Numbered steps, or the original text in a one-item array.
+ */
 export function parseStepText(text) {
   if (!text) return [text]
   const trimmed = text.trim()

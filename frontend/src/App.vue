@@ -1979,6 +1979,15 @@ body.go-stock-xmas .app-navigation .n-card {
   scrollbar-width: thin;
   scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
 }
+/* 弹出层默认 z-index 很低（约 2000）：从高 z-index 弹窗/抽屉（如 AI 助手 K线弹窗 10010、
+   AI 分析抽屉 10030）里打开 NSelect/NDropdown/NTooltip 时会沉到下层，统一抬到最高层。
+   这些都是瞬态菜单，永远置顶不会遮挡持久 UI；应用内最高层级弹窗为 10030 */
+.n-dropdown-menu,
+.n-base-select-menu,
+.n-popover,
+.n-tooltip {
+  z-index: 10060 !important;
+}
 .n-dropdown-menu::-webkit-scrollbar,
 .n-dropdown-menu .n-vm-list::-webkit-scrollbar,
 .n-dropdown-menu .n-scrollbar-container::-webkit-scrollbar,

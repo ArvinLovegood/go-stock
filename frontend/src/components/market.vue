@@ -1,6 +1,6 @@
 <script setup>
 import * as echarts from "../echartsSetup";
-import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref} from 'vue'
+import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref, watch} from 'vue'
 import { GetConfig, OpenURL, SaveAsMarkdown, ShareAnalysis, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
 import { GetIndustryRank, GetTelegraphList, GlobalStockIndexes, ReFleshTelegraphList, SummaryStockNews, AbortSummaryStockNewsByEvent } from '../../wailsjs/go/main/MarketService'
 import { GetAIResponseResult, GetPromptTemplates, SaveAIResponseResult, GetAiConfigs } from '../../wailsjs/go/main/AgentService'
@@ -133,6 +133,18 @@ function polymarketLdJson(m) {
   })
 }
 const aiSummary = ref(``)
+// AI 思考过程（reasoning_content 增量），与正式输出 aiSummary 分离展示，不参与导出/分享/入库
+const aiSummaryThinking = ref("")
+const aiThinkingExpanded = ref(false)
+const aiThinkingScrollRef = ref(null)
+// 思考折叠条实时预览：最新一行（随流式增量实时刷新）
+const aiThinkingPreview = computed(() => {
+  const s = (aiSummaryThinking.value || '').trimEnd()
+  if (!s) return ''
+  const idx = s.lastIndexOf('\n')
+  const line = (idx >= 0 ? s.slice(idx + 1) : s).trim()
+  return line.length > 80 ? line.slice(0, 80) + '…' : line
+})
 const aiSummaryTime = ref("")
 const modelName = ref("")
 const chatId = ref("")
@@ -338,6 +350,14 @@ let analysisFailed = false
 // cancelledOldPending 标记"再次总结"刚取代了旧流，下一条 CANCELLED 属于旧流的退出通知，
 // 不应把新请求的界面状态误标为"已中断"。
 const isSummaryStreaming = ref(false)
+// 思考区展开且分析中时自动滚动到底部（必须在 isSummaryStreaming 声明之后：watch 注册时立即求值 getter）
+watch(() => aiSummaryThinking.value, () => {
+  if (!summaryModal.value || !isSummaryStreaming.value || !aiThinkingExpanded.value) return
+  nextTick(() => {
+    const el = aiThinkingScrollRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+})
 let cancelledOldPending = false
 
 const SUMMARY_EVENT = "summaryStockNews"
@@ -359,6 +379,8 @@ function abortSummary() {
 function reAiSummary() {
   resetSummaryBuffer()
   aiSummary.value = ""
+  aiSummaryThinking.value = ""
+  aiThinkingExpanded.value = false
   analysisFailed = false
   summaryModal.value = true
   loading.value = true
@@ -501,7 +523,8 @@ EventsOn(SUMMARY_EVENT, async (msg) => {
       appendSummaryChunk(msg.content)
     }
     if (msg.reasoning_content) {
-      appendSummaryChunk(msg.reasoning_content)
+      // 思考过程与正式输出分离：只进思考区，不进正文（分享/导出/入库仅含正文）
+      aiSummaryThinking.value += msg.reasoning_content
     }
     if (msg.extraContent) {
       appendSummaryChunk(msg.extraContent)
@@ -1056,6 +1079,18 @@ function ReFlesh(source) {
   </n-card>
   <n-modal transform-origin="center" v-model:show="summaryModal" preset="card" style="width: 800px;max-width: calc(100vw - 32px);"
            :title="'AI市场资讯总结'">
+    <!-- 思考过程：与正式输出分离；默认折叠显示最新一行，展开后小区域自动滚动；不参与导出/分享/入库 -->
+    <div v-if="aiSummaryThinking" class="ai-think" :class="{ 'ai-think--dark': darkTheme }">
+      <div class="ai-think__head" @click="aiThinkingExpanded = !aiThinkingExpanded">
+        <n-flex :size="6" align="center" :wrap="false" style="flex: 1; min-width: 0">
+          <n-spin v-if="isSummaryStreaming" :size="11" />
+          <span style="white-space: nowrap">💭 思考过程{{ isSummaryStreaming ? '（输出中）' : '' }}</span>
+          <span v-if="aiThinkingPreview" class="ai-think__preview">{{ aiThinkingPreview }}</span>
+        </n-flex>
+        <span class="ai-think__toggle">{{ aiThinkingExpanded ? '收起 ▲' : '展开 ▼' }}</span>
+      </div>
+      <div v-show="aiThinkingExpanded" ref="aiThinkingScrollRef" class="ai-think__body">{{ aiSummaryThinking }}</div>
+    </div>
     <n-spin size="small" :show="loading && !aiSummary">
       <div ref="aiResultScrollRef" style="height: 440px;max-height: 60vh;text-align: left;overflow-y: auto;">
         <AsyncMdPreview ref="mdPreviewRef" :modelValue="aiSummary" :theme="theme"/>
@@ -1177,5 +1212,60 @@ function ReFlesh(source) {
   height: 100%;
   box-sizing: border-box;
   padding: 4px 0 0 0;
+}
+
+/* AI 思考过程折叠区（与K线AI分析同款）：默认一条实时预览，展开后小区域滚动；不参与导出/分享 */
+.ai-think {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.ai-think--dark {
+  border-color: #27272a;
+  background: #141414;
+}
+.ai-think__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+  background: rgba(148, 163, 184, 0.08);
+  color: #64748b;
+}
+.ai-think--dark .ai-think__head {
+  color: #94a3b8;
+}
+.ai-think__toggle {
+  font-size: 11px;
+  opacity: 0.8;
+  white-space: nowrap;
+  margin-left: 8px;
+}
+.ai-think__preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+.ai-think__body {
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64748b;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+}
+.ai-think--dark .ai-think__body {
+  color: #94a3b8;
 }
 </style>

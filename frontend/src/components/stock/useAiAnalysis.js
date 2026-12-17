@@ -14,6 +14,8 @@ export function useAiAnalysis({ data, aiAnalysisTimeout, enableTools, thinkingMo
     }
     data.modelName = ""
     data.airesult = ""
+    // 思考过程同步清空（与正式输出分离）
+    data.aithinking = ""
     data.time = ""
     data.name = stock
     data.code = stockCode

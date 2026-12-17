@@ -13,6 +13,8 @@ export function AbortChatWithAgent():Promise<void>;
 
 export function AbortChatWithAgentBySession(arg1:string):Promise<void>;
 
+export function AbortKlineAI(arg1:number):Promise<void>;
+
 export function AbortNewsAI():Promise<void>;
 
 export function AbortSummaryStockNews():Promise<void>;
@@ -42,6 +44,8 @@ export function AddTradingRecord(arg1:data.TradingRecord):Promise<number>;
 export function AnalyzeSentiment(arg1:string):Promise<models.SentimentResult>;
 
 export function AnalyzeSentimentWithFreqWeight(arg1:string):Promise<Record<string, any>>;
+
+export function AskAIAnalysisStream(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number,arg6:string):Promise<number>;
 
 export function BackfillTemplateAttribution():Promise<agent.BackfillResult>;
 
