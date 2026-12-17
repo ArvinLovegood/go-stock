@@ -43,14 +43,16 @@ func normalizePromptPlazaApiBase(value string) string {
 	return DefaultPromptPlazaApiBase
 }
 
-// PromptPlazaApiBases 返回广场请求的候选地址列表：选中地址优先，默认地址与其余按顺序兜底。
+// PromptPlazaApiBases 返回广场请求的候选地址列表：默认主域名（sparkmemory.top）始终优先，
+// 不管设置的是什么；设置页选中的地址（若不同）作为次选，其余按顺序兜底。
 // primary 为配置值（设置页从 PromptPlazaApiOptions 中选择），为空时忽略；重复地址去重，避免重复请求。
 func PromptPlazaApiBases(primary string) []string {
 	bases := make([]string, 0, len(PromptPlazaApiFallbacks)+2)
-	if primary = strings.TrimSpace(primary); primary != "" {
+	bases = append(bases, DefaultPromptPlazaApiBase)
+	if primary = strings.TrimSpace(primary); primary != "" &&
+		!strings.EqualFold(strings.TrimRight(primary, "/"), strings.TrimRight(DefaultPromptPlazaApiBase, "/")) {
 		bases = append(bases, primary)
 	}
-	bases = append(bases, DefaultPromptPlazaApiBase)
 	bases = append(bases, PromptPlazaApiFallbacks...)
 	return lo.Uniq(bases)
 }
