@@ -101,9 +101,9 @@
 
 ### 🎬 视频演示：AI 分析
 
-[▶ 在线观看：AI 分析演示（CDN 直链，浏览器直接播放）](https://cdn.jsdelivr.net/gh/ArvinLovegood/go-stock@dev/docs/videos/AI分析演示.mp4)
+[![AI 分析演示视频封面](https://img.cdn1.vip/i/6b23b3a46385c_1797501860.webp)](https://github.com/ArvinLovegood/go-stock/blob/dev/docs/videos/AI%E5%88%86%E6%9E%90%E6%BC%94%E7%A4%BA.mp4)
 
-> 备用线路：[Fastly CDN](https://fastly.jsdelivr.net/gh/ArvinLovegood/go-stock@dev/docs/videos/AI分析演示.mp4) · 更多视频见 [docs/videos/](docs/videos/) 目录。
+> 点击封面观看视频（GitHub 文件页内置播放器）· 更多视频见 [docs/videos/](docs/videos/) 目录。
 
 ## 平台与兼容性
 
