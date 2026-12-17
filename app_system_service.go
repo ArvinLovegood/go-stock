@@ -164,6 +164,12 @@ func (s *SystemService) CheckSponsorCode(sponsorCode string) map[string]any {
 				"msg":  "赞助码格式不正确（可能复制时带入了换行或不可见字符），请重新完整复制后重试!",
 			}
 		}
+		if errors.Is(err, sponsor.ErrSponsorCodeV1Banned) {
+			return map[string]any{
+				"code": 0,
+				"msg":  err.Error() + "!",
+			}
+		}
 		return map[string]any{
 			"code": 0,
 			"msg":  "赞助码错误，请输入正确的赞助码!",

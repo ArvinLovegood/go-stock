@@ -138,24 +138,6 @@ const klineAutoCloseTimer = ref(null)
 const addBTN = ref(true)
 const enableTools = ref(true)
 const thinkingMode = ref(true)
-// ===== AI 思考过程（参考K线AI分析布局）：默认折叠，展开后小区域自动滚动，实时预览最新一行 =====
-// 注意：必须在 data/modalShow4 声明之后——watch 注册时会立即求值 getter，放在前面会触发 TDZ ReferenceError
-const aiThinkingExpanded = ref(false)
-const aiThinkingScrollRef = ref(null)
-const aiThinkingPreview = computed(() => {
-  const s = (data.aithinking || '').trimEnd()
-  if (!s) return ''
-  const idx = s.lastIndexOf('\n')
-  const line = (idx >= 0 ? s.slice(idx + 1) : s).trim()
-  return line.length > 80 ? line.slice(0, 80) + '…' : line
-})
-watch(() => data.aithinking, () => {
-  if (!modalShow4.value || !aiThinkingExpanded.value || !data.loading) return
-  nextTick(() => {
-    const el = aiThinkingScrollRef.value
-    if (el) el.scrollTop = el.scrollHeight
-  })
-})
 const formModel = ref({
   name: "",
   code: "",
@@ -189,11 +171,34 @@ const data = reactive({
   airesult: "",
   // AI 思考过程（reasoning_content 增量），与正式输出 airesult 分离展示，不参与导出/入库
   aithinking: "",
+  // 流式会话标志：从发起新ChatStream到收到DONE之间为true。
+  // newChatStream 事件守卫用它判断"是否本页发起的分析"，不能用 loading——
+  // loading 在收到首个增量时就会被置false（关闭加载动画），守卫会把后续所有增量连同DONE一起丢弃
+  aiStreaming: false,
   openAiEnable: false,
   loading: true,
   analysisStatus: "",
   darkTheme: false,
   changePercent: 0
+})
+// ===== AI 思考过程（参考K线AI分析布局）：默认折叠，展开后小区域自动滚动，实时预览最新一行 =====
+// 注意：必须在 data 声明之后——watch 注册时会立即求值 getter，放在 data 之前会触发 TDZ ReferenceError
+const aiThinkingExpanded = ref(false)
+const aiThinkingScrollRef = ref(null)
+const aiThinkingPreview = computed(() => {
+  const s = (data.aithinking || '').trimEnd()
+  if (!s) return ''
+  const idx = s.lastIndexOf('\n')
+  const line = (idx >= 0 ? s.slice(idx + 1) : s).trim()
+  return line.length > 80 ? line.slice(0, 80) + '…' : line
+})
+watch(() => data.aithinking, () => {
+  // 用 aiStreaming 判断会话中；loading 在首个增量时就已置false，用它会让滚动失效
+  if (!modalShow4.value || !aiThinkingExpanded.value || !data.aiStreaming) return
+  nextTick(() => {
+    const el = aiThinkingScrollRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
 })
 // —— 以下子模块从 stock.vue 拆分至 components/stock/ 目录（composables）——
 // gotdx 分时明细/成交明细弹窗
@@ -688,10 +693,11 @@ onBeforeMount(() => {
   })
 
   EventsOn("newChatStream", async (msg) => {
-    // 仅处理本页面发起的AI分析（loading=true）；K线弹窗等组件也监听此全局事件，
-    // 其他来源的流式增量不能串进本页结果，也不能误触发入库
-    if (!data.loading) return
+    // 仅处理本页面发起的AI分析（流式会话中）；页面浏览历史结果等状态下收到的事件一律忽略
+    if (!data.aiStreaming) return
     if (msg === "DONE") {
+      // 流式会话结束
+      data.aiStreaming = false
       // 清除超时定时器
       if (aiAnalysisTimeout.value) {
         clearTimeout(aiAnalysisTimeout.value)

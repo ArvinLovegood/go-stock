@@ -1,33 +1,23 @@
 /**
  * VIP 权益统一校验（联网强校验 + 本地离线兜底）
  *
- * 背景：
- * - 旧的 GetEffectiveSponsorVip() 是纯本地解密赞助码 + 本地时间比对，
- *   改系统时间或伪造本地配置即可绕过，无法作为真正的安全边界。
- * - 广场服务端已有权威校验：POST /user/vip 由服务端解密赞助码（客户端提交值仅作参考），
- *   GET /user/me 返回服务端裁定的 vipLevel / vipExpireAt。客户端不持有服务端私钥，无法伪造。
- *
- * 判定优先级（2026-12-07 修订：本地赞助码为第一道硬门槛）：
+ * 判定优先级（本地赞助码为第一道硬门槛）：
  *   0. 先做本地校验；本地无有效赞助码（未填/解密失败/过期）→ 直接判非 VIP，
- *      不再用服务端账号状态放行。原因：服务端账号 VIP 与本地赞助码是两套独立来源，
- *      账号可能因历史同步/试用等带有 VIP，但用户当前并未持有/填写赞助码，
- *      仅凭账号状态放行会出现「没填赞助码却能用 VIP」。
- *   1. 本地赞助码有效 + 有广场 token + /user/me 返回有效 VIP → 采用服务端结果（强校验，防篡改）
+ *      不用服务端账号状态放行（服务端账号 VIP 与本地赞助码是两套独立来源）。
+ *   1. 本地赞助码有效 + 有广场 token + /user/me 返回有效 VIP → 采用服务端结果
  *   2. 本地赞助码有效 + 服务端明确 vipLevel=0 → 回退本地（source=local-unsynced）
  *   3. 本地赞助码有效 + 无 token / 网络失败 / 接口报错 / 超时 → 回退本地离线结果（source=local）
  *
- * 防改系统时间的局限：
- * - 若服务端响应含 active 字段，直接信任服务端判定（真防改时间）。
- * - 否则含 serverTime 字段时，用服务端时间比对 vipExpireAt（真防改时间）。
- * - 以上均无时，只能用本地 Date 比对 vipExpireAt —— 此时改系统时间仍可绕过，
- *   属于服务端接口能力缺口，需 go-stock-server 补充 active/serverTime 字段才能彻底解决。
- *   该情况在 reason 中以「(本地时间比对)」标注，便于识别。
+ * V1 赞助码特别规则（2026-12-17 修订，见 vipCodePolicy.mjs）：
+ *   V1 码不做本地放行，必须通过服务端联网校验：无 token / 联网失败 / 服务端无记录
+ *   一律拒绝（source=v1-online-required），不回退本地。V2 签名码保留上述离线兜底。
  *
  * 返回结构与 GetEffectiveSponsorVip() 对齐（额外附 source 字段），各门控点判断逻辑无需改动。
  */
 
 import { GetConfig, GetEffectiveSponsorVip, GetSponsorInfo, GetMachineId } from '../../wailsjs/go/main/SystemService'
 import { PromptPlazaRequest } from '../../wailsjs/go/main/AgentService'
+import { detectSponsorCodeVersion, requireV1OnlineConfirm } from './vipCodePolicy.mjs'
 
 /** 单次联网校验的硬超时：绑定调用若挂起，不能让门控点无限等待 */
 const VIP_ONLINE_TIMEOUT_MS = 5000
@@ -70,9 +60,7 @@ function parseExpireAt(value) {
  * 返回 { active, reason }。
  */
 function evaluateServerVip(data) {
-  // 服务端显式给出权威判定（最权威，不受本地时间影响）。
-  // 注意：服务端 /user/me 实际返回的是 isVip（不是 active），两处都要认，
-  // 否则会退化成「只用本地时间比对 vipExpireAt」，改系统时间仍可绕过。
+  // 优先采用服务端显式判定（isVip / active），缺失时按到期时间比对。
   const serverActive = typeof data.isVip === 'boolean'
     ? data.isVip
     : (typeof data.active === 'boolean' ? data.active : null)
@@ -85,14 +73,14 @@ function evaluateServerVip(data) {
   if (!expire) {
     return { active: false, reason: '服务端未返回有效的 VIP 到期时间' }
   }
-  // 服务端给出服务器时间：用服务端时间比对，防改本地时间
+  // 服务端给出服务器时间：用服务端时间比对
   const serverMs = parseExpireAt(data.serverTime)
   if (serverMs) {
     return serverMs < expire
       ? { active: true, reason: '' }
       : { active: false, reason: 'VIP 已到期（服务端时间判定）' }
   }
-  // 兜底：只能用本地时间比对（无法防改系统时间，明确标注）
+  // 兜底：本地时间比对
   return Date.now() < expire
     ? { active: true, reason: '' }
     : { active: false, reason: 'VIP 已到期（本地时间比对）' }
@@ -149,9 +137,19 @@ async function queryServerVip() {
   }
 }
 
+/** 读取本地赞助码版本（'v2'|'v1'|''）；读取失败按 '' 处理（空码时本地校验已拦截） */
+async function detectVersionSafe() {
+  try {
+    const cfg = await GetConfig()
+    return detectSponsorCodeVersion(cfg?.sponsorCode)
+  } catch (_) {
+    return ''
+  }
+}
+
 /**
  * 获取统一 VIP 状态。返回结构与 GetEffectiveSponsorVip() 一致，额外附 source。
- * 无 token / 联网失败 / 服务端无记录时回退本地离线校验。
+ * V1 码必须联网确认（无回退）；V2 码无 token / 联网失败 / 服务端无记录时回退本地离线校验。
  */
 export async function getEffectiveVip() {
   if (inflight) return inflight
@@ -166,14 +164,46 @@ export async function getEffectiveVip() {
         return { ...local, reason: local.reason || '本地未配置有效赞助码' }
       }
 
-      // 本地赞助码有效后才做联网强校验（防篡改本地时间/状态）。
-      // 硬超时：联网失败不应拖垮门控点；超时后必须清理定时器，避免频繁门控调用累积悬挂 timer
+      // 联网强校验（硬超时：联网失败不应拖垮门控点；超时后必须清理定时器，
+      // 避免频繁门控调用累积悬挂 timer）。失败/超时不抛错，转为 server=null 走下方分支。
       const timer = new Promise((_, reject) => {
         timerHandle = setTimeout(() => reject(new Error('VIP 联网校验超时')), VIP_ONLINE_TIMEOUT_MS)
       })
-      const server = await Promise.race([queryServerVip(), timer])
+      let server = null
+      try {
+        server = await Promise.race([queryServerVip(), timer])
+      } catch (_) {
+        server = null
+      }
+
+      // V1 码：服务端确认是唯一放行依据
+      const version = await detectVersionSafe()
+      if (version === 'v1') {
+        const verdict = requireV1OnlineConfirm(server)
+        if (verdict.ok) {
+          // 服务端结果优先；/user/me 不返回的展示字段用本地解密结果补齐（仅展示）
+          return {
+            ...verdict.server,
+            user: verdict.server.user || local.user,
+            startTime: local.startTime,
+            endTime: verdict.server.endTime || local.endTime,
+            authTime: local.authTime
+          }
+        }
+        return {
+          vipLevel: local.vipLevel,
+          active: false,
+          reason: verdict.reason,
+          user: local.user,
+          startTime: local.startTime,
+          endTime: local.endTime,
+          authTime: local.authTime,
+          source: verdict.source
+        }
+      }
+
+      // V2 签名码：服务端确认优先，联网异常回退本地
       if (server && !server.noServerVip) {
-        // /user/me 不返回赞助起止时间等展示字段，用本地解密结果补齐（仅展示用，判定仍以服务端为准）
         return {
           ...server,
           user: server.user || local.user,
@@ -182,7 +212,6 @@ export async function getEffectiveVip() {
           authTime: server.authTime || local.authTime
         }
       }
-      // 无 token / 服务端无记录 / 异常 → 回退本地（本地赞助码已验证有效）
       return { ...local, source: server?.noServerVip ? 'local-unsynced' : 'local' }
     } catch (_) {
       return await safeLocalVip('local')

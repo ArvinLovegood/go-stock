@@ -20,6 +20,8 @@ export function useAiAnalysis({ data, aiAnalysisTimeout, enableTools, thinkingMo
     data.name = stock
     data.code = stockCode
     data.loading = true
+    // 开启流式会话：newChatStream 事件守卫以此为准，直到收到 DONE 才关闭
+    data.aiStreaming = true
     modalShow4.value = true
     data.analysisStatus = "正在连接AI服务..."
     message.loading("ai检测中...", {
@@ -30,6 +32,7 @@ export function useAiAnalysis({ data, aiAnalysisTimeout, enableTools, thinkingMo
     //message.info("sysPromptId:"+data.sysPromptId)
     NewChatStream(stock, stockCode, data.question, data.aiConfigId, data.sysPromptId, enableTools.value,thinkingMode.value)
       .catch(err => {
+        data.aiStreaming = false
         data.loading = false
         data.analysisStatus = ""
         message.destroyAll()
@@ -41,6 +44,7 @@ export function useAiAnalysis({ data, aiAnalysisTimeout, enableTools, thinkingMo
     // 设置超时兜底（5分钟）
     aiAnalysisTimeout.value = setTimeout(() => {
       if (data.loading) {
+        data.aiStreaming = false
         data.loading = false
         data.analysisStatus = ""
         message.destroyAll()
