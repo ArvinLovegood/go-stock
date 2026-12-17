@@ -101,9 +101,9 @@
 
 ### 🎬 视频演示：AI 分析
 
-[![AI 分析演示视频封面](https://img.cdn1.vip/i/6b23b3a46385c_1797501860.webp)](https://github.com/ArvinLovegood/go-stock/blob/dev/docs/videos/AI%E5%88%86%E6%9E%90%E6%BC%94%E7%A4%BA.mp4)
+https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 
-> 点击封面观看视频（GitHub 文件页内置播放器）· 更多视频见 [docs/videos/](docs/videos/) 目录。
+> GitHub 会将上面的链接渲染为内嵌视频播放器 · 更多视频见 [docs/videos/](docs/videos/) 目录。
 
 ## 平台与兼容性
 
