@@ -101,7 +101,7 @@
 
 ### 🎬 视频演示：AI 分析
 
-![AI分析演示](docs/videos/AI分析演示.mp4)
+[▶ 观看视频：AI 分析演示（点击在 GitHub 内播放）](docs/videos/AI分析演示.mp4)
 
 > 更多视频见 [docs/videos/](docs/videos/) 目录（含 AI 分析演示 2 与 AI 助手分析示例）。
 
