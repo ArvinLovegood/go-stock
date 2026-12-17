@@ -1,5 +1,26 @@
 # 文档更新变更日志（2026.12）
 
+## 2026.12.17 README 瘦身：更新日志按月拆分
+
+- README 更新日志区块（约 350 行）整体拆分至 [docs/changelog/](./changelog/) 目录，按月一个文件（2025.01 - 2026.12 共 23 个月度文件），README 原位替换为月度索引表；README 从约 660 行减至约 338 行
+- 月度文件内容与原 README 条目一致，内部 `docs/` 相对链接已改为 `../` 指向 docs 目录
+- 「🦄 重大更新」区块从 README 移除，5 条记录（含截图）并入对应月份的更新日志（2026-03 / 2025-11 / 2025-04 / 新建 2025-01），截图相对路径改为 `../../` 指向仓库根目录
+- 「📸 功能截图」区块替换为 10 张新截图（首页看板、市场统计资讯、自选卡片/表格、个股/板块资金流向、K线分析、AI 智能体助手、资讯 AI 解读、预警通知），存于 `build/screenshot/`（home-dashboard / market-news / watchlist-cards / watchlist-table / stock-fund-flow / sector-fund-flow / kline-analysis / ai-agent / news-ai-analysis / alert-notifications.png）
+
+---
+
+## 2026.12.17 文档补齐：K线AI分析、思考过程分离、公告频道、板块K线等
+
+- **涉及文件**：
+  - [README.md](../README.md)（`👀 更新日志` 顶部新增「2026.12.14 - 2026.12.17」条目；`使用文档` 补充 2026.12 功能文档链接）
+  - [docs/2026.12新功能介绍与使用说明.md](./2026.12新功能介绍与使用说明.md)（重写：新增 K线 AI 分析、AI 思考过程分离展示、项目公告频道章节；弹幕聊天室章节改写为只读公告频道；币安章节补串行队列修复；行情章节补板块 K 线与 line-race 资金流向图；体验章节补 K线弹窗高度修复、弹出层置顶、圣诞特效）
+- **覆盖的代码变更**：
+  - 已提交：`1d3cbfe` 弹幕聊天室转只读公告频道、`5ec3e2c` 系统公告样式、`079b758` 公告面板自动滚动、`dd90a1d` CI 稳定版自动推送公告、`039d2ac` 板块/概念 Tag 涨跌幅+板块 K 线、`aa9b419` 资金流向图 line-race 风格、`4218f88` 股票代码自动链接增强、`677defa` 公告链接系统浏览器打开、`4bb0c26` 圣诞特效增强、`972386b` K线弹窗高度自适应修复，以及 v2026.12.10.2 自动交易修复（串行队列）
+  - 未提交（工作区）：`app_agent_service_chat.go` K线AI 分析流（`AskAIAnalysisStream`/`AbortKlineAI`，事件 `klineAIStream`，多任务并行）；`frontend/src/components/kline/aiAnalysisStore.js`（新增，K线AI 全局会话 store）；`StockLightweightKlineChart.vue` AI 分析抽屉与数据快照提示词；`market.vue`/`newsList.vue`/`stock.vue` 思考过程分离展示；`App.vue` 弹出层 z-index 置顶
+- **核对依据**：git log 提交说明与工作区实际 diff
+
+---
+
 ## v2026.12.10.2-release 自动交易发布修复
 
 - OKX 止盈止损监控平仓不再受手动交易开关误拦，已有持仓可在止盈止损触发时继续执行 reduce-only 市价平仓。
