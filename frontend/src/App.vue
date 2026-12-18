@@ -201,6 +201,32 @@ async function refreshEffectiveVip() {
     vipInactiveReason.value = ''
   }
 }
+
+/**
+ * VIP 过期提醒：本地赞助码已到期时弹应用内通知。
+ * 仅对「已到期」提醒（未配置赞助码/校验失败等场景不打扰）；同一次过期只提醒一次，
+ * 之后每小时复查一次，覆盖应用长期驻留期间跨过到期时间的场景；续期后自动复位标记。
+ */
+let vipExpiredNotified = false
+let vipExpiryTimer = null
+function checkVipExpiredNotice(notificationApi) {
+  GetEffectiveSponsorVip().then((res) => {
+    const reason = String(res?.reason ?? '')
+    if (res?.active || !reason.includes('已到期')) {
+      vipExpiredNotified = false
+      return
+    }
+    if (vipExpiredNotified) return
+    vipExpiredNotified = true
+    notificationApi.create({
+      title: 'VIP 权益已到期',
+      content: () => h('div', { style: { 'text-align': 'left', 'font-size': '14px', 'color': '#F98C24', 'white-space': 'pre-line' } },
+        { default: () => `${reason}\n请在「设置 → 赞助码」中更新赞助码以恢复 VIP 权益` }),
+      meta: () => h(NText, { type: 'warning' }, { default: () => 'go-stock' }),
+      duration: 0,
+    })
+  }).catch(() => {})
+}
 async function handleKlineAnalysisClick() {
   await refreshEffectiveVip()
   if (vipLevel.value < 2) {
@@ -1470,6 +1496,7 @@ setTimeout(() => {
 
 onBeforeUnmount(() => {
   marketStatusTimer.stop()
+  if (vipExpiryTimer) clearInterval(vipExpiryTimer)
   EventsOff("realtime_profit")
   EventsOff("loadingMsg")
   EventsOff("telegraph")
@@ -1752,6 +1779,10 @@ onMounted(() => {
         duration: 0,
       })
     })
+
+    // VIP 过期提醒：启动后延迟 5 秒做首次检查（避开启动加载高峰），此后每小时复查一次
+    setTimeout(() => checkVipExpiredNotice(notification), 1000 * 5)
+    vipExpiryTimer = setInterval(() => checkVipExpiredNotice(notification), 1000 * 60 * 60)
 
   }).catch(err => {
     console.error("GetConfig(onMounted) error:", err)

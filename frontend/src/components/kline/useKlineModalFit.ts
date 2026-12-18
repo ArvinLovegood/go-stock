@@ -67,10 +67,13 @@ export function useKlineModalFit(wrapRef: Ref<HTMLElement | null>, options: Klin
   const scrollable = options.scrollable === true
 
   function ratioHeight() {
-    return Math.min(KLINE_SCROLLABLE_MAX_PX, Math.max(KLINE_SCROLLABLE_MIN_PX, Math.round(winHeight.value * KLINE_SCROLLABLE_RATIO)))
+    // 每次都以当前实际软件窗口高度计算，不用挂载时缓存的旧值
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+    return Math.min(KLINE_SCROLLABLE_MAX_PX, Math.max(KLINE_SCROLLABLE_MIN_PX, Math.round(vh * KLINE_SCROLLABLE_RATIO)))
   }
 
-  const chartHeight = ref(scrollable ? ratioHeight() : Math.max(initialHeight, winHeight.value - 230))
+  // 首次渲染基准同样以当前实际窗口高度计算（attach 后会立即用实时高度重新拟合校正）
+  const chartHeight = ref(scrollable ? ratioHeight() : Math.max(initialHeight, (typeof window !== 'undefined' ? window.innerHeight : 800) - 230))
   let observer: ResizeObserver | null = null
   /** attach 调度的延迟补量定时器，detach 时统一清理 */
   let refitTimers: ReturnType<typeof setTimeout>[] = []
@@ -95,9 +98,21 @@ export function useKlineModalFit(wrapRef: Ref<HTMLElement | null>, options: Klin
     const el = wrapRef.value
     const card = cardOf(el)
     if (!card || !el) return
-    const budget = Math.round(winHeight.value * KLINE_CARD_BUDGET_RATIO)
-    const overhead = card.offsetHeight - el.offsetHeight
-    const next = Math.max(KLINE_MIN_CHART_PX, budget - overhead)
+    // 以当前实际软件窗口高度计算（不依赖挂载时缓存的 winHeight，窗口改变大小后也能立即适应）
+    const budget = Math.round(window.innerHeight * KLINE_CARD_BUDGET_RATIO)
+    // 注意：不能用 card.offsetHeight - el.offsetHeight 反推开销——
+    // 卡片被 minHeight:95vh 钉在预算值时，该差值恒等于 budget - 当前图表高度，
+    // 代回公式得 next = budget - (budget - cur) = cur，是自引用固定点，图表高度永远冻结在初始值。
+    // 改为直接测量与图表高度无关的真实开销：卡片头 + 内容区上下 padding + 边框余量
+    const header = (card.querySelector('.n-card-header') as HTMLElement | null)?.offsetHeight ?? 0
+    const content = el.parentElement
+    let pad = 0
+    if (content) {
+      const cs = getComputedStyle(content)
+      pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+    }
+    const chrome = header + pad + 2
+    const next = Math.max(KLINE_MIN_CHART_PX, budget - chrome)
     if (Math.abs(next - chartHeight.value) > 4) chartHeight.value = next
   }
 
