@@ -1,5 +1,6 @@
 import { LineStyle } from 'lightweight-charts'
 import { createVolumeProfilePrimitive, POC_COLOR } from './volumeProfilePrimitive'
+import { createChipDistPrimitive } from './chipDistPrimitive'
 import { createTDSequentialPrimitive } from './tdSequentialPrimitive'
 import { createMassZonePrimitive } from './massZonePrimitive'
 import { createSmiZonePrimitive } from './smiZonePrimitive'
@@ -37,6 +38,8 @@ export function useKlinePrimitives(deps) {
     effectiveCode,
     activeKlt,
     showVolumeProfile,
+    showChipDist,
+    getChipData,
     showTDSequential,
     showMassIndex,
     showSMI,
@@ -53,6 +56,9 @@ export function useKlinePrimitives(deps) {
   const volumeProfileBarsCache = { version: -1, data: null }
   let pocPriceLineHandle = null
   let pocTagRaf = 0
+
+  // ===== 筹码分布（分笔口径，价位档数据由 Vue 侧聚合注入） =====
+  let chipDistPrimitive = null
 
   let tdSequentialPrimitive = null
   const tdSequentialCache = { version: -1, counts: null }
@@ -155,6 +161,24 @@ export function useKlinePrimitives(deps) {
       volumeProfilePrimitive = detachSafely(volumeProfilePrimitive)
       clearPocPriceLine()
     }
+  }
+
+  // ===== 筹码分布（分笔口径） =====
+  function syncChipDistPrimitive() {
+    const series = getCandleSeries()
+    if (showChipDist.value) {
+      if (!chipDistPrimitive && series && getChipData) {
+        chipDistPrimitive = createChipDistPrimitive(series, getVolumeProfileBars, getChipData, onPocPriceChange)
+      }
+      chipDistPrimitive?.requestRedraw()
+    } else {
+      chipDistPrimitive = detachSafely(chipDistPrimitive)
+    }
+  }
+
+  /** 鼠标悬停K柱变化后请求筹码重绘（筹码统计到悬停柱为止） */
+  function requestChipDistRedraw() {
+    chipDistPrimitive?.requestRedraw()
   }
 
   // ===== 神奇九转 TD Sequential =====
@@ -418,6 +442,7 @@ export function useKlinePrimitives(deps) {
 
   function syncAllPrimitives() {
     syncVolumeProfilePrimitive()
+    syncChipDistPrimitive()
     syncTDSequentialPrimitive()
     syncMassZonePrimitive()
     syncSMIZonePrimitive()
@@ -429,6 +454,7 @@ export function useKlinePrimitives(deps) {
   function detachAllPrimitives() {
     volumeProfilePrimitive = detachSafely(volumeProfilePrimitive)
     clearPocPriceLine()
+    chipDistPrimitive = detachSafely(chipDistPrimitive)
     tdSequentialPrimitive = detachSafely(tdSequentialPrimitive)
     massZonePrimitive = detachSafely(massZonePrimitive)
     smiZonePrimitive = detachSafely(smiZonePrimitive)
@@ -439,6 +465,8 @@ export function useKlinePrimitives(deps) {
 
   return {
     syncVolumeProfilePrimitive,
+    syncChipDistPrimitive,
+    requestChipDistRedraw,
     syncTDSequentialPrimitive,
     syncMassZonePrimitive,
     syncSMIZonePrimitive,

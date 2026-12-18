@@ -1086,6 +1086,14 @@ export function GetStockMoneyTrendByDay(arg1, arg2) {
   return window['go']['main']['App']['GetStockMoneyTrendByDay'](arg1, arg2);
 }
 
+export function GetStockOrderFlow(arg1, arg2) {
+  return window['go']['main']['App']['GetStockOrderFlow'](arg1, arg2);
+}
+
+export function GetStockOrderFlowPriceDist(arg1, arg2) {
+  return window['go']['main']['App']['GetStockOrderFlowPriceDist'](arg1, arg2);
+}
+
 export function GetStockRealTimePrice(arg1) {
   return window['go']['main']['App']['GetStockRealTimePrice'](arg1);
 }

@@ -27,6 +27,8 @@ export function useKlineIndicators(deps) {
     syncBBISeries,
     syncLimitPriceLines,
     rsBenchCloseMap,
+    getOrderFlowResult,
+    getOrderFlowDerived,
     flags,
   } = deps
 
@@ -42,6 +44,7 @@ export function useKlineIndicators(deps) {
     showTEMASlope, showSMI, showSignalRatio, showWeisWave, showBias, showRS,
     showChipProfit, showMtfScore,
     showFalseBreak, showRsiSwing, showExhaustion, showDoubleReversal,
+    showOrderFlow,
   } = flags
 
   const ind = {}
@@ -76,6 +79,7 @@ export function useKlineIndicators(deps) {
     'massIndexLine', 'ulcerLine', 'coppockLine', 'smiLine', 'smiSignal',
     'signalRatioBullish', 'signalRatioBearish', 'signalRatioNet', 'weisWave',
     'bias6Line', 'bias12Line', 'bias24Line', 'rsLine', 'rsEmaLine', 'chipProfitLine', 'mtfHist',
+    'orderFlowBuy', 'orderFlowSell', 'orderFlowCum', 'orderFlowBp',
   ]
 
   function tearDownAllSubPanes() {
@@ -121,6 +125,8 @@ export function useKlineIndicators(deps) {
     getMergedRawRows,
     activeKlt,
     rsBenchCloseMap,
+    getOrderFlowResult,
+    getOrderFlowDerived,
   })
 
   function syncReversalMarkers(bars) {
@@ -191,6 +197,8 @@ export function useKlineIndicators(deps) {
     // 多周期共振仅日K（→周线）/周K（→月线）可用
     if (showMtfScore.value && (activeKlt.value === '101' || activeKlt.value === '102')) subs.push('mtfScore')
     if (showWeisWave.value) subs.push('weisWave')
+    // 订单流窗格（已有聚合数据时）：排在所有副图指标最后
+    if (showOrderFlow.value && (getOrderFlowResult()?.buckets || []).length) subs.push('orderFlow')
     if (subs.length === 0) return
 
     getChart().panes()[0]?.setStretchFactor(3)

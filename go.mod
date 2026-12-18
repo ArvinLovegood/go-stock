@@ -11,7 +11,7 @@ replace github.com/mattn/go-sqlite3 => ./third_party/mattn-sqlite3-stub
 require (
 	github.com/ABDELRAHMAN-ELRAYES/go-chunker v1.1.1
 	github.com/PuerkitoBio/goquery v1.13.0
-	github.com/bensema/gotdx v0.0.0-20261104115407-efb26be10d62
+	github.com/bensema/gotdx v0.0.0-20261214125159-0311b084efea
 	github.com/bmatcuk/doublestar/v4 v4.10.2
 	github.com/bytedance/sonic v1.15.4
 	github.com/chromedp/cdproto v0.0.0-20260922220944-a19bff23514f

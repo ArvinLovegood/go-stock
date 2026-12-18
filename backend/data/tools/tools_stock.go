@@ -907,6 +907,253 @@ func appendStockDataTools(tools []toolkit.Tool) []toolkit.Tool {
 		},
 	})
 
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetMACDeepQuote",
+			Description: "通过通达信MAC接口获取个股深度盘口与资金指标摘要：现价、涨跌幅、近日指标提示（MACD/KDJ金叉死叉、多头/空头排列、放量上攻、价量齐升等中文信号，多头✅空头⚠️标注）、封板状态（一字板/T字板/炸板/回封板等）、DDX/DDY/DDZ大单动向、5分钟/3日/5日/10日主力净额与主买净额、活跃度、连续上涨天数、年内涨停天数、量涨速、亮点数、股息率。用于盘中快速判断个股资金面与近期信号强度。字段缺失时显示'无数据'。支持一次查询多只。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"stockCode": map[string]any{
+						"type":        "string",
+						"description": "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+					},
+					"stockCodes": toolSchemaStockCodes,
+				},
+				Required: []string{"stockCode"},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetTdxVolumeProfile",
+			Description: "通过通达信接口获取个股成交分布（价位成交量分布）：各价位档位的总成交量、主买量、主卖量与占比，并标注最大量密集价位（筹码/成本密集区），同时返回最新价、今开、最高、最低、昨收等盘口快照。用于判断支撑位、压力位与主力成本区。支持一次查询多只。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"stockCode": map[string]any{
+						"type":        "string",
+						"description": "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+					},
+					"stockCodes": toolSchemaStockCodes,
+				},
+				Required: []string{"stockCode"},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetOrderFlowHeatmap",
+			Description: "获取个股订单流时段热力图统计（本地缓存，零行情请求，毫秒级返回）：最近N个交易日的「30分钟时段 × 净Delta」矩阵。连续竞价列=该时段主动买量−主动卖量（手），正值净买入、负值净卖出，用于识别主力习惯出没时段（开盘30分钟攻防、午午后发力、尾盘偷袭等）；09:25开盘与15:00收盘两列为集合竞价撮合成交额（无主动方向）；另含当日净量与当日大单净额。数据来自本地持久化缓存，若该股无缓存请提示用户先在K线图弹窗展开「订单流」窗格加载。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"stockCode": map[string]any{
+						"type":        "string",
+						"description": "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+					},
+					"days": map[string]any{
+						"type":        "integer",
+						"description": "可选，返回的交易日数，默认 10，最大 30。",
+					},
+					"stockCodes": toolSchemaStockCodes,
+				},
+				Required: []string{"stockCode"},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetTdxAuctionDetail",
+			Description: "通过通达信接口获取个股集合竞价逐笔明细：时间、价格、已成交量、未成交量、买卖方向。A股走标准协议，港美股走MAC协议。集合竞价发生在开盘前（A股9:15-9:25）和收盘前（A股14:57-15:00），用于观察竞价期间的抢筹/抛压。非竞价时段可能无数据。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"stockCode": map[string]any{
+						"type":        "string",
+						"description": "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+					},
+					"count": map[string]any{
+						"type":        "integer",
+						"description": "可选，返回的竞价明细条数，默认 30，最大 500。",
+					},
+					"stockCodes": toolSchemaStockCodes,
+				},
+				Required: []string{"stockCode"},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetMACMultiDayTickChart",
+			Description: "通过通达信MAC接口获取个股多日分时摘要：返回最近N个交易日的整体概览（昨收/今开/最高/最低/最新）与每日摘要（日期、昨收、首个/末个分时时间、分时点数、日内最高/最低、收盘价、涨跌幅）。用于快速对比近几日的盘中走势强弱与量价形态，无需逐日查询分时。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"stockCode": map[string]any{
+						"type":        "string",
+						"description": "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+					},
+					"days": map[string]any{
+						"type":        "integer",
+						"description": "可选，返回的交易日数，默认 2，最大 10。",
+					},
+					"stockCodes": toolSchemaStockCodes,
+				},
+				Required: []string{"stockCode"},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetICFQSDailyReview",
+			Description: "通过通达信ICFQS接口获取每日复盘数据表格（含涨停/跌停/连板、板块轮动、市场情绪等复盘内容，具体列以接口返回为准）。date 不传时自动取最新可用复盘日期。用于盘后复盘与次日预案制定。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"date": map[string]any{
+						"type":        "string",
+						"description": "可选，复盘日期，格式 YYYYMMDD 或 YYYY-MM-DD。留空时自动取最新可用日期。",
+					},
+					"reviewType": map[string]any{
+						"type":        "string",
+						"description": "可选，复盘类型编号文本（服务端约定，默认 jrpm=今日复盘）。",
+					},
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "可选，返回条数，默认 10，最大 200。",
+					},
+				},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetTopicList",
+			Description: "通过通达信ICFQS接口分页获取主题（题材）列表，可按分类与市场编码筛选。用于浏览当前市场有哪些题材主题，获取主题代码后可配合 GetTopicDetail / GetTopicStocks / GetTopicKLine 深入分析。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"category": map[string]any{
+						"type":        "string",
+						"description": "可选，主题分类文本，留空返回全部。",
+					},
+					"setcode": map[string]any{
+						"type":        "string",
+						"description": "可选，市场/分类编码，留空返回全部。",
+					},
+					"page": map[string]any{
+						"type":        "integer",
+						"description": "可选，页码，默认 1。",
+					},
+				},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "SearchTopic",
+			Description: "通过通达信ICFQS接口按关键词搜索主题（题材），返回主题代码、名称等信息。用于把热点关键词（如 固态电池、低空经济）映射到主题代码，再配合 GetTopicDetail / GetTopicStocks 查看成分股。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"keyword": map[string]any{
+						"type":        "string",
+						"description": "主题搜索关键词，如：固态电池、低空经济。",
+					},
+				},
+				Required: []string{"keyword"},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetTopicDetail",
+			Description: "通过通达信ICFQS接口查询指定主题（题材）的详情信息。主题代码可先通过 SearchTopic / GetTopicList 获取。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"code": map[string]any{
+						"type":        "string",
+						"description": "主题代码，如 880904。",
+					},
+					"setcode": map[string]any{
+						"type":        "string",
+						"description": "可选，市场/分类编码，默认 2。",
+					},
+				},
+				Required: []string{"code"},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetTopicEvents",
+			Description: "通过通达信ICFQS接口获取题材事件列表（事件日期、主题、事件描述等），用于了解近期驱动题材的事件催化与时间线。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "可选，展示条数，默认 20，最大 200。",
+					},
+				},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
+			Name:        "GetTdxGoodsQuotesList",
+			Description: "通过通达信扩展行情接口获取商品现货（贵金属/能源/外汇/国际期货等）排序行情列表：代码、最新价、涨跌幅、今开、最高、最低、昨收、成交量、成交额。用于查看黄金白银等贵金属、原油等大宗商品现货价格。常用 market 值：46=上海黄金（贵金属）、28/29/30=郑商所/大商所/上期所期货、16/17/18=COMEX/NYMEX/CBOT外盘期货、60=期货主力合约、10=基础外汇、12=国际指数。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"market": map[string]any{
+						"type":        "integer",
+						"description": "可选，扩展市场类别编号，默认 0（按库默认）。常用：46=上海黄金贵金属、28=郑商所、29=大商所、30=上期所、60=期货主力、16=COMEX、17=NYMEX、18=CBOT、10=基础外汇。",
+					},
+					"start": map[string]any{
+						"type":        "integer",
+						"description": "可选，起始偏移条数（分页），默认 0。",
+					},
+					"count": map[string]any{
+						"type":        "integer",
+						"description": "可选，返回条数，默认 20，最大 50。",
+					},
+					"sortType": map[string]any{
+						"type":        "integer",
+						"description": "可选，排序字段编号（服务端约定），默认 0。",
+					},
+					"reverse": map[string]any{
+						"type":        "boolean",
+						"description": "可选，是否降序排列，默认 false（升序）。",
+					},
+				},
+			},
+		},
+	})
+
 	//tools = append(tools, Tool{
 	//	Type: "function",
 	//	Function: ToolFunction{

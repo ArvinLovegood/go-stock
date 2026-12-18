@@ -7,6 +7,9 @@ const props = defineProps({
   darkTheme: { type: Boolean, default: false },
   isCrypto: { type: Boolean, default: false },
   showChipButton: { type: Boolean, default: false },
+  showChipDistButton: { type: Boolean, default: false },
+  /** 订单流窗格开关入口（仅 A 股显示，由父组件按代码判定） */
+  showOrderFlowButton: { type: Boolean, default: false },
   indicatorTips: { type: Object, required: true },
   /** 所有 show* 开关的只读快照对象，如 { ma: showMA.value, ... } */
   states: { type: Object, required: true },
@@ -118,6 +121,8 @@ const sections = computed(() => [
       { key: 'buySell', label: '买卖点', tipKey: 'buySell', compound: 'buySell' },
       { key: 'weisWave', label: 'WWave', tipKey: 'weisWave' },
       { key: 'chipProfit', label: '获利盘', tipKey: 'chipProfit' },
+      { key: 'orderFlow', label: '订单流', tipKey: 'orderFlow', visible: props.showOrderFlowButton },
+      { key: 'chipDist', label: '筹码', tipKey: 'chipDist', visible: props.showChipDistButton },
     ],
   },
   {

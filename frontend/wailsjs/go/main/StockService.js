@@ -166,6 +166,14 @@ export function GetStockMinutePriceLineData(arg1, arg2) {
   return window['go']['main']['StockService']['GetStockMinutePriceLineData'](arg1, arg2);
 }
 
+export function GetStockOrderFlow(arg1, arg2) {
+  return window['go']['main']['StockService']['GetStockOrderFlow'](arg1, arg2);
+}
+
+export function GetStockOrderFlowPriceDist(arg1, arg2) {
+  return window['go']['main']['StockService']['GetStockOrderFlowPriceDist'](arg1, arg2);
+}
+
 export function GetStockRealTimePrice(arg1) {
   return window['go']['main']['StockService']['GetStockRealTimePrice'](arg1);
 }

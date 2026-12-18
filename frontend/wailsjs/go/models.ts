@@ -3911,6 +3911,147 @@ export namespace data {
 		    return a;
 		}
 	}
+	export class StockOrderFlowMinute {
+	    time: string;
+	    buyVol: number;
+	    sellVol: number;
+	    delta: number;
+	    cumDelta: number;
+	    amount: number;
+	    tickCount: number;
+	    bigBuyCount: number;
+	    bigSellCount: number;
+	    bigBuyAmount: number;
+	    bigSellAmount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new StockOrderFlowMinute(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = source["time"];
+	        this.buyVol = source["buyVol"];
+	        this.sellVol = source["sellVol"];
+	        this.delta = source["delta"];
+	        this.cumDelta = source["cumDelta"];
+	        this.amount = source["amount"];
+	        this.tickCount = source["tickCount"];
+	        this.bigBuyCount = source["bigBuyCount"];
+	        this.bigSellCount = source["bigSellCount"];
+	        this.bigBuyAmount = source["bigBuyAmount"];
+	        this.bigSellAmount = source["bigSellAmount"];
+	    }
+	}
+	export class StockOrderFlowPriceLevel {
+	    price: number;
+	    buyVol: number;
+	    sellVol: number;
+	    amount: number;
+	    tickCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new StockOrderFlowPriceLevel(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.price = source["price"];
+	        this.buyVol = source["buyVol"];
+	        this.sellVol = source["sellVol"];
+	        this.amount = source["amount"];
+	        this.tickCount = source["tickCount"];
+	    }
+	}
+	export class StockOrderFlowPriceDistResult {
+	    code: string;
+	    tradeDate: string;
+	    buyTotalVol: number;
+	    sellTotalVol: number;
+	    totalAmount: number;
+	    levels: StockOrderFlowPriceLevel[];
+	
+	    static createFrom(source: any = {}) {
+	        return new StockOrderFlowPriceDistResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.tradeDate = source["tradeDate"];
+	        this.buyTotalVol = source["buyTotalVol"];
+	        this.sellTotalVol = source["sellTotalVol"];
+	        this.totalAmount = source["totalAmount"];
+	        this.levels = this.convertValues(source["levels"], StockOrderFlowPriceLevel);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class StockOrderFlowResult {
+	    code: string;
+	    name: string;
+	    tradeDate: string;
+	    buyTotal: number;
+	    sellTotal: number;
+	    bigBuyTotal: number;
+	    bigSellTotal: number;
+	    bigBuyAmount: number;
+	    bigSellAmount: number;
+	    minutes: StockOrderFlowMinute[];
+	
+	    static createFrom(source: any = {}) {
+	        return new StockOrderFlowResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.tradeDate = source["tradeDate"];
+	        this.buyTotal = source["buyTotal"];
+	        this.sellTotal = source["sellTotal"];
+	        this.bigBuyTotal = source["bigBuyTotal"];
+	        this.bigSellTotal = source["bigSellTotal"];
+	        this.bigBuyAmount = source["bigBuyAmount"];
+	        this.bigSellAmount = source["bigSellAmount"];
+	        this.minutes = this.convertValues(source["minutes"], StockOrderFlowMinute);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class TdxFinanceInfo {
 	    market: number;
 	    code: string;

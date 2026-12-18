@@ -87,6 +87,10 @@ export function GetStockList(arg1:string):Promise<Array<data.StockBasic>>;
 
 export function GetStockMinutePriceLineData(arg1:string,arg2:string):Promise<Record<string, any>>;
 
+export function GetStockOrderFlow(arg1:string,arg2:string):Promise<data.StockOrderFlowResult>;
+
+export function GetStockOrderFlowPriceDist(arg1:string,arg2:string):Promise<data.StockOrderFlowPriceDistResult>;
+
 export function GetStockRealTimePrice(arg1:string):Promise<Record<string, any>>;
 
 export function GetStocksRealtimeQuotes(arg1:Array<string>):Promise<Array<main.StockRealtimeQuote>>;

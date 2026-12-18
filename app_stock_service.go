@@ -526,6 +526,19 @@ func (s *StockService) GetHistoryTdxTransactionData(stockCode, tradeDate string)
 	return tdxapi.NewTdxKLineApi().GetHistoryTransactionDataAuto(stockCode, tradeDate, false)
 }
 
+// GetStockOrderFlow 获取 A 股订单流聚合数据（分钟 Delta / 累积 Delta / 大单统计）。
+// stockCode 支持 600519 / 600519.SH 等格式；tradeDate 为空取当日，历史日期格式 "YYYY-MM-DD"。
+// 仅支持 A 股（gb_/hk_/us_ 前缀代码返回错误）；逐笔聚合在后端完成，前端只收聚合结果。
+func (s *StockService) GetStockOrderFlow(stockCode, tradeDate string) (*data.StockOrderFlowResult, error) {
+	return tdxapi.NewTdxKLineApi().GetStockOrderFlow(stockCode, tradeDate)
+}
+
+// GetStockOrderFlowPriceDist 获取 A 股某交易日价位档成交分布（筹码分布数据源）。
+// tradeDate 为空取当日（实时逐笔），历史日期 "YYYY-MM-DD"（落库缓存）；仅支持 A 股。
+func (s *StockService) GetStockOrderFlowPriceDist(stockCode, tradeDate string) (*data.StockOrderFlowPriceDistResult, error) {
+	return tdxapi.NewTdxKLineApi().GetStockOrderFlowPriceDist(stockCode, tradeDate)
+}
+
 // RefreshHistoryTdxTransactionData 强制刷新历史分笔成交：跳过缓存直接走 gotdx 拉取，并刷新缓存。
 func (s *StockService) RefreshHistoryTdxTransactionData(stockCode, tradeDate string) *[]data.TdxTransactionData {
 	return tdxapi.NewTdxKLineApi().GetHistoryTransactionDataAuto(stockCode, tradeDate, true)

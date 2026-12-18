@@ -1,14 +1,15 @@
 // 副图指标分派组 B（Aroon/CMO/FI/振幅/AO/AD/TRIX/TEMA斜率/ROC/CHOP/ElderRay/Chaikin/质量指数/Ulcer/Coppock/SMI/信号比/BIAS/RS/筹码/MFT/WeisWave）（从 useKlineIndicators.js 拆分，通过 ctx 注入共享状态；公共 API 由上层统一导出）
-import { HistogramSeries, LineSeries } from 'lightweight-charts'
+import { HistogramSeries, LineSeries, createSeriesMarkers } from 'lightweight-charts'
 import { smaValues, emaFinite, emaLeadingNull, bollingerBands, obvValues, macdBundle, kdjBundle, rsiBundle, atrValues, vwapValues, mfiValues, kamaValues, keltnerChannelValues, supertrendValues, ichimokuValues, cciValues, ttmSqueezeValues, sarValues, donchianChannelValues, adxValues, williamsRValues, stochRsiValues, cmfValues, aroonValues, cmoValues, forceIndexValues, pivotPointsValues, demaValues, zigzagValues, satsValues, alligatorValues, aoValues, hullMaValues, adValues, trixValues, rocValues, chopValues, elderRayValues, chaikinOscValues, vwapBandsValues, massIndexValues, ulcerIndexValues, coppockValues, temaValues, smiValues, trixSlopeValues, temaSlopeBundle, weisWaveValues, biasValues, rsValues } from '../calc'
 import { extractOHLCV } from '../bars'
 import { profitRatioSeries } from '../chip'
 import { mtfScoreBundle } from '../multiTimeframe'
 import { massAdaptiveThresholds } from '../massZonePrimitive'
 import { extractYmdDatePart } from '../time'
+import { CLR_RISE, CLR_FALL } from '../constants'
 
 export function createSubPaneDispatchB(ctx) {
-  const { ind, toLineData, subLineOpts, getChart, getMergedRawRows, activeKlt, rsBenchCloseMap } = ctx
+  const { ind, toLineData, subLineOpts, getChart, getMergedRawRows, activeKlt, rsBenchCloseMap, getOrderFlowResult, getOrderFlowDerived } = ctx
 
   function dispatchSubPaneB(key, paneIdx, times, closes, highs, lows, vols, days) {
   if (key === 'aroon') {
@@ -753,6 +754,86 @@ export function createSubPaneDispatchB(ctx) {
       })
     }
     ind.mtfHist.setData(mtfData)
+  } else if (key === 'orderFlow') {
+    // 订单流（TradingView 式双向柱 + CumDelta 线 + 衍生指标）：与主图共用 X 轴的子窗格。
+    // 上柱=主动买入量（红），下柱=主动卖出量（绿，取负值向下画围绕零轴），净 Delta 由两柱高度差自然呈现。
+    // 窗格纵向分区：双向柱(5%~58%) / CumDelta(62%~72%) / 买压(74%~98%)
+    const buckets = getOrderFlowResult()?.buckets || []
+    const derived = getOrderFlowDerived ? getOrderFlowDerived() : null
+    ind.orderFlowBuy = getChart().addSeries(
+      HistogramSeries,
+      { title: '买量', base: 0, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price', precision: 0, minMove: 1 } },
+      paneIdx,
+    )
+    ind.orderFlowSell = getChart().addSeries(
+      HistogramSeries,
+      { title: '卖量', base: 0, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price', precision: 0, minMove: 1 } },
+      paneIdx,
+    )
+    // 双向柱共享窗格默认价格刻度
+    ind.orderFlowBuy.priceScale().applyOptions({ scaleMargins: { top: 0.05, bottom: 0.42 } })
+    ind.orderFlowSell.priceScale().applyOptions({ scaleMargins: { top: 0.05, bottom: 0.42 } })
+    ind.orderFlowCum = getChart().addSeries(
+      LineSeries,
+      {
+        title: 'CumDelta',
+        color: '#f59e0b',
+        lineWidth: 2,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        priceFormat: { type: 'price', precision: 0, minMove: 1 },
+        priceScaleId: 'cum',
+      },
+      paneIdx,
+    )
+    ind.orderFlowCum.priceScale().applyOptions({ scaleMargins: { top: 0.62, bottom: 0.28 } })
+    // 买压线：滚动窗口主动买占比（0~100%），独立量纲叠加在窗格底部（开关可关）
+    if (!derived || derived.bp) {
+      ind.orderFlowBp = getChart().addSeries(
+        LineSeries,
+        {
+          title: '买压',
+          color: '#38bdf8',
+          lineWidth: 1,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          priceFormat: { type: 'price', precision: 0, minMove: 1 },
+          priceScaleId: 'bp',
+        },
+        paneIdx,
+      )
+      ind.orderFlowBp.priceScale().applyOptions({ scaleMargins: { top: 0.74, bottom: 0.02 } })
+    }
+    const buyData = []
+    const sellData = []
+    const cumData = []
+    const bpData = []
+    const markers = []
+    for (const b of buckets) {
+      if (b.time == null) continue
+      // 全零 bar 跳过避免占位
+      if (b.buyVol > 0) buyData.push({ time: b.time, value: b.buyVol, color: CLR_RISE })
+      if (b.sellVol > 0) sellData.push({ time: b.time, value: -b.sellVol, color: CLR_FALL })
+      cumData.push({ time: b.time, value: b.cumDelta })
+      if (b.buyPressure != null && Number.isFinite(b.buyPressure)) bpData.push({ time: b.time, value: b.buyPressure })
+      // 大单脉冲：圆点标记（红=大买单脉冲 零轴上方，绿=大卖单脉冲 零轴下方）
+      if ((!derived || derived.burst) && b.burst === 1) markers.push({ time: b.time, position: 'aboveBar', shape: 'circle', color: CLR_RISE, text: '脉冲' })
+      else if ((!derived || derived.burst) && b.burst === -1) markers.push({ time: b.time, position: 'belowBar', shape: 'circle', color: CLR_FALL, text: '脉冲' })
+      // 吸收探测：箭头标记（琥珀↑=卖压被承接吸收（看涨），紫↓=买盘被抛压吸收（看跌）），文字带强度百分比
+      if ((!derived || derived.absorption) && b.absorption === 1) markers.push({ time: b.time, position: 'belowBar', shape: 'arrowUp', color: '#f59e0b', text: `吸收${b.absorptionStrength != null ? b.absorptionStrength + '%' : ''}` })
+      else if ((!derived || derived.absorption) && b.absorption === -1) markers.push({ time: b.time, position: 'aboveBar', shape: 'arrowDown', color: '#a855f7', text: `吸收${b.absorptionStrength != null ? b.absorptionStrength + '%' : ''}` })
+      // 买卖失衡（对角3:1）：方块标记（红=买失衡，绿=卖失衡）
+      if ((!derived || derived.imbalance) && b.imbalance === 1) markers.push({ time: b.time, position: 'aboveBar', shape: 'square', color: CLR_RISE, text: '失衡' })
+      else if ((!derived || derived.imbalance) && b.imbalance === -1) markers.push({ time: b.time, position: 'belowBar', shape: 'square', color: CLR_FALL, text: '失衡' })
+      // Delta 背离：粉↓=顶背离（价新高但窗口内净卖），青↑=底背离（价新低但窗口内净买）
+      if ((!derived || derived.divergence) && b.divergence === -1) markers.push({ time: b.time, position: 'aboveBar', shape: 'arrowDown', color: '#ec4899', text: '顶背' })
+      else if ((!derived || derived.divergence) && b.divergence === 1) markers.push({ time: b.time, position: 'belowBar', shape: 'arrowUp', color: '#22d3ee', text: '底背' })
+    }
+    ind.orderFlowBuy.setData(buyData)
+    ind.orderFlowSell.setData(sellData)
+    ind.orderFlowCum.setData(cumData)
+    if (ind.orderFlowBp) ind.orderFlowBp.setData(bpData)
+    if (markers.length) createSeriesMarkers(ind.orderFlowCum, markers)
   }
   }
   return dispatchSubPaneB
