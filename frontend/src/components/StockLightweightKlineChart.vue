@@ -3458,7 +3458,8 @@ async function loadChipDist() {
   chipDistInFlight = true
   const seq = ++chipDistReqSeq
   const today = formatYmdCompactShanghai(Date.now())
-  const missing = dateList.filter(d => d >= today || chipDistDayCache.get(`${code}|${d}`) === undefined)
+  // 缺失日期倒序（最新交易日优先）：近端价位分布先缓存先渲染（每批到达 version++ 触发重算）
+  const missing = dateList.filter(d => d >= today || chipDistDayCache.get(`${code}|${d}`) === undefined).reverse()
   if (!missing.length) {
     chipDistLastSig = sig
     chipDistLastFetchAt = Date.now()
@@ -3828,12 +3829,29 @@ async function loadOrderFlow() {
   orderFlowError.value = ''
   try {
     // 历史日期逐笔不可变走前端内存缓存+后端数据库缓存，只拉缺失日期；当日数据始终实时拉取保证盘中刷新。
-    // 首次覆盖全量日期时可能上百个请求，分批并发（每批8个）避免请求风暴打爆通达信连接
+    // 首次覆盖全量日期时可能上百个请求，分批并发（每批8个）避免请求风暴打爆通达信连接。
+    // 缺失日期倒序（最新交易日优先）：近端数据先缓存先渲染，用户最关心的近期行为最先可见
     const today = formatYmdCompactShanghai(Date.now())
-    const missing = windowDates.filter(d => d >= today || !orderFlowDayCache.has(`${code}|${d}`))
+    const missing = windowDates.filter(d => d >= today || !orderFlowDayCache.has(`${code}|${d}`)).reverse()
     const fetched = new Map()
     const BATCH = 8
     let todayMinutes = null
+    // 渐进渲染：从内存缓存+已到达批次收集分钟行聚合，最新数据先到先画
+    const renderPartial = () => {
+      const minuteRows = []
+      for (const d of windowDates) {
+        const minutes = d < today ? orderFlowDayCache.get(`${code}|${d}`) : fetched.get(d)
+        if (!minutes || !minutes.length) continue
+        for (const m of minutes) minuteRows.push({ date: d, ...m })
+      }
+      if (!minuteRows.length) return false
+      minuteRows.sort((x, y) => `${x.date} ${x.time}`.localeCompare(`${y.date} ${y.time}`))
+      const buckets = orderFlowAggregateByPeriod(minuteRows)
+      orderFlowResult.value = { code, buckets }
+      checkOrderFlowAlert(code, buckets)
+      syncIndicators()
+      return true
+    }
     for (let i = 0; i < missing.length; i += BATCH) {
       const chunk = missing.slice(i, i + BATCH)
       const replies = await Promise.all(chunk.map(d => GetStockOrderFlow(code, d).catch(() => null)))
@@ -3846,31 +3864,16 @@ async function loadOrderFlow() {
         else if (minutes && minutes.length) todayMinutes = minutes
       }
       orderFlowTodayMinutes.value = todayMinutes
+      renderPartial()
     }
     if (seq !== orderFlowReqSeq || !showOrderFlow.value) return
     orderFlowLastSig = sig
     orderFlowLastFetchAt = Date.now()
-    const minuteRows = []
-    for (const d of windowDates) {
-      const minutes = d < today ? orderFlowDayCache.get(`${code}|${d}`) : fetched.get(d)
-      if (!minutes || !minutes.length) continue
-      for (const m of minutes) minuteRows.push({ date: d, ...m })
-    }
-    if (!minuteRows.length) {
+    if (!renderPartial()) {
       orderFlowResult.value = null
       orderFlowError.value = '暂无订单流数据（非交易日、超出逐笔历史保留范围或该代码无逐笔成交）'
       return
     }
-    minuteRows.sort((x, y) => `${x.date} ${x.time}`.localeCompare(`${y.date} ${y.time}`))
-    const buckets = orderFlowAggregateByPeriod(minuteRows)
-    orderFlowResult.value = {
-      code,
-      buckets,
-    }
-    // 最新柱出现新信号时提示音提醒（音开时）
-    checkOrderFlowAlert(code, buckets)
-    // 重建副图窗格：订单流 series 从 orderFlowResult 读桶数据
-    syncIndicators()
   } catch (e) {
     if (seq !== orderFlowReqSeq) return
     orderFlowResult.value = null
