@@ -3557,15 +3557,6 @@ const orderFlowSummary = computed(() => {
   }
 })
 
-/** "HH:MM" + 交易日 → UTCTimestamp（北京时间 +08:00），时间轴按分钟展示 */
-function orderFlowMinuteToTime(timeStr, tradeDate) {
-  const m = String(timeStr || '').match(/^(\d{1,2}):(\d{2})/)
-  if (!m) return null
-  const day = String(tradeDate || '').trim() || formatYmdCompactShanghai(Date.now())
-  const ms = Date.parse(`${day}T${m[1].padStart(2, '0')}:${m[2]}:00+08:00`)
-  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null
-}
-
 function toggleOrderFlow() {
   showOrderFlow.value = !showOrderFlow.value
   try { localStorage.setItem('kline-orderflow-show', showOrderFlow.value ? '1' : '0') } catch {}
@@ -3662,7 +3653,11 @@ function orderFlowAggregateByPeriod(minuteRows) {
     const key = periodMin > 0 ? (timePart ? datePart + ' ' + timePart : '') : orderFlowBucketKeyOfDate(datePart)
     if (!key || bucketByKey.has(key)) continue
     const b = {
-      key, time: orderFlowMinuteToTime(timePart || '00:00', datePart),
+      // 桶时间必须与主图K线 bar 时间完全一致（同一 toChartTime 转换）：
+      // 日K等纯日期 bar 落在北京 12:00（见 eastMoneyKlineFieldToUnixSeconds 的 T12:00 约定），
+      // 若用 00:00 会与 bar 相隔 12h，时间轴每根K线多出一个时间点，逻辑索引整体偏移，
+      // 导致 VPVR/筹码等按「逻辑索引==bars下标」取可见区间的 primitive 全部取空（直方图消失）
+      key, time: toChartTime(r.day),
       datePart, timePart,
       close: Number(r.close) || 0,
       buyVol: 0, sellVol: 0, bigBuyCount: 0, bigSellCount: 0, bigBuyAmount: 0, bigSellAmount: 0, amount: 0,
