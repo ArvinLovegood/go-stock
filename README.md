@@ -53,11 +53,14 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 | --- | --- | --- |
 | Windows x64 | `go-stock-windows-amd64.exe` / `.zip` | 主流 64 位 Windows 直接运行，开箱即用 |
 | Windows ARM64 | `go-stock-windows-arm64.exe` / `.zip` | Surface 等高通/ARM 设备 |
-| Linux | `go-stock-linux-amd64.zip` / `go-stock-linux-arm64.zip` | 解压后运行，如无法执行先 `chmod +x go-stock-linux-*` |
+| Linux x64 | `go-stock-linux-amd64.zip` | 主流 64 位发行版（Ubuntu 22.04+/Debian 12+/Fedora 等验证通过） |
+| Linux ARM64 | `go-stock-linux-arm64.zip` | 飞腾/鲲鹏等国产 ARM 平台或树莓派类设备 |
 | macOS Apple Silicon | `go-stock-darwin-arm64.zip` | M 系列芯片 |
 | macOS Intel | `go-stock-darwin-intel.zip` | Intel 芯片 |
 | macOS 双架构 | `go-stock-darwin-universal.zip` | 通用二进制，体积较大，不确定芯片型号时选这个 |
 
+> 💡 **Linux 运行提示**：解压后先执行 `chmod +x go-stock-linux-*` 赋予可执行权限；Wails 桌面端依赖 GTK 与 WebKit 运行库，缺少时按发行版安装（Ubuntu/Debian: `sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0`，Fedora: `sudo dnf install gtk3 webkit2gtk4.1`）。系统依赖与分发的完整说明见 [Linux 构建指南](docs/BUILD_LINUX.md)。
+>
 > 💡 **macOS 首次运行提示**：程序未做公证，首次打开若提示"无法验证开发者"，请到「系统设置 → 隐私与安全性」点击「仍要打开」，或执行 `xattr -d com.apple.quarantine ./go-stock-darwin-*` 后再运行。
 >
 > 💡 **版本选择**：请优先使用最新 Release（当前 `v2026.12.19.3-release`）；dev 分支每日构建更新，但稳定性以 Release 为准。
