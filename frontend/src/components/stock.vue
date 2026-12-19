@@ -535,45 +535,44 @@ const allTableColumns = [
     }
   },
   {
-    title: '操作', key: 'actions', width: 540, fixed: 'right',
+    title: '操作', key: 'actions', width: 350, fixed: 'right',
     render(row) {
+      // 常用操作外置（盘面查看 + 分组管理），低频操作收纳进「更多」下拉，与卡片视图同思路
       const btns = [
         h(NButton, { size: 'tiny', type: 'primary', secondary: true, onClick: () => showLightweightKline(row['股票代码'], row['股票名称']) }, { default: () => '多周期' }),
-        h(NButton, { size: 'tiny', type: 'error', secondary: true, style: 'margin-left:4px;', onClick: () => showK(row['股票代码'], row['股票名称']) }, { default: () => '日K' }),
         h(NButton, { size: 'tiny', type: 'error', secondary: true, style: 'margin-left:4px;', onClick: () => showFenshi(row['股票代码'], row['股票名称'], row.changePercent) }, { default: () => '分时' }),
-        h(NButton, { size: 'tiny', type: 'info', secondary: true, style: 'margin-left:4px;', onClick: () => showTransactionDetail(row['股票代码'], row['股票名称']) }, { default: () => '成交明细' })
+        h(NButton, { size: 'tiny', type: 'info', secondary: true, style: 'margin-left:4px;', onClick: () => showTransactionDetail(row['股票代码'], row['股票名称']) }, { default: () => '成交明细' }),
       ]
-      if (row['买一报价'] > 0) {
-        btns.push(h(NButton, { size: 'tiny', type: 'error', secondary: true, style: 'margin-left:4px;', onClick: () => showMoney(row['股票代码'], row['股票名称']) }, { default: () => '资金' }))
-      }
-      btns.push(h(NButton, { size: 'tiny', type: 'success', secondary: true, style: 'margin-left:4px;', onClick: () => search(row['股票代码'], row['股票名称']) }, { default: () => '详情' }))
-      if (row['买一报价'] > 0) {
-        btns.push(h(NButton, { size: 'tiny', type: 'success', secondary: true, style: 'margin-left:4px;', onClick: () => searchNotice(row['股票代码']) }, { default: () => '公告' }))
-        btns.push(h(NButton, { size: 'tiny', type: 'success', secondary: true, style: 'margin-left:4px;', onClick: () => searchStockReport(row['股票代码']) }, { default: () => '研报' }))
-      }
-      btns.push(h(NButton, { size: 'tiny', type: 'warning', secondary: true, style: 'margin-left:4px;', onClick: () => setStock(row['股票代码'], row['股票名称']) }, { default: () => '成本' }))
       if (data.openAiEnable) {
         btns.push(h(NButton, { size: 'tiny', type: 'warning', secondary: true, style: 'margin-left:4px;', onClick: () => aiCheckStock(row['股票名称'], row['股票代码']) }, { default: () => 'AI分析' }))
       }
-      // 设置分组下拉：复用统一的 options/renderLabel/onSelect，支持新建分组 + 切换（加入/移出）
-      btns.push(h(NDropdown, {
-        trigger: 'click', options: setGroupOptions.value,
-        menuProps: () => ({ style: 'max-height:300px; overflow-y:auto;' }),
-        renderLabel: (option) => renderSetGroupLabel(option, row['股票代码']),
-        onSelect: (groupId) => handleSetGroupSelect(groupId, row['股票代码'], row['股票名称'])
-      }, {
-        default: () => h(NButton, { size: 'tiny', type: 'warning', tertiary: true, style: 'margin-left:4px;' }, { default: () => '设置分组' })
-      }))
-      // 设置概念下拉：与设置分组一致，支持新建概念 + 切换（加入/移出），概念不产生页签
-      btns.push(h(NDropdown, {
-        trigger: 'click', options: setConceptOptions.value,
-        menuProps: () => ({ style: 'max-height:300px; overflow-y:auto;' }),
-        renderLabel: (option) => renderSetConceptLabel(option, row['股票代码']),
-        onSelect: (conceptId) => handleSetConceptSelect(conceptId, row['股票代码'], row['股票名称'])
-      }, {
-        default: () => h(NButton, { size: 'tiny', type: 'info', tertiary: true, style: 'margin-left:4px;' }, { default: () => '设置概念' })
-      }))
-      btns.push(h(NButton, { size: 'tiny', type: 'error', tertiary: true, style: 'margin-left:4px;', onClick: () => removeMonitor(row['股票代码'], row['股票名称'], row.key) }, { default: () => '取消关注' }))
+      btns.push(
+        // 设置分组下拉：复用统一的 options/renderLabel/onSelect，支持新建分组 + 切换（加入/移出）
+        h(NDropdown, {
+          trigger: 'click', options: setGroupOptions.value,
+          menuProps: () => ({ style: 'max-height:300px; overflow-y:auto;' }),
+          renderLabel: (option) => renderSetGroupLabel(option, row['股票代码']),
+          onSelect: (groupId) => handleSetGroupSelect(groupId, row['股票代码'], row['股票名称'])
+        }, {
+          default: () => h(NButton, { size: 'tiny', type: 'warning', tertiary: true, style: 'margin-left:4px;' }, { default: () => '分组' })
+        }),
+        // 设置概念下拉：与设置分组一致，支持新建概念 + 切换（加入/移出），概念不产生页签
+        h(NDropdown, {
+          trigger: 'click', options: setConceptOptions.value,
+          menuProps: () => ({ style: 'max-height:300px; overflow-y:auto;' }),
+          renderLabel: (option) => renderSetConceptLabel(option, row['股票代码']),
+          onSelect: (conceptId) => handleSetConceptSelect(conceptId, row['股票代码'], row['股票名称'])
+        }, {
+          default: () => h(NButton, { size: 'tiny', type: 'info', tertiary: true, style: 'margin-left:4px;' }, { default: () => '概念' })
+        }),
+        h(NDropdown, {
+          trigger: 'click', options: getRowMoreOptions(row),
+          menuProps: () => ({ style: 'max-height:300px; overflow-y:auto;' }),
+          onSelect: (key) => handleMoreSelect(key, row)
+        }, {
+          default: () => h(NButton, { size: 'tiny', quaternary: true, style: 'margin-left:4px;' }, { default: () => '更多▾' })
+        })
+      )
       return h('div', { style: 'display:flex; flex-wrap:wrap; gap:4px; align-items:center;' }, btns)
     }
   }
@@ -1123,20 +1122,21 @@ function updateDataBatch(items) {
 const stockUpdateQueue = new Map()
 let stockUpdateFrame = 0
 
-// 卡片「更多」菜单：低频操作收纳，保持主操作行简洁
-function getMoreOptions(result) {
-  const isA = result['买一报价'] > 0
+// 表格操作列「更多」菜单：常用按钮（多周期/日K/分时/成交明细/分组/概念）外置，低频操作收纳
+function getRowMoreOptions(row, withGroup = false) {
+  const isA = row['买一报价'] > 0
   const opts = []
   if (isA) opts.push({ label: '资金', key: 'money' })
-  opts.push({ label: '成交明细', key: 'transaction' })
+  opts.push({ label: '详情', key: 'detail' })
+  opts.push({ label: '日K', key: 'dayk' })
   if (isA) {
     opts.push({ label: '公告', key: 'notice' })
     opts.push({ label: '研报', key: 'report' })
   }
+  opts.push({ label: '成本', key: 'cost' })
   opts.push({ type: 'divider', key: 'd1' })
-  if (data.openAiEnable) opts.push({ label: 'AI分析', key: 'ai' })
   opts.push({ label: '取消关注', key: 'unfollow', props: { style: { color: '#E88080' } } })
-  opts.push({ label: '移出分组', key: 'removeGroup', props: { style: { color: '#E88080' } } })
+  if (withGroup) opts.push({ label: '移出分组', key: 'removeGroup', props: { style: { color: '#E88080' } } })
   return opts
 }
 
@@ -1147,17 +1147,20 @@ function handleMoreSelect(key, result, groupId) {
     case 'money':
       showMoney(code, name)
       break
-    case 'transaction':
-      showTransactionDetail(code, name)
+    case 'detail':
+      search(code, name)
+      break
+    case 'dayk':
+      showK(code, name)
+      break
+    case 'cost':
+      setStock(code, name)
       break
     case 'notice':
       searchNotice(code)
       break
     case 'report':
       searchStockReport(code)
-      break
-    case 'ai':
-      aiCheckStock(name, code)
       break
     case 'unfollow':
       removeMonitor(code, name, result.key)
@@ -1890,11 +1893,11 @@ watch(modalShow6, (newVal) => {
             <template #action>
               <n-flex justify="space-between" align="center" :size="4">
                 <n-flex :size="4">
-                  <n-button size="tiny" type="warning" secondary @click="setStock(result['股票代码'],result['股票名称'])">成本</n-button>
                   <n-button size="tiny" type="error" secondary
                             @click="showFenshi(result['股票代码'],result['股票名称'],result.changePercent)">分时</n-button>
-                  <n-button size="tiny" type="error" secondary @click="showK(result['股票代码'],result['股票名称'])">日K</n-button>
-                  <n-button size="tiny" type="success" secondary @click="search(result['股票代码'],result['股票名称'])">详情</n-button>
+                  <n-button size="tiny" type="info" secondary @click="showTransactionDetail(result['股票代码'],result['股票名称'])">成交明细</n-button>
+                  <n-button v-if="data.openAiEnable" size="tiny" type="warning" secondary
+                            @click="aiCheckStock(result['股票名称'],result['股票代码'])">AI分析</n-button>
                 </n-flex>
                 <n-flex :size="4">
                   <n-dropdown trigger="click" :options="setGroupOptions"
@@ -1909,7 +1912,7 @@ watch(modalShow6, (newVal) => {
                               @select="(conceptId) => handleSetConceptSelect(conceptId, result['股票代码'], result['股票名称'])">
                     <n-button type="info" size="tiny" quaternary>概念</n-button>
                   </n-dropdown>
-                  <n-dropdown trigger="click" :options="getMoreOptions(result)"
+                  <n-dropdown trigger="click" :options="getRowMoreOptions(result, true)"
                               :menu-props="() => ({ style: 'max-height:300px; overflow-y:auto;' })"
                               @select="(key) => handleMoreSelect(key, result, group.ID)">
                     <n-button size="tiny" quaternary>更多▾</n-button>
