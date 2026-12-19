@@ -4,6 +4,8 @@
 
 基于 Wails、Vue 3 和大语言模型，覆盖股票、基金、行情、K 线、资讯、AI 智能体、知识库与本地工具集成能力。
 
+🌐 **项目官网**：[go-stock.sparkmemory.top](https://go-stock.sparkmemory.top/)
+
 [![GitHub Release](https://img.shields.io/github/v/release/ArvinLovegood/go-stock?style=flat-square)](https://github.com/ArvinLovegood/go-stock/releases) &nbsp; [![GitHub Stars](https://img.shields.io/github/stars/ArvinLovegood/go-stock?style=flat-square)](https://github.com/ArvinLovegood/go-stock/stargazers) &nbsp; [![License](https://img.shields.io/badge/license-GPLv3-blue?style=flat-square)](LICENSE) &nbsp; [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/ArvinLovegood/go-stock)
 
 > 📌 **重要提示**：go-stock 仅用于学习、研究和个人工作流辅助，不构成投资建议。市场存在不确定性，请独立判断并谨慎决策。
@@ -88,6 +90,8 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 | 每月赞助 X RMB                         | vipX            | 🧩 更多计划，视go-stock开源项目发展情况而定...(承接GitHub项目README广告推广💖) |
 
 ## 使用文档
+
+- 🌐 [项目官网](https://go-stock.sparkmemory.top/)：功能介绍、项目文档与最新动态
 
 完整文档入口：
 
