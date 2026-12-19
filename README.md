@@ -1,13 +1,15 @@
-# <img src="./build/appicon.png" width="64" align="left" /> go-stock
+<h1 align="center"><img src="./build/appicon.png" width="56" alt="" style="vertical-align: middle" />&nbsp;go-stock</h1>
 
-**面向个人投资研究的桌面智能分析工作台**
+<p align="center"><strong>面向个人投资研究的桌面智能分析工作台</strong></p>
 
-基于 Wails、Vue 3 和大语言模型，为用户提供股票、基金、行情、K 线、资讯、AI 智能体、知识库与本地工具集成能力。
+<p align="center">基于 Wails、Vue 3 和大语言模型，为用户提供股票、基金、行情、K 线、资讯、AI 智能体、知识库与本地工具集成能力。</p>
 
-[![GitHub Release](https://img.shields.io/github/v/release/ArvinLovegood/go-stock?style=flat-square)](https://github.com/ArvinLovegood/go-stock/releases)
-[![GitHub Stars](https://img.shields.io/github/stars/ArvinLovegood/go-stock?style=flat-square)](https://github.com/ArvinLovegood/go-stock/stargazers)
-[![License](https://img.shields.io/badge/license-GPLv3-blue?style=flat-square)](LICENSE)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/ArvinLovegood/go-stock)
+<p align="center">
+  <a href="https://github.com/ArvinLovegood/go-stock/releases"><img src="https://img.shields.io/github/v/release/ArvinLovegood/go-stock?style=flat-square" alt="GitHub Release" /></a>
+  <a href="https://github.com/ArvinLovegood/go-stock/stargazers"><img src="https://img.shields.io/github/stars/ArvinLovegood/go-stock?style=flat-square" alt="GitHub Stars" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License" /></a>
+  <a href="https://deepwiki.com/ArvinLovegood/go-stock"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki" /></a>
+</p>
 
 > ⚠️ **重要提示**：go-stock 仅用于学习、研究和个人工作流辅助，不构成投资建议。市场存在不确定性，请独立判断并谨慎决策。
 
