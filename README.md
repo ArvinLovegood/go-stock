@@ -13,11 +13,11 @@
 - [核心能力](#核心能力)
 - [平台与兼容性](#平台与兼容性)
 - [立即体验](#立即体验)
+- [社区与支持](#社区与支持)
 - [使用文档](#使用文档)
 - [开发与构建](#开发与构建)
 - [本地 REST + MCP 接入](#本地-rest--mcp-接入)
 - [支持的大模型平台](#支持的大模型平台)
-- [社区与支持](#社区与支持)
 - [更新日志](#-更新日志)
 - [许可证](#license)
 
@@ -54,6 +54,27 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 - macOS 绿色版：[go-stock-darwin-universal](https://github.com/ArvinLovegood/go-stock/releases)
 
 > 💡 全部安装包见 [Releases](https://github.com/ArvinLovegood/go-stock/releases) 页面，建议优先使用最新发布版本。
+
+## 社区与支持
+
+### 📈 交流群
+
+- QQ主群：[点击链接加入群聊【go-stock交流群2】：892666282](https://qm.qq.com/q/iF6WMsm4BG)
+- ~~原QQ主群（已满）：[点击链接加入群聊【go-stock交流群】：491605333](http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=0YQ8qD3exahsD4YLNhzQTWe5ssstWC89&authKey=usOMMRFtIQDC%2FYcatHYapcxQbJ7PwXPHK9OypTXWzNjAq%2FRVvQu9bj2lRgb%2BSZ3p&noverify=0&group_code=491605333)~~
+- QQ备用群：[点击链接加入群聊【go-stock备用群】：1126703125](https://qm.qq.com/q/5rRQZW3Ahq)
+- 硅基流动(siliconflow)，注册即送2000万Tokens，[注册链接](https://cloud.siliconflow.cn/i/foufCerk)
+
+### 🌟公众号
+
+<img src="build/screenshot/wxgzh.jpg" width="260" alt="微信公众号二维码" />
+
+### 支持开源计划
+| 赞助计划	                           | 赞助等级	          | 权益说明                                                   |
+|:--------------------------------|----------------|:-------------------------------------------------------|
+| 每月 0 RMB	                       | vip0	          | 🌟 全部功能,软件自动更新(从GitHub下载),自行解决github平台网络问题。            |
+| ~~每月赞助 18.8 RMB<br>每年赞助 120 RMB~~		 | ~~vip1~~	          | ~~💕 全部功能,软件自动更新(从CDN下载),更新快速便捷。AI配置指导，提示词参考等~~ ⚠️ **已停售，推荐赞助 VIP2**            |
+| 每月赞助 28.8 RMB<br>每年赞助 240 RMB		 | vip2	          | 💕 VIP0全部功能,启动时自动同步最近24小时市场资讯(包括外媒简讯)，go-stock Ai助手等   |
+| 每月赞助 X RMB			                   | vipX	          | 🧩 更多计划，视go-stock开源项目发展情况而定...(承接GitHub项目README广告推广💖) |
 
 ## 使用文档
 
@@ -128,33 +149,6 @@ Linux 平台的系统依赖与分发说明见 [Linux 构建指南](docs/BUILD_LI
 | [Groq](https://groq.com/) | ✅ | 超低延迟推理平台 |
 | [腾讯云TokenHub](https://cloud.tencent.com/product/tokenhub) | ✅ | 一站式大模型网关（混元/DeepSeek/GLM/Kimi 等），含 Token Plan/Coding Plan |
 | [大模型聚合平台](https://cloud.siliconflow.cn/i/foufCerk) | ✅ | 如：[硅基流动](https://cloud.siliconflow.cn/i/foufCerk)，[火山方舟](https://www.volcengine.com/experience/ark?utm_term=202502dsinvite&ac=DSASUQY5&rc=IJSE43PZ) |
-
-## 社区与支持
-
-欢迎通过 Issue 提交问题和功能建议，通过 Pull Request 参与改进。
-
-- [提交 Bug 或功能建议](https://github.com/ArvinLovegood/go-stock/issues)
-- [参与项目贡献](CONTRIBUTING.md)
-- [查看安全政策](SECURITY.md)
-
-### 📈 交流群
-
-- QQ主群：[点击链接加入群聊【go-stock交流群2】：892666282](https://qm.qq.com/q/iF6WMsm4BG)
-- ~~原QQ主群（已满）：[点击链接加入群聊【go-stock交流群】：491605333](http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=0YQ8qD3exahsD4YLNhzQTWe5ssstWC89&authKey=usOMMRFtIQDC%2FYcatHYapcxQbJ7PwXPHK9OypTXWzNjAq%2FRVvQu9bj2lRgb%2BSZ3p&noverify=0&group_code=491605333)~~
-- QQ备用群：[点击链接加入群聊【go-stock备用群】：1126703125](https://qm.qq.com/q/5rRQZW3Ahq)
-- 硅基流动(siliconflow)，注册即送2000万Tokens，[注册链接](https://cloud.siliconflow.cn/i/foufCerk)
-
-### 🌟公众号
-
-<img src="build/screenshot/wxgzh.jpg" width="260" alt="微信公众号二维码" />
-
-### 支持开源计划
-| 赞助计划	                           | 赞助等级	          | 权益说明                                                   |
-|:--------------------------------|----------------|:-------------------------------------------------------|
-| 每月 0 RMB	                       | vip0	          | 🌟 全部功能,软件自动更新(从GitHub下载),自行解决github平台网络问题。            |
-| ~~每月赞助 18.8 RMB<br>每年赞助 120 RMB~~		 | ~~vip1~~	          | ~~💕 全部功能,软件自动更新(从CDN下载),更新快速便捷。AI配置指导，提示词参考等~~ ⚠️ **已停售，推荐赞助 VIP2**            |
-| 每月赞助 28.8 RMB<br>每年赞助 240 RMB		 | vip2	          | 💕 VIP0全部功能,启动时自动同步最近24小时市场资讯(包括外媒简讯)，go-stock Ai助手等   |
-| 每月赞助 X RMB			                   | vipX	          | 🧩 更多计划，视go-stock开源项目发展情况而定...(承接GitHub项目README广告推广💖) |
 
 ## 👀 更新日志
 
