@@ -47,12 +47,20 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 
 ## 立即体验
 
-- 绿色版：[go-stock-windows-amd64.exe](https://github.com/ArvinLovegood/go-stock/releases)
-- Windows 压缩版：[go-stock-windows-amd64.zip / go-stock-windows-arm64.zip](https://github.com/ArvinLovegood/go-stock/releases)，解压后运行其中的 exe。
-- Linux 压缩版：[go-stock-linux-amd64.zip / go-stock-linux-arm64.zip](https://github.com/ArvinLovegood/go-stock/releases)，解压后运行（如无法执行请先 `chmod +x go-stock-linux-*`）。
-- macOS 绿色版：[go-stock-darwin-universal](https://github.com/ArvinLovegood/go-stock/releases)
+所有产物均可从 [Releases](https://github.com/ArvinLovegood/go-stock/releases) 页面获取；同一平台 **exe/裸二进制与 zip 内容完全相同**，zip 体积约为二进制的 30%，网络不佳时建议优先下载 zip。
 
-> 💡 全部安装包见 [Releases](https://github.com/ArvinLovegood/go-stock/releases) 页面，建议优先使用最新发布版本。
+| 平台 | 产物 | 说明 |
+| --- | --- | --- |
+| Windows x64 | `go-stock-windows-amd64.exe` / `.zip` | 主流 64 位 Windows 直接运行，开箱即用 |
+| Windows ARM64 | `go-stock-windows-arm64.exe` / `.zip` | Surface 等高通/ARM 设备 |
+| Linux | `go-stock-linux-amd64.zip` / `go-stock-linux-arm64.zip` | 解压后运行，如无法执行先 `chmod +x go-stock-linux-*` |
+| macOS Apple Silicon | `go-stock-darwin-arm64.zip` | M 系列芯片 |
+| macOS Intel | `go-stock-darwin-intel.zip` | Intel 芯片 |
+| macOS 双架构 | `go-stock-darwin-universal.zip` | 通用二进制，体积较大，不确定芯片型号时选这个 |
+
+> 💡 **macOS 首次运行提示**：程序未做公证，首次打开若提示"无法验证开发者"，请到「系统设置 → 隐私与安全性」点击「仍要打开」，或执行 `xattr -d com.apple.quarantine ./go-stock-darwin-*` 后再运行。
+>
+> 💡 **版本选择**：请优先使用最新 Release（当前 `v2026.12.19.3-release`）；dev 分支每日构建更新，但稳定性以 Release 为准。
 
 ## 社区与支持
 
