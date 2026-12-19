@@ -37,8 +37,6 @@
 
 https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 
-> GitHub 会将上面的链接渲染为内嵌视频播放器 · 更多视频见 [docs/videos/](docs/videos/) 目录。
-
 ## 平台与兼容性
 
 - 主要开发和验证平台：Windows 10+
@@ -66,7 +64,7 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 
 ### 🌟公众号
 
-<img src="build/screenshot/wxgzh.jpg" width="260" alt="微信公众号二维码" />
+<img src="build/screenshot/wxgzh.jpg" width="360" alt="微信公众号二维码" />
 
 ### 支持开源计划
 | 赞助计划	                           | 赞助等级	          | 权益说明                                                   |
