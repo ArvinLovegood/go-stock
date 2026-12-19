@@ -148,9 +148,10 @@ class ChipDistRenderer {
       }
 
       // 4. 右上角信息标签（精确/近似天数 + 总量；分笔加载中时提示）
+      // 近似天数为 0 时省略，避免恒显"近似0天"的噪音
       const info = meta.loading
         ? '筹码 近似分布 · 分笔数据加载中…'
-        : `筹码 精确${meta.exactDays}天·近似${meta.approxDays}天 总量${formatVolumeCn(meta.totalVol)}`
+        : `筹码 精确${meta.exactDays}天${meta.approxDays > 0 ? `·近似${meta.approxDays}天` : ''} 总量${formatVolumeCn(meta.totalVol)}`
       this._drawTag(ctx, hpr, vpr, bitmapW, bitmapH, info, chipHexToRgba('#e2e8f0', 0.9), 6, 0, true)
     })
   }

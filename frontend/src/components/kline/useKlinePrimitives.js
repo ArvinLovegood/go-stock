@@ -40,6 +40,7 @@ export function useKlinePrimitives(deps) {
     showVolumeProfile,
     showChipDist,
     getChipData,
+    getVpvrHoverIndex,
     showTDSequential,
     showMassIndex,
     showSMI,
@@ -154,13 +155,18 @@ export function useKlinePrimitives(deps) {
     const series = getCandleSeries()
     if (showVolumeProfile.value) {
       if (!volumeProfilePrimitive && series) {
-        volumeProfilePrimitive = createVolumeProfilePrimitive(series, getVolumeProfileBars, onPocPriceChange)
+        volumeProfilePrimitive = createVolumeProfilePrimitive(series, getVolumeProfileBars, onPocPriceChange, getVpvrHoverIndex)
       }
       volumeProfilePrimitive?.requestRedraw()
     } else {
       volumeProfilePrimitive = detachSafely(volumeProfilePrimitive)
       clearPocPriceLine()
     }
+  }
+
+  /** 鼠标悬停K柱变化后请求 VPVR 重绘（悬停时统计截止到该柱） */
+  function requestVolumeProfileRedraw() {
+    volumeProfilePrimitive?.requestRedraw()
   }
 
   // ===== 筹码分布（分笔口径） =====
@@ -465,6 +471,7 @@ export function useKlinePrimitives(deps) {
 
   return {
     syncVolumeProfilePrimitive,
+    requestVolumeProfileRedraw,
     syncChipDistPrimitive,
     requestChipDistRedraw,
     syncTDSequentialPrimitive,

@@ -292,12 +292,15 @@ class VolumeProfilePaneView {
       return
     }
     const len = bars.times.length
-    const i0 = Math.max(0, Math.ceil(range.from))
-    const i1 = Math.min(len - 1, Math.floor(range.to))
+    let i0 = Math.max(0, Math.ceil(range.from))
+    let i1 = Math.min(len - 1, Math.floor(range.to))
     if (i1 < i0) {
       this._renderer.setData({ rows: [], meta: null })
       return
     }
+    // 悬停 K 柱时统计到该柱为止（与筹码分布一致的经典行为）；未悬停用可见范围末尾
+    const hoverIdx = prim._getHoverIndex ? prim._getHoverIndex() : null
+    if (hoverIdx != null && hoverIdx >= i0 && hoverIdx <= i1) i1 = hoverIdx
 
     // 档数随主图高度自适应
     let rowCount = ROWS_MIN
@@ -368,11 +371,13 @@ class VolumeProfilePrimitive {
    * @param {() => {times:number[],opens:number[],highs:number[],lows:number[],closes:number[],vols:number[]}|null} getBars
    *        返回当前全部 OHLCV（带版本缓存），primitive 每次 update 按可见区间切片
    */
-  constructor(getBars, onPocChange) {
+  constructor(getBars, onPocChange, getHoverIndex) {
     this._chart = null
     this._series = null
     this._requestUpdate = null
     this._getBars = getBars
+    // 悬停 K 柱索引 getter（可选）：返回当前悬停 bar 的索引，未悬停为 null；统计截止到该柱
+    this._getHoverIndex = typeof getHoverIndex === 'function' ? getHoverIndex : null
     this._paneIndex = 0
     this._paneView = new VolumeProfilePaneView(this)
     // POC 变化回调（含变为 null）：Vue 侧据此把 POC 数值同步到价格刻度
@@ -432,10 +437,11 @@ class VolumeProfilePrimitive {
  * @param {import('lightweight-charts').ISeriesApi} series
  * @param {() => object|null} getBars OHLCV getter（Vue 侧带缓存）
  * @param {(pocPrice: number|null) => void} [onPocChange] POC 变化回调
+ * @param {() => number|null} [getHoverIndex] 悬停 K 柱索引 getter（悬停时统计截止到该柱）
  * @returns {VolumeProfilePrimitive}
  */
-export function createVolumeProfilePrimitive(series, getBars, onPocChange) {
-  const prim = new VolumeProfilePrimitive(getBars, onPocChange)
+export function createVolumeProfilePrimitive(series, getBars, onPocChange, getHoverIndex) {
+  const prim = new VolumeProfilePrimitive(getBars, onPocChange, getHoverIndex)
   series.attachPrimitive(prim)
   return prim
 }

@@ -18,18 +18,26 @@ export function formatPrice2(s) {
   return Number.isFinite(n) ? n.toFixed(priceDecimalsFor(n)) : '--'
 }
 
+/** 量自适应单位（亿/万），负数同样换算（如净 Delta -1163004 → -116.30万） */
 export function formatVolumeCn(s) {
   const n = parseNumStr(s)
   if (!Number.isFinite(n)) return '--'
-  if (n >= 1e8) return `${(n / 1e8).toFixed(2)}亿`
-  if (n >= 1e4) return `${(n / 1e4).toFixed(2)}万`
-  return String(Math.round(n))
+  const a = Math.abs(n)
+  const sign = n < 0 ? '-' : ''
+  if (a >= 1e8) return `${sign}${(a / 1e8).toFixed(2)}亿`
+  if (a >= 1e4) return `${sign}${(a / 1e4).toFixed(2)}万`
+  return `${sign}${Math.round(a)}`
 }
 
+/** 金额自适应单位（亿/万），避免小金额（如大单均笔几十万）被固定成"0.00亿" */
 export function formatAmountCn(s) {
   const n = parseNumStr(s)
   if (!Number.isFinite(n)) return '--'
-  return `${(n / 1e8).toFixed(2)}亿`
+  const a = Math.abs(n)
+  const sign = n < 0 ? '-' : ''
+  if (a >= 1e8) return `${sign}${(a / 1e8).toFixed(2)}亿`
+  if (a >= 1e4) return `${sign}${(a / 1e4).toFixed(2)}万`
+  return `${sign}${a.toFixed(2)}`
 }
 
 export function formatPctField(s) {

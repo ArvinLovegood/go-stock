@@ -1151,6 +1151,7 @@ const mergedRawRowsVersion = ref(0)
 
 const {
   syncVolumeProfilePrimitive,
+  requestVolumeProfileRedraw,
   syncChipDistPrimitive,
   requestChipDistRedraw,
   syncTDSequentialPrimitive,
@@ -1173,6 +1174,7 @@ const {
   showVolumeProfile,
   showChipDist,
   getChipData,
+  getVpvrHoverIndex: () => vpvrHoverIndex.value,
   showTDSequential,
   showMassIndex,
   showSMI,
@@ -2829,6 +2831,7 @@ function ensureChart() {
       clearLongPriceLinePaneCursor()
       if (showChip.value) updateChipFromHover()
       updateChipDistHover(null)
+      updateVpvrHover(null)
       orderFlowHoverBucket.value = null
       return
     }
@@ -2838,6 +2841,7 @@ function ensureChart() {
       hoverRawRow.value = null
       if (showChip.value) updateChipFromHover()
       updateChipDistHover(null)
+      updateVpvrHover(null)
       orderFlowHoverBucket.value = null
       return
     }
@@ -2846,12 +2850,14 @@ function ensureChart() {
       hoverRawRow.value = null
       if (showChip.value) updateChipFromHover()
       updateChipDistHover(null)
+      updateVpvrHover(null)
       orderFlowHoverBucket.value = null
       return
     }
     hoverRawRow.value = findRawRowByChartTime(param.time)
     if (showChip.value) updateChipFromHover()
     updateChipDistHover(param.time)
+    updateVpvrHover(param.time)
     // 悬停 K 柱的订单流明细（头部统计条切换显示）
     if (showOrderFlow.value) orderFlowHoverBucket.value = orderFlowBucketForRawRow(hoverRawRow.value)
   }
@@ -3343,6 +3349,8 @@ const chipDistVersion = ref(0) // 每批数据到达后递增，触发聚合缓�
 const chipDistAggCache = { key: '', data: null }
 /** 十字光标悬停的K柱索引（null=未悬停，筹码统计到可见范围末尾）；悬停时统计到该柱为止 */
 const chipHoverIndex = ref(null)
+/** VPVR 悬停K柱索引（悬停时成交量分布统计截止到该柱） */
+const vpvrHoverIndex = ref(null)
 
 /** chart time → bar 索引（二分查找，未命中返回 null） */
 function chipDistIndexForTime(t) {
@@ -3368,6 +3376,15 @@ function updateChipDistHover(t) {
   chipHoverIndex.value = idx
   chipDistAggCache.key = '' // 截止索引变了，聚合缓存失效
   requestChipDistRedraw()
+}
+
+/** 悬停K柱变化 → 更新 VPVR 统计截止索引并重绘（与筹码分布一致：悬停时统计到该柱为止） */
+function updateVpvrHover(t) {
+  if (!showVolumeProfile.value) return
+  const idx = t == null ? null : chipDistIndexForTime(t)
+  if ((vpvrHoverIndex.value ?? null) === (idx ?? null)) return
+  vpvrHoverIndex.value = idx
+  requestVolumeProfileRedraw()
 }
 
 /** 主图可见bar区间 [i0,i1] → 价位档聚合（分笔精确 + K线近似混合）；供 chipDistPrimitive 每帧调用 */
@@ -4527,13 +4544,13 @@ watch(activeDataSource, () => setupPoll())
               <span class="lw-orderflow__meta">
                 <b>{{ orderFlowHoverBucket.datePart }}{{ orderFlowHoverBucket.timePart ? ' ' + orderFlowHoverBucket.timePart : '' }}</b>
                 买 <b :style="{ color: CLR_RISE }">{{ formatVolumeCn(orderFlowHoverBucket.buyVol) }}</b>
-                卖 <b :style="{ color: CLR_FALL }">{{ formatVolumeCn(orderFlowHoverBucket.sellVol) }}</b>
-                Delta
+                / 卖 <b :style="{ color: CLR_FALL }">{{ formatVolumeCn(orderFlowHoverBucket.sellVol) }}</b>
+                · Delta
                 <b :style="{ color: orderFlowHoverBucket.buyVol - orderFlowHoverBucket.sellVol >= 0 ? CLR_RISE : CLR_FALL }">
                   {{ formatVolumeCn(orderFlowHoverBucket.buyVol - orderFlowHoverBucket.sellVol) }}
                 </b>
                 <template v-if="orderFlowHoverBucket.score != null">
-                  评分
+                  · 评分
                   <b :style="{ color: orderFlowHoverBucket.score >= 60 ? CLR_RISE : orderFlowHoverBucket.score <= 40 ? CLR_FALL : '#94a3b8' }">
                     {{ orderFlowHoverBucket.score }}
                   </b>
@@ -4541,8 +4558,8 @@ watch(activeDataSource, () => setupPoll())
               </span>
               <span class="lw-orderflow__meta">
                 累计 {{ formatVolumeCn(orderFlowHoverBucket.cumDelta) }} · 大单 {{ orderFlowHoverBucket.bigBuyCount }}买/{{ orderFlowHoverBucket.bigSellCount }}卖
-                <template v-if="orderFlowHoverBucket.avgBigTrade != null">均笔 {{ formatAmountCn(orderFlowHoverBucket.avgBigTrade) }}</template>
-                净额
+                <template v-if="orderFlowHoverBucket.avgBigTrade != null"> · 均笔 {{ formatAmountCn(orderFlowHoverBucket.avgBigTrade) }}</template>
+                · 净额
                 <b :style="{ color: orderFlowHoverBucket.bigBuyAmount - orderFlowHoverBucket.bigSellAmount >= 0 ? CLR_RISE : CLR_FALL }">
                   {{ formatAmountCn(orderFlowHoverBucket.bigBuyAmount - orderFlowHoverBucket.bigSellAmount) }}
                 </b>
@@ -4557,10 +4574,10 @@ watch(activeDataSource, () => setupPoll())
               </span>
               <span class="lw-orderflow__meta">
                 主动买 <b :style="{ color: CLR_RISE }">{{ orderFlowSummary.buyPct.toFixed(1) }}%</b>
-                <b :style="{ color: CLR_FALL }">{{ orderFlowSummary.sellPct.toFixed(1) }}%</b>
+                / 主动卖 <b :style="{ color: CLR_FALL }">{{ orderFlowSummary.sellPct.toFixed(1) }}%</b>
               </span>
               <span class="lw-orderflow__meta">
-                大单(≥50万) {{ orderFlowSummary.bigBuy }}买/{{ orderFlowSummary.bigSell }}卖<template v-if="orderFlowSummary.avgBigTrade != null">均笔 {{ formatAmountCn(orderFlowSummary.avgBigTrade) }}</template> 净额
+                大单(≥50万) {{ orderFlowSummary.bigBuy }}买/{{ orderFlowSummary.bigSell }}卖<template v-if="orderFlowSummary.avgBigTrade != null"> · 均笔 {{ formatAmountCn(orderFlowSummary.avgBigTrade) }}</template> · 净额
                 <b :style="{ color: orderFlowSummary.netBig >= 0 ? CLR_RISE : CLR_FALL }">{{ formatAmountCn(orderFlowSummary.netBig) }}</b>
               </span>
             </template>
