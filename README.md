@@ -17,10 +17,10 @@
 
 - [核心能力](#核心能力)
 - [平台与兼容性](#平台与兼容性)
-- [快速开始](#立即体验)
+- [立即体验](#立即体验)
 - [使用文档](#使用文档)
-- [本地 REST + MCP 接入](#本地-rest--mcp-接入)
 - [开发与构建](#开发与构建)
+- [本地 REST + MCP 接入](#本地-rest--mcp-接入)
 - [支持的大模型平台](#支持的大模型平台)
 - [社区与支持](#社区与支持)
 - [更新日志](#-更新日志)
@@ -77,17 +77,6 @@
 
 [//]: # (</table>)
 
-### 🌟公众号
-![微信公众号二维码](build/screenshot/wxgzh.jpg)
-
-### 📈 交流群
-
-- QQ主群：[点击链接加入群聊【go-stock交流群】：491605333(已满会定期清理，随缘入群)](http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=0YQ8qD3exahsD4YLNhzQTWe5ssstWC89&authKey=usOMMRFtIQDC%2FYcatHYapcxQbJ7PwXPHK9OypTXWzNjAq%2FRVvQu9bj2lRgb%2BSZ3p&noverify=0&group_code=491605333)
-- QQ次群：[点击链接加入群聊【go-stock交流群2】：892666282](https://qm.qq.com/q/iF6WMsm4BG)
-- QQ备用群：[点击链接加入群聊【go-stock备用群】：1126703125](https://qm.qq.com/q/5rRQZW3Ahq)
-- 硅基流动(siliconflow)，注册即送2000万Tokens，[注册链接](https://cloud.siliconflow.cn/i/foufCerk)
-
-
 ## 核心能力
 
 | 领域 | 能力 |
@@ -113,6 +102,15 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 - 桌面端基于 Wails；前端基于 Vue 3、Vite、NaiveUI/TDesign
 - 后端基于 Go、现代纯 Go SQLite 驱动与 Eino Agent 框架
 
+## 立即体验
+
+- 绿色版：[go-stock-windows-amd64.exe](https://github.com/ArvinLovegood/go-stock/releases)
+- Windows 压缩版：[go-stock-windows-amd64.zip / go-stock-windows-arm64.zip](https://github.com/ArvinLovegood/go-stock/releases)，解压后运行其中的 exe。
+- Linux 压缩版：[go-stock-linux-amd64.zip / go-stock-linux-arm64.zip](https://github.com/ArvinLovegood/go-stock/releases)，解压后运行（如无法执行请先 `chmod +x go-stock-linux-*`）。
+- macOS 绿色版：[go-stock-darwin-universal](https://github.com/ArvinLovegood/go-stock/releases)
+
+> 💡 全部安装包见 [Releases](https://github.com/ArvinLovegood/go-stock/releases) 页面，建议优先使用最新发布版本。
+
 ## 使用文档
 
 完整文档入口：
@@ -124,6 +122,7 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 - 专题文档：[后台买卖点信号监控](docs/后台买卖点信号监控.md) | [合约行情功能说明](docs/合约行情功能说明.md) | [OKX 自动交易参数详解](docs/OKX自动交易设置参数详解.md) | [2026.10-11 新增功能说明](docs/2026.10-11新增功能说明.md) | [2026.11 新功能说明](docs/2026.11新功能介绍与使用说明.md) | [2026.12 新功能说明](docs/2026.12新功能介绍与使用说明.md) | [Agent 常驻选股工具](docs/Agent常驻选股工具使用说明.md)
 
 ## 开发与构建
+
 项目由 **Go + Wails + Vue 3 + Vite** 构建，桌面端 Go 服务通过 Wails 暴露给前端。
 
 | 目录 | 职责 |
@@ -154,18 +153,15 @@ wails build
 Linux 平台的系统依赖与分发说明见 [Linux 构建指南](docs/BUILD_LINUX.md)。运行前端或构建时请先使用项目的 Go/Node 依赖版本；旧版工具链可能因依赖版本不兼容而失败。
 
 ## 本地 REST + MCP 接入
-启动后在本机 `127.0.0.1:32168` 提供接口，同时支持 REST 与 MCP Streamable HTTP，可把 go-stock 作为连接器接入 WorkBuddy 等 MCP 客户端。仅回环访问、token 鉴权；默认暴露**与桌面端 AI 相同的整套工具**（行情/K线/资金流、龙虎榜、涨停梯队、选股器、研报公告、宏观、AI 深度分析与历史报告，共 170+ 个），agent 新增工具后自动跟进。工具按三级授权：只读默认可用，修改本地数据随「允许写入」开关生效，真实资金下单/写文件/MCP 服务管理等高危能力需 `GO_STOCK_LOCAL_API_DANGEROUS=1` 显式开启。还可选「业务域订阅」——按用途只保留需要的域（如行情+选股+AI），把其余工具从 REST 与 MCP 清单里整个摘掉，减轻客户端上下文压力。开关、地址、token、域订阅与工具权限都在「设置 → 本地接口」里管理，即时生效。
+
+启动后在本机 `127.0.0.1:32168` 提供接口，同时支持 REST 与 MCP Streamable HTTP，可把 go-stock 作为连接器接入 WorkBuddy 等 MCP 客户端。
+
+- **默认暴露与桌面端 AI 相同的整套工具**（行情/K线/资金流、龙虎榜、涨停梯队、选股器、研报公告、宏观、AI 深度分析与历史报告，共 170+ 个），agent 新增工具后自动跟进
+- **安全基线**：仅回环访问 + Token 鉴权；工具按三级授权——只读默认可用，修改本地数据随「允许写入」开关生效，真实资金下单/写文件/MCP 服务管理等高危能力需 `GO_STOCK_LOCAL_API_DANGEROUS=1` 显式开启
+- **业务域订阅**：按用途只保留需要的域（如行情+选股+AI），把其余工具从 REST 与 MCP 清单里整个摘掉，减轻客户端上下文压力
+- 开关、地址、token、域订阅与工具权限都在「设置 → 本地接口」里管理，即时生效
+
 详见：[本地接口文档](docs/local-api.md)
-
-## 立即体验
-[//]: # (- 安装版：[go-stock-amd64-installer.exe]&#40;https://github.com/ArvinLovegood/go-stock/releases&#41;)
-- 绿色版：[go-stock-windows-amd64.exe](https://github.com/ArvinLovegood/go-stock/releases)
-- Windows 压缩版：[go-stock-windows-amd64.zip / go-stock-windows-arm64.zip](https://github.com/ArvinLovegood/go-stock/releases)，解压后运行其中的 exe。
-- Linux 压缩版：[go-stock-linux-amd64.zip / go-stock-linux-arm64.zip](https://github.com/ArvinLovegood/go-stock/releases)，解压后运行（如无法执行请先 `chmod +x go-stock-linux-*`）。
-- MACOS绿色版：[go-stock-darwin-universal](https://github.com/ArvinLovegood/go-stock/releases)
-
-[//]: # (- MACOS安装版：[go-stock-darwin-universal.pkg]&#40;https://github.com/ArvinLovegood/go-stock/releases&#41;)
-
 
 ## 支持的大模型平台
 | 模型 | 状态 | 备注                                                                                                                                                                                                                                                                |
@@ -196,6 +192,17 @@ Linux 平台的系统依赖与分发说明见 [Linux 构建指南](docs/BUILD_LI
 - [提交 Bug 或功能建议](https://github.com/ArvinLovegood/go-stock/issues)
 - [参与项目贡献](CONTRIBUTING.md)
 - [查看安全政策](SECURITY.md)
+
+### 📈 交流群
+
+- QQ主群：[点击链接加入群聊【go-stock交流群】：491605333(已满会定期清理，随缘入群)](http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=0YQ8qD3exahsD4YLNhzQTWe5ssstWC89&authKey=usOMMRFtIQDC%2FYcatHYapcxQbJ7PwXPHK9OypTXWzNjAq%2FRVvQu9bj2lRgb%2BSZ3p&noverify=0&group_code=491605333)
+- QQ次群：[点击链接加入群聊【go-stock交流群2】：892666282](https://qm.qq.com/q/iF6WMsm4BG)
+- QQ备用群：[点击链接加入群聊【go-stock备用群】：1126703125](https://qm.qq.com/q/5rRQZW3Ahq)
+- 硅基流动(siliconflow)，注册即送2000万Tokens，[注册链接](https://cloud.siliconflow.cn/i/foufCerk)
+
+### 🌟公众号
+
+<img src="build/screenshot/wxgzh.jpg" width="260" alt="微信公众号二维码" />
 
 ### 支持开源计划
 | 赞助计划	                           | 赞助等级	          | 权益说明                                                   |
