@@ -2,8 +2,6 @@ import {createApp} from 'vue'
 import naive from 'naive-ui'
 import App from './App.vue'
 import router from './router/router'
-// 引入组件库的少量全局样式变量
-import 'tdesign-vue-next/es/style/index.css';
 import {BrowserOpenURL} from '../wailsjs/runtime'
 
 // 全局外链点击委托：应用内所有 http(s) 外链（含 AI 对话里渲染的 markdown 链接、linkify 自动链接）

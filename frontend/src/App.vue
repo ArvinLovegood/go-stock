@@ -34,7 +34,6 @@ import { GetGroupList } from '../wailsjs/go/main/StockService'
 import { RestartApp } from '../wailsjs/go/main/SystemService'
 import { IsTradingTime, IsHKTradingTime, IsUSTradingTime } from '../wailsjs/go/main/MarketService'
 import { AnalyzeSentiment } from '../wailsjs/go/main/AgentService';
-import FloatingAiAssistant from "./components/FloatingAiAssistant.vue";
 import DanmuChatDrawer from "./components/DanmuChatDrawer.vue";
 import FloatingAgentAssistant from "./components/FloatingAgentAssistant.vue";
 import SignalMonitorPanel from "./components/SignalMonitorPanel.vue";
@@ -1809,7 +1808,6 @@ onMounted(() => {
                 :y-offset="150"
                 :rotate="-15"
             >
-<!--              <FloatingAiAssistant />-->
               <FloatingAgentAssistant />
               <DanmuChatDrawer />
               <!-- 信号监控面板在 custom 编译中保留（面板内部自行隐藏 OKX 双池页签与自动交易流水）；
@@ -1826,7 +1824,7 @@ onMounted(() => {
                       {{ item }}
                     </n-tag>
                   </n-marquee>
-                  <div class="app-content" :class="{ 'app-content--fixed': route.name === 'klineAnalysis' }">
+                  <div class="app-content" :class="{ 'app-content--fixed': route.name === 'klineAnalysis' || route.name === 'agent' }">
                     <div class="app-route-host">
                       <n-skeleton v-if="loading" height="100%" />
                       <div v-else class="app-route-page">

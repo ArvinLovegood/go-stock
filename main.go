@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
-	assistantweb "go-stock/ai-assistant-web"
+	"io"
+	"mime"
+	"net/http"
 	"go-stock/backend/agent"
 	"go-stock/backend/apppath"
 	"go-stock/backend/data"
@@ -17,11 +21,13 @@ import (
 	"go-stock/backend/models"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	goruntime "runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -31,6 +37,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/logger"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -66,17 +73,19 @@ var alipay []byte
 //go:embed build/screenshot/wxpay.jpg
 var wxpay []byte
 
-//go:embed build/screenshot/扫码_搜索联合传播样式-白色版.png
+//go:embed build/screenshot/wxgzh.jpg
 var wxgzh []byte
 
-//go:embed build/stock_basic.json
-var stocksBin []byte
+// 股票基础数据 JSON 以预压缩 gzip 形式嵌入，减小二进制体积。
+// 注意：修改 build/*.json 后必须重新生成对应的 .gz 文件再编译。
+//go:embed build/stock_basic.json.gz
+var stocksBinGz []byte
 
-//go:embed build/stock_base_info_hk.json
-var stocksBinHK []byte
+//go:embed build/stock_base_info_hk.json.gz
+var stocksBinHKGz []byte
 
-//go:embed build/stock_base_info_us.json
-var stocksBinUS []byte
+//go:embed build/stock_base_info_us.json.gz
+var stocksBinUSGz []byte
 
 //go:embed docs/go-stock使用手册.md
 var userManual []byte
@@ -87,6 +96,96 @@ var Version string
 var VersionCommit string
 var OFFICIAL_STATEMENT string
 var BuildKey string
+
+// mustGunzip 解码预压缩的嵌入数据（进程启动时解压一次）
+func mustGunzip(b []byte) []byte {
+	r, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		panic(err)
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		panic(err)
+	}
+	return out
+}
+
+var (
+	stocksBin   = mustGunzip(stocksBinGz)
+	stocksBinHK = mustGunzip(stocksBinHKGz)
+	stocksBinUS = mustGunzip(stocksBinUSGz)
+)
+
+// ---- 前端资源 gzip 预压缩加载 ----
+// frontend:build 产物经 scripts/gzip-dist.mjs 预压缩（index.html 必须保留原始文件，
+// wails assetHandler 启动时校验其存在），其余文本资源仅嵌入 .gz。
+// 未命中嵌入文件的请求在此尝试读取同名 .gz 并解压返回（带内存缓存）。
+// 不使用 Content-Encoding 传输编码，规避 WebView2/WKWebView/WebKitGTK
+// 自定义协议对 Content-Encoding 自动解压支持不一致的问题。
+
+var gzAssetCache sync.Map
+
+func gzipAssetHandler(w http.ResponseWriter, r *http.Request) {
+	name := path.Clean("/" + r.URL.Path)
+	if name == "/" || strings.HasSuffix(name, "/") {
+		http.NotFound(w, r)
+		return
+	}
+	name = strings.TrimPrefix(name, "/")
+	if v, ok := gzAssetCache.Load(name); ok {
+		writeGzAsset(w, name, v.([]byte))
+		return
+	}
+	f, err := assets.Open("frontend/dist/" + name + ".gz")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := io.ReadAll(zr)
+	_ = zr.Close()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	gzAssetCache.Store(name, data)
+	writeGzAsset(w, name, data)
+}
+
+func writeGzAsset(w http.ResponseWriter, name string, data []byte) {
+	w.Header().Set("Content-Type", assetContentType(name))
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	_, _ = w.Write(data)
+}
+
+// assetContentType 自带常见类型映射：Windows 下 mime.TypeByExtension 会查注册表，
+// 可能对 .js 等返回错误类型
+func assetContentType(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".js", ".mjs":
+		return "text/javascript"
+	case ".css":
+		return "text/css"
+	case ".html":
+		return "text/html"
+	case ".svg":
+		return "image/svg+xml"
+	case ".json", ".map", ".webmanifest":
+		return "application/json"
+	case ".txt":
+		return "text/plain"
+	default:
+		if t := mime.TypeByExtension(path.Ext(name)); t != "" {
+			return t
+		}
+		return "application/octet-stream"
+	}
+}
 
 func main() {
 	// 尽早把 Go 运行时致命错误（任意 goroutine 的 panic、并发 map 读写、栈溢出等）
@@ -221,14 +320,6 @@ func main() {
 	log.SugaredLogger.Info("screen resolution: " + convertor.ToString(width) + "x" + convertor.ToString(height))
 	log.SugaredLogger.Info("window size: " + convertor.ToString(appWidth) + "x" + convertor.ToString(appHeight))
 
-	// 作为 go-stock 子组件启动独立 Web 服务
-	// 端口默认由 AI_ASSISTANT_WEB_ADDR 决定。
-	go func() {
-		if err := assistantweb.Start(); err != nil {
-			log.SugaredLogger.Errorf("ai-assistant-web start error: %v", err)
-		}
-	}()
-
 	// Create application with options
 	err = wails.Run(&options.App{
 		Title: "go-stock：AI赋能股票分析✨ " + OFFICIAL_STATEMENT,
@@ -246,7 +337,12 @@ func main() {
 		StartHidden:              false,
 		EnableDefaultContextMenu: true,
 		BackgroundColour:         backgroundColour,
-		Assets:                   assets,
+		AssetServer: &assetserver.Options{
+			Assets: assets,
+			// 前端资源经 scripts/gzip-dist.mjs 预压缩嵌入（仅保留 index.html 原始文件），
+			// 未命中嵌入文件的请求在此尝试读取同名 .gz 解压返回（见 gzipAssetHandler）
+			Handler: http.HandlerFunc(gzipAssetHandler),
+		},
 		Menu:                     AppMenu,
 		Logger:                   logger.NewFileLogger(filepath.Join(apppath.LogsDir(), "wails.log")),
 		LogLevel:                 logger.DEBUG,

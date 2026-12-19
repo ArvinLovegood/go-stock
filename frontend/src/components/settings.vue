@@ -8,7 +8,7 @@ import { GetLocalAPIStatus, SetLocalAPIEnabled, SetLocalAPIWriteEnabled, SetLoca
 import {NTag, NTooltip, NIcon, useMessage, useDialog} from "naive-ui";
 import {data, models} from "../../wailsjs/go/models";
 import {EventsEmit} from "../../wailsjs/runtime";
-import {HelpCircleFilledIcon, HelpIcon} from "tdesign-icons-vue-next";
+import {HelpCircleOutline} from "@vicons/ionicons5";
 import PlazaAuthModal from './plazaAuthModal.vue'
 import { syncSponsorCode } from '../utils/syncSponsorCode.mjs'
 
@@ -25,7 +25,7 @@ const HelpTip = defineComponent({
         size: 14,
         color: '#8a8a8a',
         style: 'cursor:help;vertical-align:-2px;margin-left:3px;'
-      }, () => h(HelpCircleFilledIcon)),
+      }, () => h(HelpCircleOutline)),
       default: () => h('div', { style: 'max-width:380px;text-align:left;line-height:1.7;font-size:12px;' },
         (Array.isArray(props.lines) ? props.lines : [props.lines]).map(l => h('div', l)))
     })

@@ -76,7 +76,7 @@ func (s *SystemService) GetSponsorInfo() map[string]any {
 }
 
 // GetEffectiveSponsorVip 从本地配置解密赞助信息并判断当前是否在 VIP 有效期内
-// （与 ai-assistant-web / sponsor.EffectiveSponsorVipStatus 一致）。
+// （与 sponsor.EffectiveSponsorVipStatus 一致）。
 // 返回值同时带上未生效原因与赞助码中的时间，使「关于页显示 VIP2，功能却提示权限不足」这类
 // 展示与门控不一致的问题可以直接在界面上看到原因。
 func (s *SystemService) GetEffectiveSponsorVip() map[string]any {

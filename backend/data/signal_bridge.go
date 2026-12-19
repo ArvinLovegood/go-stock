@@ -19,7 +19,7 @@ import (
 
 // SignalHookSet signal 子包注入的回调集合；签名只使用 data 包可见的类型。
 type SignalHookSet struct {
-	// 情感分析（main.go / ai-assistant-web 经 InitAnalyzeSentiment 初始化；新闻子包经 AnalyzeSentiment 调用）
+	// 情感分析（main.go 经 InitAnalyzeSentiment 初始化；新闻子包经 AnalyzeSentiment 调用）
 	InitAnalyzeSentiment func()
 	AnalyzeSentiment     func(text string) models.SentimentResult
 }
@@ -79,11 +79,6 @@ func TdxKLineData(stockCode, klt string, limit int, adjustFlag ...string) *[]KLi
 
 //go:embed data/dict/base.txt
 var signalBaseDict string
-
-// signalZhDict 原文件同样嵌入但未被使用的简体中文词典，原样保留以保证二进制内容不变。
-//
-//go:embed data/dict/zh/s_1.txt
-var signalZhDict string
 
 // SignalBaseDict 默认分词词典内容（原 stock_sentiment_analysis.go 的 baseDict）。
 func SignalBaseDict() string {

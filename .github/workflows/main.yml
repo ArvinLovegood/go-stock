@@ -51,6 +51,11 @@ jobs:
             os: 'ubuntu-22.04-arm'
 
     runs-on: ${{ matrix.build.os }}
+    # gse 依赖默认把 ~40MB 分词词典嵌入二进制（gsa 实测占 31MB），情感分析实际只用 8.5KB 的 base.txt。
+    # 通过 GOFLAGS 透传 -tags ne 启用 gse 的免词典构建（wails build 底层 go build 会读取该环境变量），
+    # wails-build-action 的 build-tags 输入被同时复用为 main.Version 注入值，故不走该参数。
+    env:
+      GOFLAGS: -tags=ne
     steps:
       - name: Checkout
         uses: actions/checkout@v2

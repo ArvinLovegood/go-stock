@@ -5,7 +5,7 @@ import { GetAiConfigs, UpdateAiConfigs, FetchAiModels, FetchAiModelInfo } from '
 import {NButton, NSpace, NTag, useMessage} from "naive-ui";
 import {data} from "../../wailsjs/go/models";
 import {EventsEmit} from "../../wailsjs/runtime";
-import {ChevronLeftIcon, HelpCircleFilledIcon} from "tdesign-icons-vue-next";
+import {ChevronBackOutline, HelpCircleOutline} from "@vicons/ionicons5";
 
 const message = useMessage()
 const router = useRouter()
@@ -463,7 +463,7 @@ onMounted(() => {
             <n-space align="center" size="small">
               <n-button quaternary circle size="tiny" @click="goBackToSettings" title="返回基础设置">
                 <template #icon>
-                  <n-icon><ChevronLeftIcon/></n-icon>
+                  <n-icon><ChevronBackOutline/></n-icon>
                 </template>
               </n-button>
               <n-tag type="primary" :bordered="false">AI模型服务配置</n-tag>
@@ -534,7 +534,7 @@ onMounted(() => {
             <n-tooltip placement="top">
               <template #trigger>
                 <n-icon color="#0e7a0d" size="18" style="margin-left: 6px; cursor: help">
-                  <HelpCircleFilledIcon/>
+                  <HelpCircleOutline/>
                 </n-icon>
               </template>
               <n-gradient-text :type="'warning'">
@@ -572,7 +572,7 @@ onMounted(() => {
                 <n-tooltip placement="top">
                   <template #trigger>
                     <n-icon color="#0e7a0d" size="18" style="cursor: help">
-                      <HelpCircleFilledIcon/>
+                      <HelpCircleOutline/>
                     </n-icon>
                   </template>
                   <n-gradient-text :type="'warning'">
@@ -596,7 +596,7 @@ onMounted(() => {
               <n-tooltip placement="top">
                 <template #trigger>
                   <n-icon color="#0e7a0d" size="20">
-                    <HelpCircleFilledIcon/>
+                    <HelpCircleOutline/>
                   </n-icon>
                 </template>
                 <n-gradient-text :type="'warning'">
@@ -615,7 +615,7 @@ onMounted(() => {
               <n-tooltip placement="top">
                 <template #trigger>
                   <n-icon color="#0e7a0d" size="20" style="cursor: help">
-                    <HelpCircleFilledIcon/>
+                    <HelpCircleOutline/>
                   </n-icon>
                 </template>
                 <n-gradient-text :type="'warning'">
@@ -645,7 +645,7 @@ onMounted(() => {
                 <n-tooltip placement="top">
                   <template #trigger>
                     <n-icon color="#0e7a0d" size="20" style="cursor: help">
-                      <HelpCircleFilledIcon/>
+                      <HelpCircleOutline/>
                     </n-icon>
                   </template>
                   <n-gradient-text :type="'warning'">

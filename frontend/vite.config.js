@@ -2,10 +2,9 @@ import {defineConfig} from 'vite'
 import vue from '@vitejs/plugin-vue'
 import AutoImport from 'unplugin-auto-import/vite';
 import Components from 'unplugin-vue-components/vite';
-import { TDesignResolver } from '@tdesign-vue-next/auto-import-resolver';
 
-// 注意：AutoImport/Components 的 TDesignResolver(chat) 必须保留——
-// agent-chat.vue 模板中的 <t-chat> 系列组件依赖它按需解析导入
+// 注意：原 TDesignResolver(chat) 已移除——agent-chat.vue 已改用 naive-ui + MessageGroup
+// 实现（见 components/agent-chat.vue），不再依赖 @tdesign-vue-next/chat 按需解析
 // https://vitejs.dev/config/
 export default defineConfig({
   build: {
@@ -39,15 +38,7 @@ export default defineConfig({
   },
   plugins: [
       vue(),
-      AutoImport({
-          resolvers: [TDesignResolver({
-              library: 'chat'
-          })],
-      }),
-      Components({
-          resolvers: [TDesignResolver({
-              library: 'chat'
-          })],
-      }),
+      AutoImport({}),
+      Components({})
   ]
 })

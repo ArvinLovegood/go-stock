@@ -77,7 +77,7 @@
 [//]: # (</table>)
 
 ### 🌟公众号
-![扫码_搜索联合传播样式-白色版](build/screenshot/扫码_搜索联合传播样式-白色版.png)
+![微信公众号二维码](build/screenshot/wxgzh.jpg)
 
 ### 📈 交流群
 

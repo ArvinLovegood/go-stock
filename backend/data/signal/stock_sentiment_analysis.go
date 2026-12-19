@@ -71,7 +71,7 @@ var (
 	}
 )
 
-// 分词词典（data/dict/base.txt、data/dict/zh/s_1.txt）仍由 data 包 go:embed（embed 只能引用包目录内的文件），
+// 分词词典（data/dict/base.txt）仍由 data 包 go:embed（embed 只能引用包目录内的文件），
 // 内容经 stockdata.SignalBaseDict() 取得。
 
 // userDictFile 用户自定义分词词典（可选），落在统一数据目录下，不依赖进程工作目录。

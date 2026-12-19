@@ -1,6 +1,6 @@
 // Package sponsor 赞助码解析与 VIP 权益判定域；
 // 依赖 stockdata.GetSettingConfig 读取赞助码配置；
-// 被 app 层、ai-assistant-web、stock 子包引用。
+// 被 app 层、stock 子包引用。
 package sponsor
 
 import (

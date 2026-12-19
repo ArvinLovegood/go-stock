@@ -194,7 +194,7 @@
                 复制
               </NButton>
               <!-- 引用追问（参考 ChatGPT quote reply）：把本轮回答摘要注入输入框，针对该结论继续提问 -->
-              <NButton quaternary size="tiny" class="msg-quote-btn" title="引用本轮回答继续追问" @click="emit('quote')">
+              <NButton v-if="!simpleMode" quaternary size="tiny" class="msg-quote-btn" title="引用本轮回答继续追问" @click="emit('quote')">
                 <template #icon>
                   <NIcon :component="ChatbubbleEllipsesOutline" />
                 </template>
@@ -204,6 +204,7 @@
               <NButton v-if="!group.assistantMsg.feedback" quaternary size="tiny" class="msg-feedback-btn" title="这个回答没用" @click="emit('open-feedback')">👎</NButton>
               <span v-else class="msg-feedback-done">{{ group.assistantMsg.feedback === 1 ? '👍' : '👎' }}</span>
               <NButton
+                v-if="!simpleMode"
                 quaternary
                 size="tiny"
                 class="msg-export-img-btn"
@@ -217,14 +218,14 @@
                 导出图
               </NButton>
               <!-- 导出 Markdown（复用 App.ExportSessionMarkdown 保存对话框）：单轮问答另存为 .md -->
-              <NButton quaternary size="tiny" class="msg-export-md-btn" title="导出本次分析为 Markdown 文件" @click="emit('export-md')">
+              <NButton v-if="!simpleMode" quaternary size="tiny" class="msg-export-md-btn" title="导出本次分析为 Markdown 文件" @click="emit('export-md')">
                 <template #icon>
                   <NIcon :component="DocumentTextOutline" />
                 </template>
                 导出MD
               </NButton>
               <!-- 分享目标下拉：社区网站（提示词广场）或弹幕聊天室，选择结果经 share 事件上抛宿主 -->
-              <NDropdown trigger="click" :options="shareTargetOptions" :z-index="10010" @select="(key) => emit('share', key)">
+              <NDropdown v-if="!simpleMode" trigger="click" :options="shareTargetOptions" :z-index="10010" @select="(key) => emit('share', key)">
                 <NButton quaternary size="tiny" class="msg-share-btn" :loading="shareLoading">
                   <template #icon>
                     <NIcon :component="ShareSocialOutline" />
@@ -332,7 +333,9 @@ const props = defineProps({
   /** 可选模型列表（换模型重试菜单）：[{ label, value }]；为空或仅 1 项时隐藏菜单 */
   modelOptions: { type: Array, default: () => [] },
   /** 当前选中模型 id（菜单中打勾标识） */
-  currentModelId: { type: [Number, String], default: null }
+  currentModelId: { type: [Number, String], default: null },
+  /** 精简模式：隐藏依赖宿主能力的操作按钮（引用追问/导出图片/导出MD/分享），供 agent-chat 等宿主复用 */
+  simpleMode: { type: Boolean, default: false }
 })
 
 // 分享目标下拉选项：community=社区网站（提示词广场），danmu=弹幕聊天室

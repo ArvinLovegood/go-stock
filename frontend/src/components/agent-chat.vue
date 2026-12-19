@@ -1,153 +1,78 @@
 <template>
   <div class="chat-box">
-    <t-chat
-        ref="chatRef"
-        :clear-history="chatList.length > 0 && !isStreamLoad"
-        :data="chatList"
-        :text-loading="loading"
-        :is-stream-load="isStreamLoad"
-        style="height: 100%"
-        @scroll="handleChatScroll"
-        @clear="clearConfirm"
-    >
-      <!-- eslint-disable vue/no-unused-vars -->
-      <template #content="{ item, index }">
-        <!-- 任务清单进度面板：write_todos 快照（[STEP]📝）与 PlanExecute content 清单（- [N] 步骤 [状态]）均解析至此 -->
-        <div v-if="item.role === 'assistant' && item.todos && item.todos.length > 0" class="agent-todos">
-          <div class="agent-todos-header" @click="toggleToolCards('p' + index)">
-            <span>📋</span>
-            <span class="agent-todos-title">任务清单</span>
-            <span class="agent-todos-progress">{{ todosProgress(item) }}</span>
-            <span v-if="todosRunning(item)" class="agent-tool-spinner"></span>
-            <svg :class="['agent-json-md-arrow', { 'agent-json-md-arrow-expanded': toolCardsExpandedMap['p' + index] }]" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M9 6l6 6-6 6z"/></svg>
-          </div>
-          <div v-show="toolCardsExpandedMap['p' + index]" class="agent-todos-list">
-            <div v-for="(td, ti) in item.todos" :key="ti" class="agent-todo-item" :class="'todo-' + td.status">
-              <span class="agent-todo-icon">{{ td.status === 'completed' ? '✅' : td.status === 'in_progress' ? '🔄' : '⏳' }}</span>
-              <span class="agent-todo-text">{{ td.text }}</span>
-            </div>
-          </div>
+    <!-- 消息区：复用 FloatingAgentAssistant 的 MessageGroup 展示组件（问答组 + 折叠面板），
+         流式/解析/反馈等业务逻辑保留在本组件内 -->
+    <div class="chat-body">
+      <NScrollbar ref="scrollbarRef" class="chat-scroll" @scroll="onMsgScroll">
+        <div class="message-list">
+          <MessageGroup
+              v-for="(group, groupIndex) in messageGroups"
+              :key="group.id"
+              :group="group"
+              :group-index="groupIndex"
+              :is-last="groupIndex === messageGroups.length - 1"
+              :is-stream-load="isStreamLoad"
+              :theme="theme"
+              :expanded="isGroupExpanded(groupIndex)"
+              :reasoning-map="reasoningExpandedMap"
+              simple-mode
+              @toggle-expand="toggleGroup"
+              @toggle-reasoning="toggleReasoning"
+              @edit="resetLastTurn(true)"
+              @copy="copyGroupContent(group)"
+              @feedback="(r) => submitFeedback(group.assistantMsg, r)"
+              @open-feedback="openFeedbackDialog(group.assistantMsg)"
+              @regenerate="resetLastTurn(false)"
+          />
         </div>
-        <div v-if="item.role === 'assistant' && visibleSteps(item).length > 0" class="agent-steps">
-          <div class="agent-steps-header">📋 执行步骤 <span class="agent-steps-badge">{{ visibleSteps(item).length }}</span></div>
-          <div class="agent-steps-list">
-            <div v-for="(step, si) in visibleSteps(item)" :key="si" class="agent-step-item">
-              <div class="agent-step-dot" :class="getStepDotClass(step)"></div>
-              <span class="agent-step-text">{{ step }}</span>
-            </div>
-          </div>
-        </div>
-        <!-- 工具调用过程卡片：状态机（运行中→成功/失败/停止），数据来自 [STEP] 流与结构化 tool_calls -->
-        <div v-if="item.role === 'assistant' && item.toolCards && item.toolCards.length > 0" class="agent-tool-cards">
-          <div class="agent-tool-cards-header" @click="toggleToolCards(index)">
-            <span>🔧</span>
-            <span class="agent-tool-cards-title">工具调用</span>
-            <span class="agent-tool-cards-badge">{{ item.toolCards.length }}</span>
-            <span v-if="toolCardsRunning(item)" class="agent-tool-cards-live">
-              <span class="agent-tool-spinner"></span>
-              {{ runningToolName(item) }}
-            </span>
-            <span v-else class="agent-tool-cards-done">已完成</span>
-            <svg :class="['agent-json-md-arrow', { 'agent-json-md-arrow-expanded': toolCardsExpandedMap[index] }]" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M9 6l6 6-6 6z"/></svg>
-          </div>
-          <div v-show="toolCardsExpandedMap[index]" class="agent-tool-cards-list">
-            <div v-for="(card, ci) in item.toolCards" :key="ci" class="agent-tool-card" :title="card.args">
-              <span class="agent-tool-status" :class="'tool-' + card.status">
-                <span v-if="card.status === 'running'" class="agent-tool-spinner"></span>
-                <template v-else>{{ card.status === 'success' ? '✅' : card.status === 'error' ? '❌' : '⏹' }}</template>
-              </span>
-              <span class="agent-tool-name">{{ card.name }}</span>
-              <span class="agent-tool-args">{{ card.argsPreview }}</span>
-              <span class="agent-tool-duration">{{ card.duration }}</span>
-            </div>
-          </div>
-        </div>
-        <t-chat-reasoning v-if="item.role === 'assistant'"  expand-icon-placement="right">
-          <t-chat-loading v-if="isStreamLoad && !item.content" text="思考中..." />
-          <t-chat-content v-if="item.reasoning.length > 0" :content="item.reasoning" />
-        </t-chat-reasoning>
-        <div v-if="item.role === 'assistant' && item.jsonMarkdown" class="agent-json-md">
-          <div class="agent-json-md-header" @click="toggleJsonMd(index)">
-            <svg :class="['agent-json-md-arrow', { 'agent-json-md-arrow-expanded': jsonMdExpandedMap[index] }]" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M9 6l6 6-6 6z"/></svg>
-            <span class="agent-json-md-title">📊 分析报告</span>
-          </div>
-          <div v-show="jsonMdExpandedMap[index]" class="agent-json-md-content">
-            <t-chat-content :content="item.jsonMarkdown" />
-          </div>
-        </div>
-        <t-chat-content v-if="item.content.length > 0" :content="item.content" />
-      </template>
-      <template #actions="{ item, index }">
-        <t-chat-action
-            :content="item.content"
-            :operation-btn="['copy']"
-            @operation="handleOperation"
-        />
-        <!-- 重新生成（最后一轮回答）/ 编辑重发（最后一轮提问）：流式进行中隐藏；欢迎语不显示 -->
-        <t-button v-if="item.role === 'assistant' && index === 0 && !isStreamLoad && item.content && chatList[1] && chatList[1].role === 'user'"
-                  size="small" variant="text" title="撤回本轮回答并重新生成" @click="resetLastTurn(false)">
-          🔄 重新生成
-        </t-button>
-        <t-button v-if="item.role === 'user' && index === 1 && !isStreamLoad"
-                  size="small" variant="text" title="修改问题并重新发送" @click="resetLastTurn(true)">
-          ✏️ 编辑
-        </t-button>
-        <span v-if="item.role === 'assistant' && item.stats" class="turn-stats"
-              :title="`本轮消耗：输入 ${item.stats.inputTokens.toLocaleString()} tokens，输出 ${item.stats.outputTokens.toLocaleString()} tokens`">
-          📊 {{ formatTokens(item.stats.inputTokens) }} 入 / {{ formatTokens(item.stats.outputTokens) }} 出
-          / {{ formatTokens(item.stats.inputTokens + item.stats.outputTokens) }} 总 tokens
-          · {{ item.stats.tools }} 次工具 · {{ item.stats.duration }}
-        </span>
-        <span v-if="item.role === 'assistant' && !item.feedback" class="feedback-btns">
-          <t-button size="small" variant="text" title="这个回答有用" @click="submitFeedback(item, 1)">👍</t-button>
-          <t-button size="small" variant="text" title="这个回答没用" @click="openFeedbackDialog(item)">👎</t-button>
-        </span>
-        <span v-else-if="item.role === 'assistant' && item.feedback" class="feedback-done">{{ item.feedback === 1 ? '👍' : '👎' }}</span>
-      </template>
-      <template #footer>
-<!--        <t-chat-input :stop-disabled="isStreamLoad" @send="inputEnter" @stop="onStop"> </t-chat-input>-->
-          <t-chat-sender
-              ref="chatSenderRef"
-              v-model="inputValue"
-              class="chat-sender"
-              :textarea-props="{
-                placeholder: '请输入消息...',
-              }"
-              :loading="loading"
-              :stop-disabled="isStreamLoad"
-              @send="inputEnter"
-              @stop="onStop"
-          >
-            <template #suffix>
-              <!-- 监听键盘回车发送事件需要在sender组件监听 -->
-              <t-button theme="default" variant="text" size="large" class="btn" @click="inputEnter"> 发送 </t-button>
-            </template>
-            <template #prefix>
-              <NFlex>
-                <NSelect
-                    v-model:value="selectValue"
-                    :options="selectOptions"
-                    label-field="name" value-field="ID"
-                    size="tiny"
-                    style="width: 200px;"
-                />
-                <NSelect
-                    v-model:value="agentMode"
-                    :options="agentModeOptions"
-                    size="tiny"
-                    style="width: 120px;"
-                />
-              </NFlex>
-            </template>
-          </t-chat-sender>
+      </NScrollbar>
+      <!-- 回到底部悬浮按钮：上翻阅读历史时出现在消息区右下角（对齐 FloatingAgentAssistant） -->
+      <button v-if="userScrolledUp" class="scroll-bottom-btn" :class="{ dark: darkThemeMode }" title="回到底部（恢复跟随最新输出）" @click="backBottom">↓</button>
+    </div>
 
-      </template>
-    </t-chat>
-    <t-button v-show="isShowToBottom" variant="text" class="bottomBtn" @click="backBottom">
-      <div class="to-bottom">
-        <ArrowDownIcon />
+    <!-- 输入区：布局对齐 FloatingAgentAssistant（footer 行内 selects + 输入行 内联 中断/发送 按钮） -->
+    <div class="chat-footer">
+      <div class="chat-footer-row">
+        <NSelect
+            v-model:value="selectValue"
+            :options="selectOptions"
+            label-field="name" value-field="ID"
+            size="small"
+            class="chat-footer-select"
+        />
+        <NSelect
+            v-model:value="agentMode"
+            :options="agentModeOptions"
+            size="small"
+            class="chat-footer-agent-mode-select"
+        />
+        <NPopconfirm @positive-click="clearConfirm">
+          <template #trigger>
+            <NButton size="small" quaternary title="清空对话记录">🗑</NButton>
+          </template>
+          确认清空当前对话记录？
+        </NPopconfirm>
       </div>
-    </t-button>
+      <div class="chat-footer-input">
+        <NInput
+            v-model:value="inputValue"
+            type="textarea"
+            placeholder="输入消息，回车发送... (Shift+Enter 换行)"
+            :autosize="{ minRows: 2, maxRows: 4 }"
+            @keydown="handleInputKeydown"
+        />
+        <NButton
+            v-if="isStreamLoad"
+            type="warning"
+            quaternary
+            class="chat-footer-abort"
+            @click="onStop"
+        >
+          中断
+        </NButton>
+        <NButton type="primary" :loading="isStreamLoad" @click="inputEnter">发送</NButton>
+      </div>
+    </div>
 
     <!-- 👎 反馈理由弹窗：采集纠正原因，供画像学习"需规避项/偏好格式" -->
     <n-modal
@@ -181,8 +106,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import {ref, onMounted, h, onBeforeUnmount, onBeforeMount} from 'vue';
-import {ArrowDownIcon, CheckCircleIcon, SystemSumIcon} from 'tdesign-icons-vue-next';
+import {ref, computed, watch, nextTick, onMounted, onBeforeUnmount, onBeforeMount} from 'vue';
 const loading = ref(false);
 
 const inputValue = ref('');
@@ -190,34 +114,105 @@ const inputValue = ref('');
 const isStreamLoad = ref(false);
 let formatTimer = null
 
-const chatRef = ref(null);
-const isShowToBottom = ref(false);
+const scrollbarRef = ref(null);
+const userScrolledUp = ref(false);
 
-const icon = ref('https://raw.githubusercontent.com/ArvinLovegood/go-stock/master/build/appicon.png');
-import {darkTheme, NFlex, NImage,NSelect} from "naive-ui";
-import { GetConfig, GetSponsorInfo, GetVersionInfo } from '../../wailsjs/go/main/SystemService'
+import {NButton, NInput, NPopconfirm, NScrollbar, NSelect} from "naive-ui";
+import { GetConfig } from '../../wailsjs/go/main/SystemService'
 import { GetAiConfigs, SubmitAgentFeedback } from '../../wailsjs/go/main/AgentService'
 import { AbortChatWithAgentBySession, ChatWithAgent } from '../../wailsjs/go/main/AgentService';
 import {models} from '../../wailsjs/go/models';
 import {EventsOff, EventsOn} from '../../wailsjs/runtime'
 import {stripToolMetaMarkers} from './agent/format.js';
-import 'tdesign-vue-next/es/style/index.css';
+import MessageGroup from './agent/MessageGroup.vue';
 
 const AGENT_CHAT_SESSION_ID = `agent-chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-const allowToolTip = ref(true);
-const chatSenderRef = ref(null);
+// MdPreview 主题（light/dark），由系统设置驱动
+const darkThemeMode = ref(false);
+const theme = computed(() => (darkThemeMode.value ? 'dark' : 'light'));
+
 const selectOptions = ref([]);
-const selectValue = ref("default");
-const agentMode = ref('deepagents')
+// ===== 偏好开关：与 FloatingAgentAssistant 复用同一批 localStorage 存储键，
+// 两个页面共享思考模式/记忆模式/Agent 模式/模型选择配置 =====
+const STORAGE_KEY_MODEL_ID = 'go-stock-agent-last-model-id'
+const STORAGE_KEY_THINKING_MODE = 'go-stock-agent-thinking-mode'
+const STORAGE_KEY_MEMORY_MODE = 'go-stock-agent-memory-mode'
+const STORAGE_KEY_MEMORY_COUNT = 'go-stock-agent-memory-count'
+const STORAGE_KEY_AGENT_MODE = 'go-stock-agent-mode'
+
+function loadBool(key, fallback) {
+  const v = localStorage.getItem(key)
+  if (v === null) return fallback
+  return v === 'true'
+}
+function loadNum(key, fallback) {
+  const v = localStorage.getItem(key)
+  if (v === null || v === '') return fallback
+  const n = Number(v)
+  return Number.isNaN(n) ? fallback : n
+}
+
+const selectValue = ref(localStorage.getItem(STORAGE_KEY_MODEL_ID) || "default");
+const thinkingMode = ref(loadBool(STORAGE_KEY_THINKING_MODE, true))
+const memoryMode = ref(loadBool(STORAGE_KEY_MEMORY_MODE, false))
+const memoryCount = ref(loadNum(STORAGE_KEY_MEMORY_COUNT, 1))
+const agentMode = ref(localStorage.getItem(STORAGE_KEY_AGENT_MODE) || 'deepagents')
 const agentModeOptions = [
   { label: '🤖 自动', value: 'auto' },
   { label: '⚡ 快速', value: 'react' },
   { label: '🧠 规划', value: 'plan_execute' },
   { label: '🔬 DeepAgents', value: 'deepagents' },
 ]
-const jsonMdExpandedMap = ref({})
-const toolCardsExpandedMap = ref({})
+
+// 偏好持久化：与 FloatingAgentAssistant 同键写入，双向同步
+watch(agentMode, (v) => localStorage.setItem(STORAGE_KEY_AGENT_MODE, v))
+watch(selectValue, (v) => localStorage.setItem(STORAGE_KEY_MODEL_ID, String(v)))
+watch(thinkingMode, (v) => localStorage.setItem(STORAGE_KEY_THINKING_MODE, String(v)))
+watch(memoryMode, (v) => localStorage.setItem(STORAGE_KEY_MEMORY_MODE, String(v)))
+watch(memoryCount, (v) => localStorage.setItem(STORAGE_KEY_MEMORY_COUNT, String(v)))
+
+// 折叠面板展开状态表（键与 MessageGroup 约定一致：assistantIndex / p-idx / t-idx / r-idx / j-idx）
+const reasoningExpandedMap = ref({})
+// 问答组展开状态（MessageGroup 组标题栏折叠）
+const expandedGroups = ref(new Set());
+
+const messageGroups = computed(() => {
+  // chatList 为倒序存储（index 0 = 最新消息），展示前反转为时间正序并按问答配对
+  const chronological = [...chatList.value].reverse()
+  const groups = []
+  let currentGroup = null
+  for (let i = 0; i < chronological.length; i++) {
+    const msg = chronological[i]
+    if (msg.role === 'user') {
+      if (currentGroup) groups.push(currentGroup)
+      currentGroup = { id: 'g' + i, userMsg: msg, userIndex: i, assistantMsg: null, assistantIndex: -1 }
+    } else if (msg.role === 'assistant' && currentGroup) {
+      currentGroup.assistantMsg = msg
+      currentGroup.assistantIndex = i
+    }
+  }
+  if (currentGroup) groups.push(currentGroup)
+  return groups
+})
+
+watch(() => messageGroups.value.length, (len) => {
+  // 新问答组默认展开
+  for (let i = 0; i < len; i++) expandedGroups.value.add(i)
+}, { immediate: true })
+
+function isGroupExpanded(groupIndex) {
+  return expandedGroups.value.has(groupIndex)
+}
+
+function toggleGroup(groupIndex) {
+  if (expandedGroups.value.has(groupIndex)) expandedGroups.value.delete(groupIndex)
+  else expandedGroups.value.add(groupIndex)
+}
+
+function toggleReasoning(key) {
+  reasoningExpandedMap.value = { ...reasoningExpandedMap.value, [key]: !reasoningExpandedMap.value[key] }
+}
 
 // formatTokens 大数值缩写为 k（如 1,234 → 1.2k，12,345 → 12.3k），提升可读性；
 // 悬停 title 仍展示精确值。
@@ -225,13 +220,6 @@ function formatTokens(n) {
   if (n == null) return '0'
   if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k'
   return String(n)
-}
-
-function toggleJsonMd(index) {
-  jsonMdExpandedMap.value = {
-    ...jsonMdExpandedMap.value,
-    [index]: !jsonMdExpandedMap.value[index]
-  }
 }
 
 // 定义事件处理函数，方便在挂载和卸载时管理
@@ -315,10 +303,6 @@ function visibleSteps(item) {
   })
 }
 
-function toggleToolCards(index) {
-  toolCardsExpandedMap.value = { ...toolCardsExpandedMap.value, [index]: !toolCardsExpandedMap.value[index] }
-}
-
 function toolCardsRunning(item) {
   return (item.toolCards || []).some(c => c.status === 'running')
 }
@@ -354,9 +338,15 @@ function buildArgsPreview(args) {
   return raw.length > 60 ? raw.slice(0, 60) + '…' : raw
 }
 
+// 最新一条 assistant 消息在时间正序中的下标（chatList 反转后末位）
+function newestAssistantIndex() {
+  return chatList.value.length - 1
+}
+
 function autoExpandToolCards(item) {
   if (item === chatList.value[0]) {
-    toolCardsExpandedMap.value = { ...toolCardsExpandedMap.value, 0: true }
+    const ai = newestAssistantIndex()
+    reasoningExpandedMap.value = { ...reasoningExpandedMap.value, ['t-' + ai]: true }
   }
 }
 
@@ -656,6 +646,10 @@ const handleAgentMessage = (data) => {
     const lastItem = chatList.value[0];
     if (lastItem) {
       stopRunningToolCards(lastItem);
+      // 结束时仍无答案内容：思考用时在此定格（兜底纯思考被打断等场景）
+      if (lastItem.thinkingStartTs && !lastItem.thinkingDuration) {
+        lastItem.thinkingDuration = Date.now() - lastItem.thinkingStartTs
+      }
       if (lastItem.rawContent) {
         const fmt = formatMarkdown(lastItem.rawContent);
         lastItem.content = fmt.content;
@@ -691,7 +685,8 @@ const handleAgentMessage = (data) => {
           const todos = parseTodosSnapshot(stepText)
           if (todos) {
             lastItem.todos = todos
-            toolCardsExpandedMap.value = { ...toolCardsExpandedMap.value, ['p0']: true }
+            const ai = newestAssistantIndex()
+            reasoningExpandedMap.value = { ...reasoningExpandedMap.value, ['p-' + ai]: true }
           } else {
             if (!lastItem.steps) lastItem.steps = []
             const parsed = parseStepText(stepText)
@@ -701,14 +696,26 @@ const handleAgentMessage = (data) => {
           }
         }
       } else {
+        // 首个思考片段到达：记录起始时间并自动展开思考区（对齐 FloatingAgentAssistant）
+        if (!lastItem.thinkingStartTs) {
+          lastItem.thinkingStartTs = Date.now()
+          const ai = newestAssistantIndex()
+          reasoningExpandedMap.value = { ...reasoningExpandedMap.value, ['r-' + ai]: true }
+        }
         lastItem.rawReasoning = (lastItem.rawReasoning || '') + rc
-        lastItem.reasoning = stripToolMetaMarkers(lastItem.rawReasoning)
+        lastItem.reasoning = lastItem.rawReasoning
       }
     }
     if (data['content']){
+      // 答案开始输出：定格思考用时并自动收起思考区（对齐主流交互与 FloatingAgentAssistant）
+      if (lastItem.thinkingStartTs && !lastItem.thinkingDuration) {
+        lastItem.thinkingDuration = Date.now() - lastItem.thinkingStartTs
+        const ai = newestAssistantIndex()
+        reasoningExpandedMap.value = { ...reasoningExpandedMap.value, ['r-' + ai]: false }
+      }
       lastItem.rawContent = (lastItem.rawContent || '') + data['content']
-      // 流式期间也清洗内部元数据标记，避免 [as_of=...] 等在正文闪现（DONE 时再整体格式化）
-      lastItem.content = stripToolMetaMarkers(lastItem.rawContent)
+      // 流式期间原样显示累积文本（与 FloatingAgentAssistant 一致），格式化交给 formatTimer 与 DONE 收尾
+      lastItem.content = lastItem.rawContent
       // PlanExecute 模式：模型在 content 中输出并更新任务清单（- [N] 步骤 [状态]），
       // 从累积文本提取最新快照驱动进度面板
       const plan = extractPlanChecklist(lastItem.rawContent)
@@ -741,6 +748,9 @@ const handleAgentMessage = (data) => {
     const lastItem = chatList.value[0];
     if (lastItem) {
       stopRunningToolCards(lastItem)
+      if (lastItem.thinkingStartTs && !lastItem.thinkingDuration) {
+        lastItem.thinkingDuration = Date.now() - lastItem.thinkingStartTs
+      }
       if (lastItem.rawContent) {
         const fmt = formatMarkdown(lastItem.rawContent)
         lastItem.content = fmt.content
@@ -767,45 +777,70 @@ onBeforeMount(() => {
   GetAiConfigs().then(res=>{
     console.log(res)
     selectOptions.value = res
-    selectValue.value = res[0].ID
+    // 缓存的模型选择仅在配置仍存在时复用（与 FloatingAgentAssistant 的 validateOption 策略一致）
+    const cached = selectValue.value
+    const valid = res.some(c => String(c.ID) === String(cached))
+    selectValue.value = valid ? cached : res[0].ID
   })
 })
 
 onMounted(() => {
-  //chatRef.value.scrollToBottom();
-
   GetConfig().then((res) => {
     if (res.darkTheme) {
       document.documentElement.setAttribute("theme-mode", "dark");
+      darkThemeMode.value = true;
     } else {
-      document.documentElement.removeAttribute("theme-mode");    }
-  })
-
-
-  GetVersionInfo().then((res) => {
-    icon.value = res.icon;
+      document.documentElement.removeAttribute("theme-mode");
+      darkThemeMode.value = false;
+    }
   });
-
 });
 
-// 滚动到底部
+// 滚动控制：对齐 FloatingAgentAssistant（跟随最新输出，用户上翻超过阈值视为离开跟随）
+function onMsgScroll(e) {
+  const el = e.target
+  userScrolledUp.value = el.scrollHeight - el.scrollTop - el.clientHeight > 80
+}
+
+function scrollToBottom(force = false) {
+  // 用户翻阅历史时不打扰；发送消息等场景 force=true 强制跟随
+  // 流式跟随用瞬时滚动（auto）：平滑动画（smooth）在输出密集时会滞后于内容增长，
+  // 瞬时距底距离被动画放大到超过 80px 阈值，被 onMsgScroll 误判为用户上翻而中断跟随
+  if (!force && userScrolledUp.value) return
+  nextTick(() => {
+    scrollbarRef.value?.scrollTo({ top: 99999, behavior: force ? 'smooth' : 'auto' })
+  })
+}
+
 const backBottom = () => {
-  chatRef.value.scrollToBottom({
-    behavior: 'smooth',
-  });
+  scrollToBottom(true)
 };
-// 是否显示回到底部按钮
-const handleChatScroll = function ({ e }) {
-  const scrollTop = e.target.scrollTop;
-  isShowToBottom.value = scrollTop < 0;
-};
+
+watch(chatList, () => {
+  scrollToBottom(false)
+}, { deep: true })
+
 // 清空消息
 const clearConfirm = function () {
   chatList.value = [];
+  isStreamLoad.value = false;
+  loading.value = false;
+  stopFormatTimer();
 };
-const handleOperation = function (type, options) {
-  console.log('handleOperation', type, options);
-};
+
+// 复制本轮回答正文（MessageGroup copy 事件）
+function copyGroupContent(group) {
+  const text = (group?.assistantMsg?.content ?? '').trim()
+  if (!text) {
+    window.$message?.warning('暂无可复制的 AI 正文内容')
+    return
+  }
+  navigator.clipboard.writeText(text).then(() => {
+    window.$message?.success('已复制到剪贴板')
+  }).catch(() => {
+    window.$message?.error('复制失败')
+  })
+}
 
 // 提交对某条回答的反馈（👍 直接提交；👎 先弹理由框，可跳过）
 const submitFeedback = function (item, rating, reason = '') {
@@ -866,29 +901,19 @@ function submitFeedbackSkip() {
   feedbackDialogShow.value = false;
   if (item) submitFeedback(item, -1, '');
 }
-// 倒序渲染
+
+// 倒序渲染（index 0 = 最新消息，展示在前端底部）
 const chatList = ref([
-  // {
-  //   content: `模型由<span>hunyuan</span>变为<span>GPT4</span>`,
-  //   role: 'model-change',
-  //   reasoning: '',
-  // },
   {
-    avatar: h(NImage, { src: icon.value, height: '48px', width: '48px'}),
-    name: 'Go-Stock AI',
-    datetime: '',
     reasoning: '',
     content: '我是您的AI赋能股票分析助手,您可以问我任何关于股票投资方面的问题。',
     role: 'assistant',
-    duration: 10,
   },
   {
-    avatar: 'https://tdesign.gtimg.com/site/avatar.jpg',
-    name: '宇宙无敌大韭菜',
-    datetime: '',
     content: '介绍下自己？',
     role: 'user',
     reasoning: '',
+    time: '',
   },
 ]);
 
@@ -904,6 +929,9 @@ const onStop = function () {
   const lastItem = chatList.value[0]
   if (lastItem && lastItem.role === 'assistant') {
     stopRunningToolCards(lastItem)
+    if (lastItem.thinkingStartTs && !lastItem.thinkingDuration) {
+      lastItem.thinkingDuration = Date.now() - lastItem.thinkingStartTs
+    }
     if (lastItem.rawContent) {
       const fmt = formatMarkdown(lastItem.rawContent)
       lastItem.content = fmt.content
@@ -916,6 +944,14 @@ const onStop = function () {
   }
 };
 
+// Enter 发送（Shift+Enter 换行），输入法组词期间不触发
+function handleInputKeydown(e) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault()
+    inputEnter()
+  }
+}
+
 const inputEnter = function () {
   if (isStreamLoad.value) {
     return;
@@ -927,18 +963,13 @@ const inputEnter = function () {
     return;
   }
   const params = {
-    avatar: 'https://tdesign.gtimg.com/site/avatar.jpg',
-    name: '宇宙无敌大韭菜',
-    datetime: new Date().toDateString(),
     content: inputValue.value,
     role: 'user',
+    time: new Date().toLocaleTimeString(),
   };
   chatList.value.unshift(params);
   // 空消息占位
   const params2 = {
-    avatar:  h(NImage, { src: icon.value, height: '48px', width: '48px'}),
-    name: 'Go-Stock AI',
-    datetime: new Date().toDateString(),
     content: '',
     rawContent: '',
     reasoning: '',
@@ -952,17 +983,25 @@ const inputEnter = function () {
     role: 'assistant',
   };
   chatList.value.unshift(params2);
+  // 新一轮回答：仅默认展开步骤区与报告区（对齐 FloatingAgentAssistant 的发送时展开策略；
+  // 思考区在首个思考分片到达时展开、任务清单/工具调用面板由流式处理器各自展开）
+  const ai = newestAssistantIndex();
+  reasoningExpandedMap.value = {
+    ...reasoningExpandedMap.value,
+    [ai]: true, ['j-' + ai]: true,
+  }
   loading.value = true;
   isStreamLoad.value = true;
   startFormatTimer()
-  jsonMdExpandedMap.value = { ...jsonMdExpandedMap.value, [0]: true }
+  scrollToBottom(true)
   ChatWithAgent(
     inputValue.value,
     aiConfigId,
-    0,
-    false,
-    0,
-    false,
+    // 提示词/思考/记忆参数与 FloatingAgentAssistant 同源：null 时后端用内置默认提示词
+    null,
+    memoryMode.value,
+    memoryCount.value,
+    thinkingMode.value,
     agentMode.value === 'auto' ? '' : agentMode.value,
     AGENT_CHAT_SESSION_ID,
     '',
@@ -992,487 +1031,161 @@ function resetLastTurn(fillInput) {
 }
 </script>
 <style lang="less">
-/* 应用滚动条样式 */
-::-webkit-scrollbar-thumb {
-  background-color: var(--td-scrollbar-color);
-}
-::-webkit-scrollbar-thumb:horizontal:hover {
-  background-color: var(--td-scrollbar-hover-color);
-}
-::-webkit-scrollbar-track {
-  background-color: var(--td-scroll-track-color);
-}
+/* MessageGroup 依赖宿主提供 naive-ui 主题变量（在 FloatingAgentAssistant 中由 NModal 注入，
+   agent-chat 为普通路由页面需自行定义），明暗两套随全局 theme-mode 切换 */
 .chat-box {
+  --n-border-color: #efeff5;
+  --n-color-modal: #ffffff;
+  --n-color-hover: rgba(0, 0, 0, 0.06);
+  --n-color-primary: #18a058;
+  --n-primary-color: #18a058;
+  --n-primary-color-suppl: #36ad6a;
+  --n-text-color-1: #1f2224;
+  --n-text-color-2: #33363b;
+  --n-text-color-3: #8a8a8a;
+  --n-text-color-disabled: #c2c2c2;
+
   position: relative;
   width: auto;
   height: 100%;
   margin: 0 10px;
   box-sizing: border-box;
   text-align: left;
-  .feedback-btns {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    margin-left: 4px;
-    vertical-align: middle;
+  display: flex;
+  flex-direction: column;
+  /* 整页固定高度（App.vue 对 agent 路由启用 app-content--fixed），禁止路由页滚动，
+     仅消息区（NScrollbar）与思考区（MessageGroup 内部 300px 滚动）允许滚动 */
+  min-height: 0;
+  overflow: hidden;
+
+  /* 布局对齐 FloatingAgentAssistant 的 .chat-body / .chat-footer */
+  .chat-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    position: relative;
   }
-  .feedback-done {
-    margin-left: 6px;
-    opacity: 0.7;
-    vertical-align: middle;
-  }
-  .bottomBtn {
+
+  .scroll-bottom-btn {
     position: absolute;
-    left: 50%;
-    margin-left: -20px;
-    bottom: 210px;
-    padding: 0;
-    border: 0;
-    width: 40px;
-    height: 40px;
+    right: 16px;
+    bottom: 12px;
+    z-index: 5;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
-    box-shadow: 0px 8px 10px -5px rgba(0, 0, 0, 0.08), 0px 16px 24px 2px rgba(0, 0, 0, 0.04),
-    0px 6px 30px 5px rgba(0, 0, 0, 0.05);
-  }
-  .to-bottom {
-    width: 40px;
-    height: 40px;
-    border: 1px solid #dcdcdc;
-    box-sizing: border-box;
-    background: var(--td-bg-color-container);
-    border-radius: 50%;
-    font-size: 24px;
-    line-height: 40px;
+    border: 1px solid #e0e0e6;
+    background: #fff;
+    color: #555;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .12);
     display: flex;
     align-items: center;
     justify-content: center;
-    .t-icon {
-      font-size: 24px;
-    }
   }
-}
+  .scroll-bottom-btn:hover {
+    background: #f5f5fa;
+  }
+  .scroll-bottom-btn.dark {
+    background: #2a2a2e;
+    border-color: #444;
+    color: #ccc;
+  }
+  .scroll-bottom-btn.dark:hover {
+    background: #333;
+  }
 
-.model-select {
-  display: flex;
-  align-items: center;
-  .t-select {
-    width: 112px;
-    height: 32px;
-    margin-right: 8px;
-    .t-input {
-      border-radius: 32px;
-      padding: 0 15px;
-    }
-  }
-  .check-box {
-    width: 112px;
-    height: 32px;
-    border-radius: 32px;
-    border: 0;
-    background: #e7e7e7;
-    color: rgba(0, 0, 0, 0.9);
-    box-sizing: border-box;
-    flex: 0 0 auto;
-    .t-button__text {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      span {
-        margin-left: 4px;
-      }
-    }
-  }
-  .check-box.is-active {
-    border: 1px solid #d9e1ff;
-    background: #f2f3ff;
-    color: var(--td-brand-color);
-  }
-}
+  .chat-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
 
-
-.chat-sender {
-  .btn {
-    color: var(--td-text-color-disabled);
-    border: none;
-    &:hover {
-      color: var(--td-brand-color-hover);
-      border: none;
-      background: none;
+    :deep(.n-scrollbar-content) {
+      min-height: 0;
     }
   }
-  .btn.t-button {
-    height: var(--td-comp-size-m);
-    padding: 0;
+
+  .message-list {
+    padding: 12px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
-  .model-select {
+
+  .chat-footer {
+    flex-shrink: 0;
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--n-border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--n-color-modal);
+  }
+
+  .chat-footer-row {
     display: flex;
     align-items: center;
-    .t-select {
-      width: 112px;
-      height: var(--td-comp-size-m);
-      margin-right: var(--td-comp-margin-s);
-      .t-input {
-        border-radius: 32px;
-        padding: 0 15px;
-      }
-      .t-input.t-is-focused {
-        box-shadow: none;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .chat-footer-select {
+    flex: 1;
+    min-width: 0;
+
+    .n-select {
+      width: 100%;
+    }
+  }
+
+  .chat-footer-agent-mode-select {
+    width: 120px;
+
+    .n-select {
+      width: 100%;
+    }
+  }
+
+  .chat-footer-input {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+
+    .n-input {
+      flex: 1;
+      min-width: 0;
+
+      :deep(textarea) {
+        text-align: left;
       }
     }
-    .check-box {
-      width: 112px;
-      height: var(--td-comp-size-m);
-      border-radius: 32px;
-      border: 0;
-      background: var(--td-bg-color-component);
-      color: var(--td-text-color-primary);
-      box-sizing: border-box;
-      flex: 0 0 auto;
-      .t-button__text {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        span {
-          margin-left: var(--td-comp-margin-xs);
-        }
-      }
+
+    .n-button {
+      flex-shrink: 0;
     }
-    .check-box.is-active {
-      border: 1px solid var(--td-brand-color-focus);
-      background: var(--td-brand-color-light);
-      color: var(--td-text-color-brand);
-    }
+  }
+
+  .chat-footer-abort {
+    color: #f97316;
   }
 }
 
-.agent-steps {
-  margin-bottom: 8px;
-  border: 1px solid var(--td-component-border);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--td-bg-color-container-hover);
+html[theme-mode="dark"] .chat-box {
+  --n-border-color: rgba(255, 255, 255, 0.09);
+  --n-color-modal: #18181c;
+  --n-color-hover: rgba(255, 255, 255, 0.09);
+  --n-color-primary: #63e2b7;
+  --n-primary-color: #63e2b7;
+  --n-primary-color-suppl: #7fe7c4;
+  --n-text-color-1: rgba(255, 255, 255, 0.9);
+  --n-text-color-2: rgba(255, 255, 255, 0.82);
+  --n-text-color-3: rgba(255, 255, 255, 0.52);
+  --n-text-color-disabled: rgba(255, 255, 255, 0.24);
 }
-.turn-stats {
-  display: inline-flex;
-  align-items: center;
-  margin: 0 8px;
-  font-size: 12px;
-  color: var(--td-text-color-placeholder);
-  white-space: nowrap;
-  cursor: default;
-}
-.agent-steps-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--td-text-color-secondary);
-  background: linear-gradient(135deg, rgba(56, 173, 169, 0.06) 0%, rgba(46, 139, 87, 0.06) 100%);
-  border-bottom: 1px solid var(--td-component-border);
-}
-.agent-steps-badge {
-  font-size: 11px;
-  background: var(--td-brand-color);
-  color: #fff;
-  border-radius: 10px;
-  padding: 0 6px;
-  line-height: 18px;
-  min-width: 18px;
-  text-align: center;
-}
-.agent-steps-list {
-  padding: 8px 10px 8px 14px;
-  max-height: 250px;
-  overflow-y: auto;
-}
-.agent-step-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 3px 0;
-  position: relative;
-  font-size: 12px;
-  color: var(--td-text-color-secondary);
-  line-height: 1.5;
-}
-.agent-step-item:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  left: 4px;
-  top: 16px;
-  bottom: -3px;
-  width: 1px;
-  background: var(--td-component-border);
-}
-.agent-step-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--td-text-color-disabled);
-  flex-shrink: 0;
-  margin-top: 4px;
-  position: relative;
-  z-index: 1;
-}
-.agent-step-dot.step-active {
-  background: #e6a23c;
-  box-shadow: 0 0 4px rgba(230, 162, 60, 0.4);
-}
-.agent-step-dot.step-tool {
-  background: #409eff;
-  box-shadow: 0 0 4px rgba(64, 158, 255, 0.4);
-}
-.agent-step-dot.step-done {
-  background: #67c23a;
-  box-shadow: 0 0 4px rgba(103, 194, 58, 0.4);
-}
-.agent-step-text {
-  flex: 1;
-  min-width: 0;
-  word-break: break-all;
-  text-align: left;
-}
-
-.agent-json-md {
-  margin-bottom: 8px;
-  border: 1px solid var(--td-component-border);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--td-bg-color-container-hover);
-}
-.agent-json-md-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  cursor: pointer;
-  user-select: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--td-text-color-secondary);
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.06) 0%, rgba(5, 150, 105, 0.06) 100%);
-  border-bottom: 1px solid var(--td-component-border);
-  transition: background 0.2s;
-}
-.agent-json-md-header:hover {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.12) 100%);
-}
-.agent-json-md-arrow {
-  transition: transform 0.2s;
-  flex-shrink: 0;
-}
-.agent-json-md-arrow-expanded {
-  transform: rotate(90deg);
-}
-.agent-json-md-title {
-  font-size: 13px;
-  font-weight: 500;
-}
-.agent-json-md-content {
-  padding: 10px;
-  max-height: 500px;
-  overflow-y: auto;
-  text-align: left;
-}
-
-/* 工具调用过程卡片 */
-.agent-tool-cards {
-  margin-bottom: 8px;
-  border: 1px solid var(--td-component-border);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--td-bg-color-container-hover);
-}
-.agent-tool-cards-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  cursor: pointer;
-  user-select: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--td-text-color-secondary);
-  background: linear-gradient(135deg, rgba(64, 158, 255, 0.06) 0%, rgba(56, 173, 169, 0.06) 100%);
-  border-bottom: 1px solid var(--td-component-border);
-  transition: background 0.2s;
-}
-.agent-tool-cards-header:hover {
-  background: linear-gradient(135deg, rgba(64, 158, 255, 0.12) 0%, rgba(56, 173, 169, 0.12) 100%);
-}
-.agent-tool-cards-title {
-  font-size: 13px;
-  font-weight: 500;
-}
-.agent-tool-cards-badge {
-  font-size: 11px;
-  background: #409eff;
-  color: #fff;
-  border-radius: 10px;
-  padding: 0 6px;
-  line-height: 18px;
-  min-width: 18px;
-  text-align: center;
-}
-.agent-tool-cards-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 400;
-  color: #e6a23c;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.agent-tool-cards-done {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--td-text-color-placeholder);
-}
-.agent-tool-cards-list {
-  padding: 6px 10px;
-  max-height: 260px;
-  overflow-y: auto;
-}
-.agent-tool-card {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-  font-size: 12px;
-  line-height: 1.5;
-}
-.agent-tool-card + .agent-tool-card {
-  border-top: 1px dashed var(--td-component-border);
-}
-.agent-tool-status {
-  width: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.agent-tool-status.tool-success {
-  color: #67c23a;
-}
-.agent-tool-status.tool-error {
-  color: #f56c6c;
-}
-.agent-tool-status.tool-stopped {
-  color: var(--td-text-color-disabled);
-}
-.agent-tool-name {
-  font-weight: 600;
-  color: var(--td-text-color-primary);
-  font-family: SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
-  flex-shrink: 0;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.agent-tool-args {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--td-text-color-placeholder);
-  font-size: 11px;
-  font-family: SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
-  text-align: left;
-}
-.agent-tool-duration {
-  color: var(--td-text-color-placeholder);
-  font-size: 11px;
-  flex-shrink: 0;
-}
-.agent-tool-spinner {
-  width: 10px;
-  height: 10px;
-  border: 2px solid rgba(230, 162, 60, 0.25);
-  border-top-color: #e6a23c;
-  border-radius: 50%;
-  display: inline-block;
-  animation: agent-tool-spin 0.8s linear infinite;
-}
-@keyframes agent-tool-spin {
-  to { transform: rotate(360deg); }
-}
-
-/* 任务清单进度面板（规划模式） */
-.agent-todos {
-  margin-bottom: 8px;
-  border: 1px solid var(--td-component-border);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--td-bg-color-container-hover);
-}
-.agent-todos-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  cursor: pointer;
-  user-select: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--td-text-color-secondary);
-  background: linear-gradient(135deg, rgba(103, 194, 58, 0.08) 0%, rgba(46, 139, 87, 0.08) 100%);
-  border-bottom: 1px solid var(--td-component-border);
-  transition: background 0.2s;
-}
-.agent-todos-header:hover {
-  background: linear-gradient(135deg, rgba(103, 194, 58, 0.14) 0%, rgba(46, 139, 87, 0.14) 100%);
-}
-.agent-todos-title {
-  font-size: 13px;
-  font-weight: 500;
-}
-.agent-todos-progress {
-  font-size: 11px;
-  color: #67c23a;
-  background: rgba(103, 194, 58, 0.12);
-  border-radius: 10px;
-  padding: 0 8px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.agent-todos-list {
-  padding: 6px 10px;
-  max-height: 260px;
-  overflow-y: auto;
-}
-.agent-todo-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 3px 0;
-  font-size: 12px;
-  line-height: 1.6;
-}
-.agent-todo-icon {
-  flex-shrink: 0;
-  width: 16px;
-  text-align: center;
-}
-.agent-todo-text {
-  flex: 1;
-  min-width: 0;
-  color: var(--td-text-color-secondary);
-  word-break: break-word;
-  text-align: left;
-}
-.agent-todo-item.todo-in_progress .agent-todo-text {
-  color: #e6a23c;
-  font-weight: 500;
-}
-.agent-todo-item.todo-completed .agent-todo-text {
-  color: var(--td-text-color-disabled);
-  text-decoration: line-through;
-}
-
 </style>
