@@ -9,8 +9,7 @@
 [![License](https://img.shields.io/badge/license-GPLv3-blue?style=flat-square)](LICENSE)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/ArvinLovegood/go-stock)
 
-> [!IMPORTANT]
-> go-stock 仅用于学习、研究和个人工作流辅助，不构成投资建议。市场存在不确定性，请独立判断并谨慎决策。
+> ⚠️ **重要提示**：go-stock 仅用于学习、研究和个人工作流辅助，不构成投资建议。市场存在不确定性，请独立判断并谨慎决策。
 
 ## 目录
 
