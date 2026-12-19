@@ -185,3 +185,22 @@ func TestCompactToolResultPreservesMetadata(t *testing.T) {
 		t.Fatalf("body not compacted: %q", out)
 	}
 }
+
+// 单元格内的 \| 是转义的字面竖线（iwencai 表格生成端即如此转义），
+// 不能当列分隔符切分，否则多出一列、后续列全部错位。
+func TestCompactMarkdownEscapedPipe(t *testing.T) {
+	md := "| name | note | val |\n" +
+		"| --- | --- | --- |\n" +
+		"| a\\|b | x | 1 |\n" +
+		"| c | y\\|z | 2 |\n"
+	out := Body(md)
+	want := "name,note,val\na|b,x,1\nc,y|z,2"
+	if out != want {
+		t.Fatalf("escaped pipe mishandled:\n got %q\nwant %q", out, want)
+	}
+	// \\ 之后的 | 仍是分隔符，\\ 本身保留原样。
+	cells, ok := parseMarkdownRow(`| a\\| b |`)
+	if !ok || len(cells) != 2 || cells[0] != `a\\` || cells[1] != "b" {
+		t.Fatalf("escaped backslash row = %q, ok=%v", cells, ok)
+	}
+}
