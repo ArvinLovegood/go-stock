@@ -12,7 +12,9 @@ import (
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
 	"net/url"
+	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -268,6 +270,315 @@ func (m MarketNewsApi) XUEQIUHotStock(size int, marketType string) *[]models.Hot
 		return &res.Data.Items
 	}
 	return empty
+}
+
+// ---------- 东方财富股吧人气榜：免 Cookie 的热门股票备选/主源 ----------
+//
+// 排行接口 emappdata.eastmoney.com/stockrank/getAllCurrentList 仅覆盖沪深A股（北交所前端
+// K线弹窗无市场映射，过滤），无绝对热度值：rk=当前排名、rc=实时变化、hisRc=昨日排名；
+// 现价/涨跌幅/名称用 push2 ulist 行情接口批量补齐。当日实时数据，不落库缓存。
+
+type emHotRankItem struct {
+	Sc    string `json:"sc"`    // 带交易所前缀的证券代码：SH600418 / SZ002119 / BJ832566
+	Rk    int    `json:"rk"`    // 当前排名
+	Rc    int    `json:"rc"`    // 实时排名变化
+	HisRc int    `json:"hisRc"` // 昨日排名
+}
+
+type emHotRankResp struct {
+	Status int             `json:"status"`
+	Data   []emHotRankItem `json:"data"`
+}
+
+// emToFloat 兼容 push2 停牌时返回 "-" 字符串的情况
+func emToFloat(v any) float64 {
+	switch t := v.(type) {
+	case float64:
+		return t
+	case string:
+		f, _ := strconv.ParseFloat(strings.TrimSpace(t), 64)
+		return f
+	}
+	return 0
+}
+
+func (m MarketNewsApi) EMHotStock(size int) *[]models.HotItem {
+	empty := &[]models.HotItem{}
+	if size <= 0 {
+		size = 100
+	}
+	res := &emHotRankResp{}
+	request := httpclient.SharedHTTPClient.SetTimeout(time.Duration(30) * time.Second).R()
+	request.SetHeader("Origin", "https://guba.eastmoney.com").
+		SetHeader("Referer", "https://guba.eastmoney.com/").
+		SetHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0")
+	_, err := request.SetBody(map[string]any{
+		"appId":     "appId01",
+		"globalId":  "c1a2d3e4-5b6f-4a7c-8d9e-0f1a2b3c4d5e",
+		"marketType": "",
+		"pageNo":    1,
+		"pageSize":  size,
+		"sort":      "popularity",
+	}).SetResult(res).Post("https://emappdata.eastmoney.com/stockrank/getAllCurrentList")
+	if err != nil {
+		logger.SugaredLogger.Errorf("EMHotStock rank err:%s", err.Error())
+		return empty
+	}
+	if res.Status != 0 || len(res.Data) == 0 {
+		logger.SugaredLogger.Errorf("EMHotStock rank error: status=%d, count=%d", res.Status, len(res.Data))
+		return empty
+	}
+
+	items := make([]models.HotItem, 0, len(res.Data))
+	secids := make([]string, 0, len(res.Data))
+	for _, it := range res.Data {
+		if len(it.Sc) < 3 {
+			continue
+		}
+		exchange := it.Sc[:2]
+		code := it.Sc[2:]
+		// 仅沪深：北交所（BJ）前端 K线弹窗无对应市场映射
+		if exchange != "SH" && exchange != "SZ" {
+			continue
+		}
+		market := "0"
+		if exchange == "SH" {
+			market = "1"
+		}
+		secids = append(secids, market+"."+code)
+		items = append(items, models.HotItem{
+			Code:       code,
+			Exchange:   exchange,
+			Value:      float64(it.Rk), // 东财无绝对热度值，value 存排名，前端展示"第N名"
+			Increment:  it.Rc,
+			RankChange: it.HisRc - it.Rk, // 较昨日排名变化，正=上升
+			Source:     "em",
+		})
+	}
+	if len(items) == 0 {
+		return empty
+	}
+
+	// push2 批量补齐名称/现价/涨跌幅
+	quoteURL := "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f12,f14&secids=" + strings.Join(secids, ",")
+	quoteRes := &struct {
+		Data struct {
+			Diff []struct {
+				F2  any    `json:"f2"`
+				F3  any    `json:"f3"`
+				F12 string `json:"f12"`
+				F14 string `json:"f14"`
+			} `json:"diff"`
+		} `json:"data"`
+	}{}
+	_, qerr := httpclient.SharedHTTPClient.SetTimeout(time.Duration(30) * time.Second).R().
+		SetHeader("Referer", "https://quote.eastmoney.com/").
+		SetHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0").
+		SetResult(quoteRes).Get(quoteURL)
+	if qerr != nil {
+		logger.SugaredLogger.Errorf("EMHotStock quote err:%s", qerr.Error())
+		return &items
+	}
+	quotes := make(map[string]struct {
+		f2, f3 float64
+		name   string
+	}, len(quoteRes.Data.Diff))
+	for _, d := range quoteRes.Data.Diff {
+		quotes[d.F12] = struct {
+			f2, f3 float64
+			name   string
+		}{f2: emToFloat(d.F2), f3: emToFloat(d.F3), name: d.F14}
+	}
+	for i := range items {
+		if q, ok := quotes[items[i].Code]; ok {
+			items[i].Current = q.f2
+			items[i].Percent = q.f3
+			items[i].Name = q.name
+		}
+	}
+	return &items
+}
+
+// ---------- 同花顺热股榜：A股/港股/美股统一主源（免 Cookie，含绝对热度值） ----------
+//
+// 接口 dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock，旧 flying/popularity 路径已下线。
+// stock_type：a=沪深、hk=港股、usa=美股（注意 us 是非法值）；type=hour/day 榜单周期；list_type=normal 大家都在看。
+// 字段：rate=绝对热度值、rise_and_fall=涨跌幅、hot_rank_chg=排名变化、tag.popularity_tag=人气标签。
+// 榜单不带现价，用东财 push2 批量补齐（A股 1./0.、港股 116.、美股 105/106/107 三市场一起发，无效市场自动忽略）。
+
+type thsHotTag struct {
+	ConceptTags   []string `json:"concept_tag"`
+	PopularityTag string   `json:"popularity_tag"`
+}
+
+type thsHotStockItem struct {
+	Market      int     `json:"market"` // 17=沪 33=深 177=港 185=美
+	Code        string  `json:"code"`
+	Rate        any     `json:"rate"` // 字符串数值，如 "243274.0"
+	RiseAndFall float64 `json:"rise_and_fall"`
+	Name        string  `json:"name"`
+	HotRankChg  int     `json:"hot_rank_chg"`
+	Order       int     `json:"order"`
+	Tag         *thsHotTag `json:"tag"`
+}
+
+func (m MarketNewsApi) THSHotStock(size int, marketType string) *[]models.HotItem {
+	empty := &[]models.HotItem{}
+	if size <= 0 {
+		size = 100
+	}
+	// marketType → stock_type 映射；"10" 全球为 A/HK/US 三榜合并（按热度值降序截取）
+	var stockTypes []string
+	switch marketType {
+	case "12":
+		stockTypes = []string{"a"}
+	case "13":
+		stockTypes = []string{"hk"}
+	case "11":
+		stockTypes = []string{"usa"}
+	case "10":
+		stockTypes = []string{"a", "hk", "usa"}
+	default:
+		return empty
+	}
+
+	fetchTHS := func(stockType string) []thsHotStockItem {
+		timeType := "day"
+		if stockType == "a" {
+			timeType = "hour"
+		}
+		url := fmt.Sprintf("https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock?stock_type=%s&type=%s&list_type=normal", stockType, timeType)
+		res := &struct {
+			StatusCode int `json:"status_code"`
+			Data       struct {
+				StockList []thsHotStockItem `json:"stock_list"`
+			} `json:"data"`
+		}{}
+		_, err := httpclient.SharedHTTPClient.SetTimeout(time.Duration(30) * time.Second).R().
+			SetHeader("Referer", "https://dq.10jqka.com.cn/").
+			SetHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0").
+			SetResult(res).Get(url)
+		if err != nil {
+			logger.SugaredLogger.Errorf("THSHotStock(%s) err:%s", stockType, err.Error())
+			return nil
+		}
+		if res.StatusCode != 0 {
+			logger.SugaredLogger.Errorf("THSHotStock(%s) error: status_code=%d", stockType, res.StatusCode)
+			return nil
+		}
+		return res.Data.StockList
+	}
+
+	type thsParsed struct {
+		item   models.HotItem
+		secids []string // 美股 105/106/107 三个市场并行试探，无效市场东财侧自动忽略
+	}
+	parsed := make([]thsParsed, 0, size)
+	for _, st := range stockTypes {
+		list := fetchTHS(st)
+		for _, it := range list {
+			if len(parsed) >= size && st != "a" && marketType != "10" {
+				break
+			}
+			var exchange, code string
+			var secids []string
+			switch it.Market {
+			case 17:
+				exchange, code = "SH", it.Code
+				secids = []string{"1." + code}
+			case 33:
+				exchange, code = "SZ", it.Code
+				secids = []string{"0." + code}
+			case 177:
+				c := strings.TrimPrefix(it.Code, "HK")
+				for len(c) < 5 {
+					c = "0" + c // THS 4位港股代码 → 雪球/东财口径的5位
+				}
+				exchange, code = "HK", c
+				secids = []string{"116." + c}
+			case 185:
+				exchange, code = "US", it.Code
+				secids = []string{"105." + code, "106." + code, "107." + code}
+			default:
+				continue
+			}
+			popTag := ""
+			if it.Tag != nil {
+				popTag = it.Tag.PopularityTag
+			}
+			parsed = append(parsed, thsParsed{
+				item: models.HotItem{
+					Code:          code,
+					Name:          it.Name,
+					Exchange:      exchange,
+					Value:         emToFloat(it.Rate),
+					RankChange:    it.HotRankChg,
+					Percent:       it.RiseAndFall,
+					Source:        "ths",
+					PopularityTag: popTag,
+				},
+				secids: secids,
+			})
+		}
+	}
+	if len(parsed) == 0 {
+		return empty
+	}
+	// 全球榜：三市场合并后按热度值降序截取
+	if len(stockTypes) > 1 {
+		sort.SliceStable(parsed, func(i, j int) bool { return parsed[i].item.Value > parsed[j].item.Value })
+		if len(parsed) > size {
+			parsed = parsed[:size]
+		}
+	}
+	items := make([]models.HotItem, len(parsed))
+	secids := make([]string, 0, len(parsed)*3)
+	for i, p := range parsed {
+		items[i] = p.item
+		secids = append(secids, p.secids...)
+	}
+
+	// push2 批量补齐现价（名称用同花顺自带，缺失时回退行情接口名称）
+	quoteURL := "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f12,f14&secids=" + strings.Join(secids, ",")
+	quoteRes := &struct {
+		Data struct {
+			Diff []struct {
+				F2  any    `json:"f2"`
+				F12 string `json:"f12"`
+				F14 string `json:"f14"`
+			} `json:"diff"`
+		} `json:"data"`
+	}{}
+	_, qerr := httpclient.SharedHTTPClient.SetTimeout(time.Duration(30) * time.Second).R().
+		SetHeader("Referer", "https://quote.eastmoney.com/").
+		SetHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0").
+		SetResult(quoteRes).Get(quoteURL)
+	if qerr != nil {
+		logger.SugaredLogger.Errorf("THSHotStock quote err:%s", qerr.Error())
+		return &items
+	}
+	quotes := make(map[string]struct {
+		f2   float64
+		name string
+	}, len(quoteRes.Data.Diff))
+	for _, d := range quoteRes.Data.Diff {
+		if _, ok := quotes[d.F12]; ok {
+			continue
+		}
+		quotes[d.F12] = struct {
+			f2   float64
+			name string
+		}{f2: emToFloat(d.F2), name: d.F14}
+	}
+	for i := range items {
+		if q, ok := quotes[items[i].Code]; ok {
+			items[i].Current = q.f2
+			if items[i].Name == "" {
+				items[i].Name = q.name
+			}
+		}
+	}
+	return &items
 }
 
 func (m MarketNewsApi) HotEvent(size int) *[]models.HotEvent {

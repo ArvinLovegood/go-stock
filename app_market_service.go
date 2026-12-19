@@ -678,7 +678,7 @@ func (s *MarketService) EMDictCode(code string) []any {
 // 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
 func (s *MarketService) HotStock(marketType string) *[]models.HotItem {
 	// "20"/"21"/"22" 为币安 USDT-M 永续合约榜单（涨跌幅/成交额/资金费率），
-	// "30"/"31"/"32" 为 Bitget 美股永续合约榜单，其余沿用雪球热度
+	// "30"/"31"/"32" 为 Bitget 美股永续合约榜单
 	switch strings.TrimSpace(marketType) {
 	case "20":
 		return futures.BinanceHotStock(100, "percent")
@@ -693,7 +693,28 @@ func (s *MarketService) HotStock(marketType string) *[]models.HotItem {
 	case "32":
 		return futures.BitgetHotStock(100, "funding")
 	}
-	return newsapi.NewMarketNewsApi().XUEQIUHotStock(100, marketType)
+	// 股票热度榜三源 + 自动降级：
+	// - 同花顺热股榜为主源（免 Cookie，覆盖 A/HK/US，含绝对热度值；全球("10")为三市场榜单按热度合并）
+	// - 雪球次之；东财股吧人气榜（仅沪深A股）最后兜底
+	thsStocks := func() *[]models.HotItem { return newsapi.NewMarketNewsApi().THSHotStock(100, marketType) }
+	emStocks := func() *[]models.HotItem { return newsapi.NewMarketNewsApi().EMHotStock(100) }
+	xueqiuStocks := func() *[]models.HotItem { return newsapi.NewMarketNewsApi().XUEQIUHotStock(100, marketType) }
+	switch strings.TrimSpace(marketType) {
+	case "12", "10":
+		if items := thsStocks(); len(*items) > 0 {
+			return items
+		}
+		if items := xueqiuStocks(); len(*items) > 0 {
+			return items
+		}
+		return emStocks()
+	case "13", "11":
+		if items := thsStocks(); len(*items) > 0 {
+			return items
+		}
+		return xueqiuStocks()
+	}
+	return xueqiuStocks()
 }
 
 // 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）

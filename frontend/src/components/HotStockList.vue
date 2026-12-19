@@ -111,19 +111,28 @@ function getMarketCode(item) {
           <n-td><n-text type="info">
             <n-popover trigger="hover" placement="right">
               <template #trigger>
-                <n-tag type="info"  :bordered="false">  {{item.name}} {{item.code}}</n-tag>
+                <span style="display:inline-flex; align-items:center; gap:4px;">
+                  <n-tag type="info" :bordered="false">  {{item.name}} {{item.code}}</n-tag>
+                  <n-tag v-if="item.popularity_tag" size="tiny" type="error" :bordered="false">{{item.popularity_tag}}</n-tag>
+                  <n-tag size="tiny" :type="item.source === 'em' ? 'warning' : (item.source === 'ths' ? 'success' : 'default')" :bordered="false">
+                    {{ item.source === 'em' ? '东财人气' : (item.source === 'ths' ? '同花顺' : '雪球热度') }}
+                  </n-tag>
+                </span>
               </template>
               <k-line-chart style="width: 800px" :code="getMarketCode(item)" :chart-height="500" :stockName="item.name" :k-days="20" :dark-theme="true"></k-line-chart>
             </n-popover>
           </n-text></n-td>
           <n-td><n-text :type="item.percent>0?'error':'success'">{{item.percent}}%</n-text></n-td>
           <n-td><n-text type="info">{{item.current}}</n-text></n-td>
-          <n-td><n-text type="info">{{item.value}}</n-text></n-td>
-          <n-td><n-text  :type="item.increment>0?'error':'success'">
-            {{item.increment}}
-            <n-icon v-if="item.increment>0" :component="ArrowUp"/>
-            <n-icon v-else :component="ArrowDown"/>
-          </n-text></n-td>
+          <n-td><n-text type="info">{{ item.source === 'em' ? '第' + item.value + '名' : item.value }}</n-text></n-td>
+          <n-td>
+            <n-text v-if="item.source === 'em'" type="info">—</n-text>
+            <n-text v-else :type="item.increment>0?'error':(item.increment<0?'success':'default')">
+              {{item.increment}}
+              <n-icon v-if="item.increment>0" :component="ArrowUp"/>
+              <n-icon v-else-if="item.increment<0" :component="ArrowDown"/>
+            </n-text>
+          </n-td>
           <n-td>
             <n-text  :type="item.rank_change>0?'error':'success'">
               {{item.rank_change}}

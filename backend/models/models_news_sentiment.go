@@ -145,6 +145,10 @@ type HotItem struct {
 	Current  float64 `json:"current" md:"股价"`
 	Chg      float64 `json:"chg" md:"股价变化"`
 	Exchange string  `json:"exchange" md:"交易所代码"`
+	// 数据源标识：ths（同花顺热股榜）/ xueqiu（雪球热度榜）/ em（东财股吧人气榜）；em 时 value 为排名而非热度值
+	Source string `json:"source" md:"-"`
+	// 人气标签（仅同花顺源："9天6板"/"持续上榜"等），其余源为空
+	PopularityTag string `json:"popularity_tag" md:"-"`
 	//StockType    int         `json:"stock_type" md:"-"`
 	//SubType      string      `json:"sub_type" md:"-"`
 	//Ad           int         `json:"ad" md:"-"`
