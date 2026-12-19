@@ -1,4 +1,4 @@
-<h1 align="center"><img src="./build/appicon.png" width="56" alt="" style="vertical-align: middle" />&nbsp;go-stock</h1>
+<h1 align="center"><img src="./build/appicon.png" width="36" alt="go-stock" />&nbsp;go-stock</h1>
 
 <p align="center"><strong>面向个人投资研究的桌面智能分析工作台</strong></p>
 
