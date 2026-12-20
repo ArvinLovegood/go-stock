@@ -77,6 +77,29 @@ var (
 // userDictFile 用户自定义分词词典（可选），落在统一数据目录下，不依赖进程工作目录。
 var userDictFile = apppath.File("dict", "user.txt")
 
+// ensureBaseDictOnce 保证按需兜底加载只执行一次
+var ensureBaseDictOnce sync.Once
+
+// ensureBaseDict 按需同步加载基础分词词典（幂等）。
+// domReady 的新闻拉取协程不等 AutoMigrate 完成即发起情感分析，可能先于
+// InitAnalyzeSentiment（主程序异步执行）执行；gse 在空词典上 Cut 会直接
+// panic（发布版已实际崩溃），这里做启动竞态的同步兜底。
+func ensureBaseDict() {
+	ensureBaseDictOnce.Do(func() {
+		segMu.Lock()
+		defer segMu.Unlock()
+		if seg.Dict != nil {
+			return
+		}
+		if err := seg.LoadDictEmbed(stockdata.SignalBaseDict()); err != nil {
+			logger.SugaredLogger.Error(err.Error())
+		} else {
+			logger.SugaredLogger.Info("加载默认词典成功（按需兜底）")
+		}
+		seg.CalcToken()
+	})
+}
+
 func InitAnalyzeSentiment() {
 	segMu.Lock()
 	defer segMu.Unlock()
@@ -497,7 +520,17 @@ func calculateScore(words []string) (float64, int, int) {
 // 简单的分词函数，考虑了中文和英文
 func splitWords(text string) []string {
 	segMu.RLock()
+	ready := seg.Dict != nil
+	segMu.RUnlock()
+	if !ready {
+		ensureBaseDict()
+	}
+	segMu.RLock()
 	defer segMu.RUnlock()
+	if seg.Dict == nil {
+		// 兜底加载失败（仅词典内容异常时可能发生），降级为整句处理
+		return []string{text}
+	}
 	return seg.Cut(text, true)
 }
 

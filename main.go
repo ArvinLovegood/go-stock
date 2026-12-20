@@ -234,6 +234,11 @@ func main() {
 		defer cancel()
 		_ = localapi.Shutdown(ctx)
 	}()
+	// 情感分析词典同步预加载：domReady 的新闻拉取协程不等 AutoMigrate 完成就发起
+	// 情感分析，若初始化仅异步执行，gse 会在空词典上 panic（发布版已实际崩溃）。
+	// base.txt 词典毫秒级加载，db.Init 已同步建表，此处可安全执行；
+	// 股票名称等 DB 补充由下方协程完成后再次幂等执行（重复 AddToken 为覆盖语义）。
+	data.InitAnalyzeSentiment()
 	go func() {
 		AutoMigrate()
 		data.InitAnalyzeSentiment()
