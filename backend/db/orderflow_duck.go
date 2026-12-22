@@ -53,7 +53,8 @@ func duckActive() bool {
 var duckWriteMu sync.Mutex
 
 // duckInstance 懒加载 DuckDB 连接（首次双写时才打开，不阻塞启动）。
-// 打开失败返回错误并置 duckFailed，之后所有 DuckDB 操作直接返回该错误。
+// 打开失败后 duckErr 永久保留（duckOnce 保证只打开一次），
+// 双写自动降级为仅 SQLite + 日志记录。
 func duckInstance() (*sql.DB, error) {
 	duckOnce.Do(func() {
 		path := duckDBFilePath()
@@ -171,6 +172,9 @@ func duckInitSchema(dbConn *sql.DB) error {
 
 // duckCacheMetaDeleteUpsert 删除并重写一条缓存元数据（DELETE+INSERT 模式，避免依赖
 // DuckDB 各版本的 ON CONFLICT 语法差异）。调用方需持有 duckWriteMu（事务内）。
+// lastSync 必须传 UTC：DuckDB TIMESTAMP 不带时区，读回时一律标 UTC——
+// 若写本地时间，读出会被"多加"时区偏移，time.Since 算出负值/偏差（实测 -8h），
+// 导致空结果负缓存的 24h 重试判断失真。
 func duckCacheMetaDeleteUpsert(tx *sql.Tx, stockCode, tradeDate, kind string, lastSync time.Time, totalCount int, isEmpty bool) error {
 	if _, err := tx.Exec(`DELETE FROM orderflow_cache_meta
 		WHERE stock_code = ? AND trade_date = ? AND kind = ?`, stockCode, tradeDate, kind); err != nil {
@@ -334,7 +338,7 @@ func SaveOrderFlowMinuteCache(stockCode, tradeDate string, items []models.StockO
 			return fmt.Errorf("duckdb insert minute batch [%d,%d): %w", start, end, err)
 		}
 	}
-	if err = duckCacheMetaDeleteUpsert(tx, stockCode, tradeDate, "minute", time.Now(), len(items), isEmpty); err != nil {
+	if err = duckCacheMetaDeleteUpsert(tx, stockCode, tradeDate, "minute", time.Now().UTC(), len(items), isEmpty); err != nil {
 		return fmt.Errorf("duckdb upsert minute meta: %w", err)
 	}
 	if err = tx.Commit(); err != nil {
@@ -484,7 +488,7 @@ func SaveOrderFlowPriceDistCache(stockCode, tradeDate string, items []models.Sto
 			return fmt.Errorf("duckdb insert price_dist batch [%d,%d): %w", start, end, err)
 		}
 	}
-	if err = duckCacheMetaDeleteUpsert(tx, stockCode, tradeDate, "price_dist", time.Now(), len(items), isEmpty); err != nil {
+	if err = duckCacheMetaDeleteUpsert(tx, stockCode, tradeDate, "price_dist", time.Now().UTC(), len(items), isEmpty); err != nil {
 		return fmt.Errorf("duckdb upsert price_dist meta: %w", err)
 	}
 	if err = tx.Commit(); err != nil {

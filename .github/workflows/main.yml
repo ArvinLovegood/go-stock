@@ -77,8 +77,9 @@ jobs:
       # MSVCRT mingw64 gcc（缺 UCRT stdio 符号）及 MSYS2 当前 UCRT64 GCC 16
       # （libstdc++ 已改原生 TLS，缺 __emutls_v 符号）均无法链接。
       # 与 DuckDB CI 同款使用 Rtools42 工具链（本地已验证链接与运行）。
-      # 仅 windows/amd64 启用：其余平台订单流走纯 Go 存根（orderflow_duck_nocgo.go），
-      # 构建行为与引入 DuckDB 之前完全一致。
+      # 仅 windows/amd64 需要：DuckDB 预编译静态库要求 UCRT + emutls 版 libstdc++，
+      # runner 自带工具链链接失败；linux/darwin 用系统工具链直接兼容（CI 已验证）。
+      # windows/arm64 官方无预编译库，走 orderflow_duck_nocgo.go 存根（SQLite 主路径不受影响）。
       - name: Setup DuckDB CGO toolchain (windows amd64)
         if: matrix.build.platform == 'windows/amd64'
         shell: pwsh
