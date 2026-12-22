@@ -21,10 +21,17 @@ func GetStockTransactionCacheMeta(stockCode, tradeDate string) (*models.StockTra
 	return &meta, nil
 }
 
-// IsTransactionCacheExpired 判断缓存是否过期：距上次同步时间超过 TTL 即视为过期。
+// IsTransactionCacheExpired 判断缓存是否过期。
+// 历史日期（早于今天）的逐笔成交是不可变数据，一旦写入永不过期——旧逻辑对历史日期
+// 也按 5 分钟 TTL 过期重拉，每次过期触发 delete+insert 全量重写数万笔，是逐笔缓存
+// rowid 暴涨（实测 2.3 亿）与 WAL 膨胀的主要推手之一。历史缓存由清理任务按保留期删除。
+// 当日数据仍在变化，维持 TTL 过期以保订单流/价格分布的时效。
 func IsTransactionCacheExpired(meta *models.StockTransactionCacheMeta) bool {
 	if meta == nil {
 		return true
+	}
+	if meta.TradeDate != "" && meta.TradeDate < time.Now().Format("2006-01-02") {
+		return false
 	}
 	return time.Since(meta.LastSyncTime) > TransactionCacheTTL
 }
@@ -86,14 +93,46 @@ func ClearStockTransactionCache(stockCode, tradeDate string) error {
 }
 
 // ClearExpiredStockTransactionCache 清理过期缓存（保留最近 1 天，避免数据库无限增长）。
+// 兼容保留：内部已改走分批实现，避免亿级行表上的单事务长锁。
 func ClearExpiredStockTransactionCache() error {
-	threshold := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-	return Dao.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("trade_date < ?", threshold).
-			Delete(&models.StockTransactionCache{}).Error; err != nil {
-			return err
+	_, err := ClearExpiredStockTransactionCacheBatched(1, 50000)
+	return err
+}
+
+// ClearExpiredStockTransactionCacheBatched 分批清理过期逐笔成交缓存。
+//
+// 背景：stock_transaction_cache 运行数月可达亿级行（实测 2.3 亿行、库 19.7GB），
+// 旧实现把全量 DELETE 放在单事务里，一次要重建数千万条索引并长期独占写锁，
+// 造成交易时段其它写入连锁 SQLITE_BUSY，且 WAL 无法 checkpoint（实测膨胀到 7GB+）。
+// 故按 trade_date 索引 + rowid 分页，每批独立提交，批间主动让出写锁窗口；
+// 各批失败不影响已完成批次，下次周期任务继续清理。
+func ClearExpiredStockTransactionCacheBatched(keepDays, batchSize int) (int64, error) {
+	if keepDays < 1 {
+		keepDays = 1
+	}
+	if batchSize <= 0 {
+		batchSize = 50000
+	}
+	threshold := time.Now().AddDate(0, 0, -keepDays).Format("2006-01-02")
+	var total int64
+	for {
+		// rowid 分页子查询走 trade_date 索引，每批独立事务，锁持有时间毫秒级
+		res := Dao.Where("trade_date < ?", threshold).
+			Where("rowid IN (SELECT rowid FROM stock_transaction_cache WHERE trade_date < ? LIMIT ?)", threshold, batchSize).
+			Delete(&models.StockTransactionCache{})
+		if res.Error != nil {
+			return total, res.Error
 		}
-		return tx.Where("trade_date < ?", threshold).
-			Delete(&models.StockTransactionCacheMeta{}).Error
-	})
+		total += res.RowsAffected
+		if res.RowsAffected < int64(batchSize) {
+			break
+		}
+		// 让出写锁窗口：其它写入者（行情快照、资金流、任务状态）得以穿插提交
+		time.Sleep(200 * time.Millisecond)
+	}
+	if err := Dao.Where("trade_date < ?", threshold).
+		Delete(&models.StockTransactionCacheMeta{}).Error; err != nil {
+		return total, err
+	}
+	return total, nil
 }

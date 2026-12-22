@@ -64,7 +64,9 @@ func sqliteDSN(path string) string {
 	// 但其解析格式列表不含该格式，导致写入成功、读回 time.Time 时报
 	// "unsupported Scan, storing driver.Value type string into type *time.Time"。
 	// _time_format=sqlite 强制写为 "2006-01-02 15:04:05.999999999-07:00"，与解析格式第一项一致，可完整回读。
-	return path + "?_pragma=busy_timeout(10000)" +
+	// busy_timeout 从 10s 提到 30s：交易时段批量同步（股票基础信息、板块资金流向、定时任务状态等）
+	// 与高频行情写入并发时，10s 窗口下仍常见 SQLITE_BUSY；加长排队窗口让写者等到锁而非直接失败。
+	return path + "?_pragma=busy_timeout(30000)" +
 		"&_time_format=sqlite" +
 		"&_pragma=journal_mode(WAL)" +
 		"&_pragma=synchronous(NORMAL)" +
@@ -110,7 +112,7 @@ func Init(sqlitePath string) {
 	}
 
 	// 兜底：确保 busy_timeout / WAL / synchronous 生效（DSN 参数未生效时的保险）
-	_ = openDb.Exec("PRAGMA busy_timeout=10000").Error
+	_ = openDb.Exec("PRAGMA busy_timeout=30000").Error
 	_ = openDb.Exec("PRAGMA journal_mode=WAL").Error
 	_ = openDb.Exec("PRAGMA synchronous=NORMAL").Error
 
@@ -136,8 +138,31 @@ func Init(sqlitePath string) {
 	// 启动时异步修复旧版驱动默认时间格式（"+0800 CST" 后缀）污染的存量行，
 	// 不阻塞启动；修复完成前的个别查询可能报 Scan 错误，数秒后自愈
 	go RepairLegacyTimeFormatRows()
-	// 启动时异步清理过期缓存（保留最近 1 天），避免数据库无限增长
-	go ClearExpiredStockTransactionCache()
+	// 启动时异步清理过期缓存（保留最近 1 天），避免数据库无限增长；
+	// 分批实现，不再因单事务长锁阻塞启动期间的其它写入
+	go func() {
+		if _, err := ClearExpiredStockTransactionCacheBatched(1, 50000); err != nil {
+			log.Printf("clear expired stock transaction cache: %v", err)
+		}
+	}()
+	// 缓存维护周期任务：此前清理只在启动时执行一次，运行数月后逐笔缓存累积亿级行
+	// （实测 2.3 亿行、主库 19.7GB、WAL 7.2GB 无法 checkpoint），写锁竞争连锁 SQLITE_BUSY。
+	// 每小时分批清理过期缓存 + 被动 checkpoint（PASSIVE 不阻塞写入者，能合并多少合并多少），
+	// 把 WAL 与库体积控制在可恢复范围内。
+	go func() {
+		ticker := time.NewTicker(1 * time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			if n, err := ClearExpiredStockTransactionCacheBatched(1, 50000); err != nil {
+				log.Printf("periodic clear expired stock transaction cache: %v", err)
+			} else if n > 0 {
+				log.Printf("periodic maintenance: cleaned %d expired transaction cache rows", n)
+			}
+			if err := Dao.Exec("PRAGMA wal_checkpoint(PASSIVE)").Error; err != nil {
+				log.Printf("periodic wal_checkpoint: %v", err)
+			}
+		}
+	}()
 }
 
 // VacuumResult 数据库压缩结果，字节数便于前端自行换算展示
