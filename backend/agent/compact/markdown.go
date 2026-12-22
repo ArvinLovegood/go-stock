@@ -73,8 +73,34 @@ func parseMarkdownRow(line string) ([]string, bool) {
 	if !strings.HasPrefix(t, "|") || strings.Count(t, "|") < 2 {
 		return nil, false
 	}
-	t = strings.Trim(t, "|")
-	parts := strings.Split(t, "|")
+	// 只按未转义的 | 切分：单元格内的 \| 是字面竖线（生成端
+	// formatIwencaiCell 正是这样转义的），误切会多出一列、后续列全错位。
+	// \\ 保留原样且其后的 | 仍是分隔符，与 Markdown 渲染一致。
+	var parts []string
+	var cur strings.Builder
+	endedWithDelimiter := false
+	for i := 0; i < len(t); i++ {
+		endedWithDelimiter = false
+		switch {
+		case t[i] == '\\' && i+1 < len(t) && t[i+1] == '|':
+			cur.WriteByte('|')
+			i++
+		case t[i] == '\\' && i+1 < len(t) && t[i+1] == '\\':
+			cur.WriteString(`\\`)
+			i++
+		case t[i] == '|':
+			parts = append(parts, cur.String())
+			cur.Reset()
+			endedWithDelimiter = i == len(t)-1
+		default:
+			cur.WriteByte(t[i])
+		}
+	}
+	parts = append(parts, cur.String())
+	parts = parts[1:] // 行首 | 之前是空段
+	if endedWithDelimiter && len(parts) > 0 {
+		parts = parts[:len(parts)-1] // 行尾 | 之后是空段
+	}
 	cells := make([]string, len(parts))
 	for i, p := range parts {
 		cells[i] = tidyNumberCell(strings.TrimSpace(p))
