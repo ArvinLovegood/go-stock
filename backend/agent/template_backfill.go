@@ -175,5 +175,7 @@ func (a *RecommendBacktestApi) BackfillTemplateAttribution() (BackfillResult, er
 	}
 
 	logger.SugaredLogger.Infof("模板归因回填完成，耗时 %v：%s", time.Since(started), result.String())
+	// 归因列影响模板维度统计：清空统计缓存（下次读取重算）
+	invalidateBacktestStatsCache()
 	return result, nil
 }

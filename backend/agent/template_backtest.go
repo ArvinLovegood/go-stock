@@ -243,7 +243,13 @@ func (r *templateIDResolver) templateIDsForRow(b models.AiRecommendBacktest) []i
 // 行的 SysPromptId=0 时用前缀反查兜底（覆盖存量数据）。withCurve 控制是否构建净值曲线。
 // 统计前先按 (提示词, 日期, 个股, 周期) 去重（重跑取均值），避免同日重复推荐被重复计数。
 func computeTemplateStats(rows []models.AiRecommendBacktest, withCurve bool) []*TemplateStat {
-	rows = dedupBacktestRows(rows)
+	return computeTemplateStatsFromDeduped(dedupBacktestRows(rows), withCurve)
+}
+
+// computeTemplateStatsFromDeduped 同 computeTemplateStats，但接受已去重的行
+//（避免大文本哈希重复计算；去重幂等，调用方口径一致时结果相同）。
+func computeTemplateStatsFromDeduped(deduped []models.AiRecommendBacktest, withCurve bool) []*TemplateStat {
+	rows := deduped
 	nameMap := promptTemplateNameMap()
 
 	type tmplAcc struct {
@@ -444,17 +450,32 @@ func round1(v float64) float64 {
 // ---- 对外 API（Wails 绑定） ----
 
 // TemplateBacktestStats 返回全部有回测数据的模板统计（不含净值曲线，按评分降序）。
-// periodDays<=0 表示统计全部持有期。
+// periodDays<=0 表示统计全部持有期。结果缓存（回测执行后随统计缓存一并失效）。
 func (a *RecommendBacktestApi) TemplateBacktestStats(periodDays int) ([]*TemplateStat, error) {
+	key := statsCacheKey(periodDays)
+	backtestStatsCacheMu.RLock()
+	if cached, ok := backtestTemplateStatsCache[key]; ok {
+		backtestStatsCacheMu.RUnlock()
+		return cached, nil
+	}
+	backtestStatsCacheMu.RUnlock()
+
 	var rows []models.AiRecommendBacktest
 	q := applyBacktestPeriodFilter(db.Dao.Model(&models.AiRecommendBacktest{}), periodDays)
 	if err := q.Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	var out []*TemplateStat
 	if len(rows) == 0 {
-		return []*TemplateStat{}, nil
+		out = []*TemplateStat{}
+	} else {
+		out = computeTemplateStats(rows, false)
 	}
-	return computeTemplateStats(rows, false), nil
+
+	backtestStatsCacheMu.Lock()
+	backtestTemplateStatsCache[key] = out
+	backtestStatsCacheMu.Unlock()
+	return out, nil
 }
 
 // TemplateBacktestDetail 返回单个模板的回测统计（含净值曲线）；无数据时 Total=0。

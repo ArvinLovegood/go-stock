@@ -42,6 +42,27 @@ func applyBacktestPeriodFilter(q *gorm.DB, periodDays int) *gorm.DB {
 // 并发时两者都先查"已回测集合"再写库，会让同一条推荐被重复计数（污染胜率统计）。
 var backtestRunLock sync.Mutex
 
+// statsCacheKey 统计缓存键（持有期维度；-1 表示混合全部周期）。
+type statsCacheKey int
+
+// backtestStatsCache 统计结果缓存：BacktestStats 全量加载 9.5 万行 + 三遍大文本哈希，
+// 每次进页面/切换周期都重算一遍（数百 ms 级）。回测数据只在执行回测/回填后变化，
+// 故按持有期缓存结果，回测完成后统一失效，页面读取变为 O(1)。
+var (
+	backtestStatsCacheMu sync.RWMutex
+	backtestStatsCache   = map[statsCacheKey]*BacktestStats{}
+	// backtestTemplateStatsCache 模板统计缓存（与主统计同生命周期失效）
+	backtestTemplateStatsCache = map[statsCacheKey][]*TemplateStat{}
+)
+
+// invalidateBacktestStatsCache 回测数据变更后清空统计缓存。
+func invalidateBacktestStatsCache() {
+	backtestStatsCacheMu.Lock()
+	backtestStatsCache = map[statsCacheKey]*BacktestStats{}
+	backtestTemplateStatsCache = map[statsCacheKey][]*TemplateStat{}
+	backtestStatsCacheMu.Unlock()
+}
+
 // RecommendBacktestApi 推荐回测 API（Wails 绑定）
 type RecommendBacktestApi struct{}
 
@@ -176,6 +197,8 @@ func (a *RecommendBacktestApi) runBacktest(periodDays int, budget time.Duration)
 	if total > 0 {
 		a.recomputeCrossSectionAdj(periodDays)
 	}
+	// 回测数据已变化：清空统计缓存（下次页面读取重新计算）
+	invalidateBacktestStatsCache()
 
 	if total == 0 {
 		msg := "暂无可回测的推荐记录（可能均已回测或暂无推荐）"
@@ -485,9 +508,14 @@ func discountBucketLabel(premiumPct float64) string {
 // 入参为原始回测行（内部去重），返回 日期(yyyy-MM-dd) → 平均收益(%)，均值按两位小数取整，
 // 与 recomputeCrossSectionAdj 的 SQL 回填口径保持一致。
 func crossSectionDayMean(rows []models.AiRecommendBacktest) map[string]float64 {
+	return crossSectionDayMeanOfDeduped(dedupBacktestRows(rows))
+}
+
+// crossSectionDayMeanOfDeduped 同 crossSectionDayMean，但接受已去重的行（避免重复哈希）。
+func crossSectionDayMeanOfDeduped(deduped []models.AiRecommendBacktest) map[string]float64 {
 	daySum := map[string]float64{}
 	dayCnt := map[string]int{}
-	for _, b := range dedupBacktestRows(rows) {
+	for _, b := range deduped {
 		k := backtestRecommendDate(b.RecommendTime)
 		daySum[k] += b.ReturnPct
 		dayCnt[k]++
@@ -792,7 +820,29 @@ func bestGroup(groups []*GroupStat) *GroupStat {
 
 // BacktestStats 返回回测聚合统计。periodDays<=0 表示统计全部持有期（混合），
 // >0 时仅统计该持有期的回测行，避免不同周期的收益被混在一起平均。
+// 结果按持有期缓存（回测执行后失效）：全量加载+去重哈希为数百 ms 级，
+// 页面每次进入/切换周期直接命中缓存。
 func (a *RecommendBacktestApi) BacktestStats(periodDays int) (*BacktestStats, error) {
+	key := statsCacheKey(periodDays)
+	backtestStatsCacheMu.RLock()
+	if cached, ok := backtestStatsCache[key]; ok {
+		backtestStatsCacheMu.RUnlock()
+		return cached, nil
+	}
+	backtestStatsCacheMu.RUnlock()
+
+	stats, err := a.computeBacktestStats(periodDays)
+	if err != nil {
+		return nil, err
+	}
+	backtestStatsCacheMu.Lock()
+	backtestStatsCache[key] = stats
+	backtestStatsCacheMu.Unlock()
+	return stats, nil
+}
+
+// computeBacktestStats 统计的实际计算（无缓存）。
+func (a *RecommendBacktestApi) computeBacktestStats(periodDays int) (*BacktestStats, error) {
 	var list []models.AiRecommendBacktest
 	q := applyBacktestPeriodFilter(db.Dao.Model(&models.AiRecommendBacktest{}), periodDays)
 	if err := q.Find(&list).Error; err != nil {
@@ -800,10 +850,14 @@ func (a *RecommendBacktestApi) BacktestStats(periodDays int) (*BacktestStats, er
 	}
 	// 去重：同一 (提示词, 日期, 个股, 周期) 只计一次，重跑取均值而非累加。
 	// 否则同一股票同日被多次推荐会把重复样本计入胜率，放大提示词"效果"。
+	// 去重幂等：dedupBacktestRows 对已去重行再处理结果不变（均值=本身）。
+	// 此前同一份 list 被主统计/crossSectionDayMean/computeTemplateStats 各自
+	// 重复去重一遍（每遍都要对全部大文本做哈希），此处只去重一次并向下复用。
 	deduped := dedupBacktestRows(list)
+	dayMean := crossSectionDayMeanOfDeduped(deduped)
 	// adj 一律内存现算（同日横截面基准），不读持久化列：存量行的 adj_return_pct 未被回填（默认 0），
 	// 直接读列会让所有行都满足 adj>=0，从而把「调整后胜率」错算成 100%。
-	fillCrossSectionAdjInMemory(deduped, crossSectionDayMean(list))
+	fillCrossSectionAdjInMemory(deduped, dayMean)
 
 	stats := &BacktestStats{ByRating: map[string]*RatingStat{}, RawRows: len(list), Total: len(deduped)}
 	modelAcc := map[string]*groupAcc{}
@@ -909,8 +963,8 @@ func (a *RecommendBacktestApi) BacktestStats(periodDays int) (*BacktestStats, er
 	stats.BySystemPrompt = finalizeGroups(sysAcc)
 	stats.ByUserPrompt = finalizeGroups(usrAcc)
 	stats.BySkill = finalizeGroups(skillAcc)
-	// 模板维度在 computeTemplateStats 内部去重（与上方口径一致）
-	stats.ByTemplate = computeTemplateStats(list, false)
+	// 模板维度复用已去重数据（内部不再重复去重）
+	stats.ByTemplate = computeTemplateStatsFromDeduped(deduped, false)
 	stats.BestModel = bestGroup(stats.ByModel)
 	stats.BestSystemPrompt = bestGroup(stats.BySystemPrompt)
 	stats.BestUserPrompt = bestGroup(stats.ByUserPrompt)
