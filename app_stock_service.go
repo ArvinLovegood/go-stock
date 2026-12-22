@@ -42,34 +42,14 @@ func (s *StockService) CheckStockBaseInfo(ctx context.Context) {
 		SetResult(stockBasics).
 		Get("http://8.134.249.145:18080/go-stock/stock_basic.json")
 
-	db.Dao.Unscoped().Model(&data.StockBasic{}).Where("1=1").Delete(&data.StockBasic{})
-	err := db.Dao.CreateInBatches(stockBasics, 400).Error
-	if err != nil {
-		logger.SugaredLogger.Errorf("保存StockBasic股票基础信息失败:%s", err.Error())
-	}
+	// 增量更新：按 ts_code 比对，只插入新增、更新改名行，不再全量删除重插。
+	// 全量删除重插的问题：每次启动 rowid 增长数千、写放大拖慢启动，且远程 JSON 拉取失败时
+	// 会"清空后插入空"直接把基础表清成空表；清空窗口内并发搜索/推荐会拿到空结果。
+	// 退市股保留（ListStatus 随源更新），历史搜索与推荐仍可命中。
+	s.upsertStockBasicIncremental(stockBasics)
+
 	// 全量覆盖完成后，用通达信即时数据对 A 股做增量校准（新股上市当天即可见）
 	go s.app.syncStockBasicFromTdx()
-
-	//count := int64(0)
-	//db.Dao.Model(&data.StockBasic{}).Count(&count)
-	//if count == int64(len(*stockBasics)) {
-	//	return
-	//}
-	//for _, stock := range *stockBasics {
-	//	stockInfo := &data.StockBasic{
-	//		TsCode: stock.TsCode,
-	//		Name:   stock.Name,
-	//		Symbol: stock.Symbol,
-	//		BKCode: stock.BKCode,
-	//		BKName: stock.BKName,
-	//	}
-	//	db.Dao.Model(&data.StockBasic{}).Where("ts_code = ?", stock.TsCode).First(stockInfo)
-	//	if stockInfo.ID == 0 {
-	//		db.Dao.Model(&data.StockBasic{}).Create(stockInfo)
-	//	} else {
-	//		db.Dao.Model(&data.StockBasic{}).Where("ts_code = ?", stock.TsCode).Updates(stockInfo)
-	//	}
-	//}
 
 	stockHKBasics := &[]models.StockInfoHK{}
 	httpclient.SharedHTTPClient.R().
@@ -77,54 +57,202 @@ func (s *StockService) CheckStockBaseInfo(ctx context.Context) {
 		SetResult(stockHKBasics).
 		Get("http://8.134.249.145:18080/go-stock/stock_base_info_hk.json")
 
-	db.Dao.Unscoped().Model(&models.StockInfoHK{}).Where("1=1").Delete(&models.StockInfoHK{})
-	err = db.Dao.CreateInBatches(stockHKBasics, 400).Error
-	if err != nil {
-		logger.SugaredLogger.Errorf("保存StockInfoHK股票基础信息失败:%s", err.Error())
-	}
+	s.upsertStockInfoHKIncremental(stockHKBasics)
 
-	//for _, stock := range *stockHKBasics {
-	//	stockInfo := &models.StockInfoHK{
-	//		Code:   stock.Code,
-	//		Name:   stock.Name,
-	//		BKName: stock.BKName,
-	//		BKCode: stock.BKCode,
-	//	}
-	//	db.Dao.Model(&models.StockInfoHK{}).Where("code = ?", stock.Code).First(stockInfo)
-	//	if stockInfo.ID == 0 {
-	//		db.Dao.Model(&models.StockInfoHK{}).Create(stockInfo)
-	//	} else {
-	//		db.Dao.Model(&models.StockInfoHK{}).Where("code = ?", stock.Code).Updates(stockInfo)
-	//	}
-	//}
 	stockUSBasics := &[]models.StockInfoUS{}
 	httpclient.SharedHTTPClient.R().
 		SetHeader("user", "go-stock").
 		SetResult(stockUSBasics).
 		Get("http://8.134.249.145:18080/go-stock/stock_base_info_us.json")
 
-	db.Dao.Unscoped().Model(&models.StockInfoUS{}).Where("1=1").Delete(&models.StockInfoUS{})
-	err = db.Dao.CreateInBatches(stockUSBasics, 400).Error
-	if err != nil {
-		logger.SugaredLogger.Errorf("保存StockInfoUS股票基础信息失败:%s", err.Error())
-	}
+	s.upsertStockInfoUSIncremental(stockUSBasics)
 	// 港股/美股全量覆盖完成后，用通达信扩展行情即时数据做增量校准
 	go s.app.syncHKUSStockBasicFromTdx()
-	//for _, stock := range *stockUSBasics {
-	//	stockInfo := &models.StockInfoUS{
-	//		Code:   stock.Code,
-	//		Name:   stock.Name,
-	//		BKName: stock.BKName,
-	//		BKCode: stock.BKCode,
-	//	}
-	//	db.Dao.Model(&models.StockInfoUS{}).Where("code = ?", stock.Code).First(stockInfo)
-	//	if stockInfo.ID == 0 {
-	//		db.Dao.Model(&models.StockInfoUS{}).Create(stockInfo)
-	//	} else {
-	//		db.Dao.Model(&models.StockInfoUS{}).Where("code = ?", stock.Code).Updates(stockInfo)
-	//	}
-	//}
+}
 
+// upsertStockBasicIncremental A 股基础信息增量更新：按 ts_code 比对，只插入新增、更新改名行。
+// 替代旧的"全量删除+重插"：全删会清空搜索/推荐数据源并造成写放大，远程 JSON 拉取失败时
+// 旧逻辑会把表清成空表。退市股保留历史行，不影响增量新增。
+func (s *StockService) upsertStockBasicIncremental(stockBasics *[]data.StockBasic) {
+	if stockBasics == nil || len(*stockBasics) == 0 {
+		logger.SugaredLogger.Warnf("StockBasic 远程数据为空，跳过本次增量更新（避免误清空）")
+		return
+	}
+	// 现有键集（Unscoped 含软删除行，防止对已删除行重复插入）
+	existing := make(map[string]struct{}, 10000)
+	rows := &[]data.StockBasic{}
+	db.Dao.Unscoped().Select("ts_code", "name").Model(&data.StockBasic{}).Find(rows)
+	for _, r := range *rows {
+		existing[r.TsCode] = struct{}{}
+	}
+	// 现有行名（改名检测用）
+	nameOf := make(map[string]string, 10000)
+	db.Dao.Select("ts_code", "name").Model(&data.StockBasic{}).Find(rows)
+	for _, r := range *rows {
+		nameOf[r.TsCode] = r.Name
+	}
+	var inserts []data.StockBasic
+	var renames []data.StockBasic
+	for _, item := range *stockBasics {
+		if item.TsCode == "" {
+			continue
+		}
+		if _, ok := existing[item.TsCode]; !ok {
+			inserts = append(inserts, item)
+			continue
+		}
+		if nameOf[item.TsCode] != item.Name && item.Name != "" {
+			renames = append(renames, item)
+		}
+	}
+	if len(inserts) > 0 {
+		if err := db.Dao.CreateInBatches(&inserts, 400).Error; err != nil {
+			logger.SugaredLogger.Errorf("StockBasic 增量插入失败:%s", err.Error())
+			return
+		}
+	}
+	for _, r := range renames {
+		if err := db.Dao.Model(&data.StockBasic{}).Where("ts_code = ?", r.TsCode).
+			Updates(map[string]any{"name": r.Name, "industry": r.Industry, "area": r.Area, "list_status": r.ListStatus}).Error; err != nil {
+			logger.SugaredLogger.Errorf("StockBasic 增量更新失败 ts_code=%s: %s", r.TsCode, err.Error())
+		}
+	}
+	logger.SugaredLogger.Infof("StockBasic 增量更新完成：新增 %d，更新 %d，存量 %d",
+		len(inserts), len(renames), len(existing))
+}
+
+// upsertStockInfoHKIncremental 港股基础信息增量更新（键为 code，含软删除恢复）
+func (s *StockService) upsertStockInfoHKIncremental(stockHKBasics *[]models.StockInfoHK) {
+	if stockHKBasics == nil || len(*stockHKBasics) == 0 {
+		logger.SugaredLogger.Warnf("StockInfoHK 远程数据为空，跳过本次增量更新（避免误清空）")
+		return
+	}
+	existing := make(map[string]struct{}, 10000)
+	keys := &[]models.StockInfoHK{}
+	// Unscoped 含软删除行（IsDel=1）：已软删除的代码仍视为存在，避免重复插入
+	db.Dao.Unscoped().Select("code").Model(&models.StockInfoHK{}).Find(keys)
+	for _, r := range *keys {
+		existing[r.Code] = struct{}{}
+	}
+	nameOf := make(map[string]string, 10000)
+	db.Dao.Select("code", "name").Model(&models.StockInfoHK{}).Find(keys)
+	for _, r := range *keys {
+		nameOf[r.Code] = r.Name
+	}
+	var inserts []models.StockInfoHK
+	var renames []models.StockInfoHK
+	for _, item := range *stockHKBasics {
+		if item.Code == "" {
+			continue
+		}
+		if _, ok := existing[item.Code]; !ok {
+			inserts = append(inserts, item)
+			continue
+		}
+		if nameOf[item.Code] != item.Name && item.Name != "" {
+			renames = append(renames, item)
+		}
+	}
+	if len(inserts) > 0 {
+		if err := db.Dao.CreateInBatches(&inserts, 400).Error; err != nil {
+			logger.SugaredLogger.Errorf("StockInfoHK 增量插入失败:%s", err.Error())
+			return
+		}
+	}
+	for _, r := range renames {
+		if err := db.Dao.Model(&models.StockInfoHK{}).Where("code = ?", r.Code).
+			Updates(map[string]any{"name": r.Name, "full_name": r.FullName, "e_name": r.EName}).Error; err != nil {
+			logger.SugaredLogger.Errorf("StockInfoHK 增量更新失败 code=%s: %s", r.Code, err.Error())
+		}
+	}
+	// 远程数据中出现但本地被软删除的行：恢复可见
+	live := make(map[string]struct{}, len(*stockHKBasics))
+	for _, item := range *stockHKBasics {
+		live[item.Code] = struct{}{}
+	}
+	softDeleted := &[]models.StockInfoHK{}
+	db.Dao.Unscoped().Select("code").Model(&models.StockInfoHK{}).Where("is_del = ?", 1).Find(softDeleted)
+	restored := 0
+	for _, r := range *softDeleted {
+		if _, ok := live[r.Code]; ok {
+			if err := db.Dao.Unscoped().Model(&models.StockInfoHK{}).Where("code = ?", r.Code).
+				Updates(map[string]any{"is_del": 0}).Error; err == nil {
+				restored++
+			}
+		}
+	}
+	if restored > 0 {
+		logger.SugaredLogger.Infof("StockInfoHK 恢复软删除行 %d 条", restored)
+	}
+	logger.SugaredLogger.Infof("StockInfoHK 增量更新完成：新增 %d，更新 %d，存量 %d",
+		len(inserts), len(renames), len(existing))
+}
+
+// upsertStockInfoUSIncremental 美股基础信息增量更新（键为 code，含软删除恢复）
+func (s *StockService) upsertStockInfoUSIncremental(stockUSBasics *[]models.StockInfoUS) {
+	if stockUSBasics == nil || len(*stockUSBasics) == 0 {
+		logger.SugaredLogger.Warnf("StockInfoUS 远程数据为空，跳过本次增量更新（避免误清空）")
+		return
+	}
+	existing := make(map[string]struct{}, 30000)
+	keys := &[]models.StockInfoUS{}
+	// Unscoped 含软删除行（IsDel=1）：已软删除的代码仍视为存在，避免重复插入
+	db.Dao.Unscoped().Select("code").Model(&models.StockInfoUS{}).Find(keys)
+	for _, r := range *keys {
+		existing[r.Code] = struct{}{}
+	}
+	nameOf := make(map[string]string, 30000)
+	db.Dao.Select("code", "name").Model(&models.StockInfoUS{}).Find(keys)
+	for _, r := range *keys {
+		nameOf[r.Code] = r.Name
+	}
+	var inserts []models.StockInfoUS
+	var renames []models.StockInfoUS
+	for _, item := range *stockUSBasics {
+		if item.Code == "" {
+			continue
+		}
+		if _, ok := existing[item.Code]; !ok {
+			inserts = append(inserts, item)
+			continue
+		}
+		if nameOf[item.Code] != item.Name && item.Name != "" {
+			renames = append(renames, item)
+		}
+	}
+	if len(inserts) > 0 {
+		if err := db.Dao.CreateInBatches(&inserts, 400).Error; err != nil {
+			logger.SugaredLogger.Errorf("StockInfoUS 增量插入失败:%s", err.Error())
+			return
+		}
+	}
+	for _, r := range renames {
+		if err := db.Dao.Model(&models.StockInfoUS{}).Where("code = ?", r.Code).
+			Updates(map[string]any{"name": r.Name, "full_name": r.FullName, "e_name": r.EName}).Error; err != nil {
+			logger.SugaredLogger.Errorf("StockInfoUS 增量更新失败 code=%s: %s", r.Code, err.Error())
+		}
+	}
+	// 远程数据中出现但本地被软删除的行：恢复可见
+	live := make(map[string]struct{}, len(*stockUSBasics))
+	for _, item := range *stockUSBasics {
+		live[item.Code] = struct{}{}
+	}
+	softDeleted := &[]models.StockInfoUS{}
+	db.Dao.Unscoped().Select("code").Model(&models.StockInfoUS{}).Where("is_del = ?", 1).Find(softDeleted)
+	restored := 0
+	for _, r := range *softDeleted {
+		if _, ok := live[r.Code]; ok {
+			if err := db.Dao.Unscoped().Model(&models.StockInfoUS{}).Where("code = ?", r.Code).
+				Updates(map[string]any{"is_del": 0}).Error; err == nil {
+				restored++
+			}
+		}
+	}
+	if restored > 0 {
+		logger.SugaredLogger.Infof("StockInfoUS 恢复软删除行 %d 条", restored)
+	}
+	logger.SugaredLogger.Infof("StockInfoUS 增量更新完成：新增 %d，更新 %d，存量 %d",
+		len(inserts), len(renames), len(existing))
 }
 
 // syncStockBasicFromTdx 用通达信即时数据对 A 股基础信息做增量校准。
