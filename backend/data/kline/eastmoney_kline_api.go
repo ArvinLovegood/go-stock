@@ -445,6 +445,11 @@ func (receiver *EastMoneyKLineApi) convertStockCode(stockCode string) string {
 		}
 	}
 
+	// 兜底透传前校验：仅放行字母/数字/点/冒号/连字符组成的短代码，
+	// 拒绝"市场分析"这类塞在 stock_code 字段的报告标签，避免拿中文标签当 secid 发起无效 HTTP 请求
+	if !klineCodeTokenPattern.MatchString(stockCode) {
+		return ""
+	}
 	return stockCode
 }
 

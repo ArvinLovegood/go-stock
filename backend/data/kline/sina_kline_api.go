@@ -23,6 +23,10 @@ type SinaKLineApi struct {
 	config *stockdata.SettingConfig
 }
 
+// klineCodeTokenPattern K 线代码合法性校验：仅放行字母/数字/点/冒号/连字符组成的短代码
+// （含 BN:/BT:/OK: 等合约前缀与 100.HSI 等指数 secid），拒绝空值与中文等报告标签。
+var klineCodeTokenPattern = regexp.MustCompile(`^[A-Za-z0-9.:\-]{1,32}$`)
+
 type SinaKLineItem struct {
 	Day    string `json:"day"`
 	Open   string `json:"open"`
@@ -595,6 +599,14 @@ func FetchKLineWithFallback(stockCode, stockName, klt string, limit int, end str
 	// 实现已拆至 backend/data/futures，经 OKXHooks 注入（避免 data↔futures 循环依赖）
 	if stockdata.OKXHooks.IsOKXCode != nil && stockdata.OKXHooks.IsOKXCode(stockCode) && stockdata.OKXHooks.FetchKLine != nil {
 		return stockdata.OKXHooks.FetchKLine(stockCode, klt, limit, end)
+	}
+
+	// 入口拦截：空代码或含中文等非法字符的代码（历史数据里 AI 报告分类标签如"市场分析"塞在 stock_code 字段）
+	// 直接返回空结果，避免整条降级链逐源尝试——每条链会刷出 MAC/东财/新浪/腾讯多条错误日志并发起无效网络请求
+	stockCode = strings.TrimSpace(stockCode)
+	if !klineCodeTokenPattern.MatchString(stockCode) {
+		logger.SugaredLogger.Warnf("K线代码非法，跳过降级链: %q (stockName=%q klt=%s)", stockCode, stockName, klt)
+		return &stockdata.KLineSourceResult{Data: &[]stockdata.KLineData{}, Source: ""}
 	}
 
 	// MAC 为主力源：首屏与分页都先走它（分页由 GetMACKLineDataBefore 按日期过滤出更早一段）

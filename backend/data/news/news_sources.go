@@ -21,7 +21,47 @@ import (
 	"github.com/samber/lo"
 )
 
+// tradingViewBreaker TradingView 熔断器：连续失败达到阈值后进入退避窗口，期间直接跳过请求。
+// 无代理环境下 TradingView 直连必然失败（EOF/TLS 握手超时），不熔断会随同步周期高频重试并刷屏错误日志；
+// 配置代理、网络恢复或退避窗口过后自动恢复探测。
+var tradingViewBreaker = &tradingViewCircuitBreaker{threshold: 5, backoff: 10 * time.Minute}
+
+type tradingViewCircuitBreaker struct {
+	mu          sync.Mutex
+	consecutive int
+	openedUntil time.Time
+	threshold   int
+	backoff     time.Duration
+}
+
+func (b *tradingViewCircuitBreaker) allow() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return !b.openedUntil.After(time.Now())
+}
+
+func (b *tradingViewCircuitBreaker) success() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.consecutive = 0
+	b.openedUntil = time.Time{}
+}
+
+func (b *tradingViewCircuitBreaker) fail(source string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.consecutive++
+	if b.consecutive >= b.threshold && b.openedUntil.Before(time.Now()) {
+		b.openedUntil = time.Now().Add(b.backoff)
+		logger.SugaredLogger.Warnf("TradingView 连续失败 %d 次，熔断 %s（期间跳过请求，窗口过后自动恢复）", b.consecutive, b.backoff)
+	}
+}
+
 func (m MarketNewsApi) TradingViewNews() *[]models.Telegraph {
+	// 熔断打开期间跳过请求，直接返回空列表（返回空与请求失败对调用方语义一致）
+	if !tradingViewBreaker.allow() {
+		return &[]models.Telegraph{}
+	}
 	// 代理回退链：全局设置代理 → 环境变量代理；TradingView 直连会被墙挂起超时
 	proxy := stockdata.GlobalProxyURL()
 	if proxy == "" {
@@ -41,9 +81,11 @@ func (m MarketNewsApi) TradingViewNews() *[]models.Telegraph {
 		SetHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0").
 		Get(url)
 	if err != nil {
+		tradingViewBreaker.fail("TradingViewNews")
 		logger.SugaredLogger.Errorf("TradingViewNews err:%s", err.Error())
 		return news
 	}
+	tradingViewBreaker.success()
 	respMap := map[string]any{}
 	err = json.Unmarshal(resp.Body(), &respMap)
 	if err != nil {
@@ -142,6 +184,10 @@ func (m MarketNewsApi) TradingViewNews() *[]models.Telegraph {
 	return news
 }
 func (m MarketNewsApi) TradingViewNewsDetail(id string) *models.TVNewsDetail {
+	// 熔断打开期间跳过请求（与 TradingViewNews 共用熔断器）
+	if !tradingViewBreaker.allow() {
+		return &models.TVNewsDetail{}
+	}
 	//https://news-headlines.tradingview.com/v3/story?id=panews%3A9be7cf057e3f9%3A0&lang=zh-Hans
 	newsDetail := &models.TVNewsDetail{}
 	newsUrl := fmt.Sprintf("https://news-headlines.tradingview.com/v3/story?id=%s&lang=zh-Hans", url.QueryEscape(id))
@@ -164,9 +210,11 @@ func (m MarketNewsApi) TradingViewNewsDetail(id string) *models.TVNewsDetail {
 		SetResult(newsDetail).
 		Get(newsUrl)
 	if err != nil {
+		tradingViewBreaker.fail("TradingViewNewsDetail")
 		logger.SugaredLogger.Errorf("TradingViewNewsDetail err:%s", err.Error())
 		return newsDetail
 	}
+	tradingViewBreaker.success()
 	//logger.SugaredLogger.Infof("resp:%+v", newsDetail)
 	return newsDetail
 }
