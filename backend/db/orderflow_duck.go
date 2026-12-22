@@ -1,4 +1,4 @@
-//go:build cgo && windows && amd64
+//go:build cgo && !(windows && arm64)
 
 package db
 
