@@ -24,6 +24,7 @@ import LongTigerRankList from "./LongTigerRankList.vue";
 import LhbHotMoneyDaily from "./LhbHotMoneyDaily.vue";
 import IndustryResearchReportList from "./IndustryResearchReportList.vue";
 import HotStockList from "./HotStockList.vue";
+import USStockRankList from "./USStockRankList.vue";
 import HotEvents from "./HotEvents.vue";
 import HotTopics from "./HotTopics.vue";
 import ConceptEventList from "./ConceptEventList.vue";
@@ -938,6 +939,19 @@ function ReFlesh(source) {
             <div :style="{ height: panelHeight + 'px' }">
               <ConceptEventList />
             </div>
+          </n-tab-pane>
+        </n-tabs>
+      </n-tab-pane>
+      <n-tab-pane name="美股榜单" tab="美股榜单">
+        <n-tabs type="card" animated>
+          <n-tab-pane name="涨幅榜" tab="涨幅榜">
+            <USStockRankList kind="gainer"/>
+          </n-tab-pane>
+          <n-tab-pane name="跌幅榜" tab="跌幅榜">
+            <USStockRankList kind="loser"/>
+          </n-tab-pane>
+          <n-tab-pane name="活跃榜" tab="活跃榜">
+            <USStockRankList kind="active"/>
           </n-tab-pane>
         </n-tabs>
       </n-tab-pane>

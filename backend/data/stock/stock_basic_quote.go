@@ -5,6 +5,7 @@ import (
 	"fmt"
 	stockdata "go-stock/backend/data"
 	stockcode "go-stock/backend/data/code"
+	klineapi "go-stock/backend/data/kline"
 	textutil "go-stock/backend/data/textutil"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
@@ -224,36 +225,103 @@ func (receiver StockDataApi) GetStockCodeRealTimeData(StockCodes ...string) (*[]
 		Get(url)
 	if err != nil {
 		logger.SugaredLogger.Error(err.Error())
-		return &[]stockdata.StockInfo{}, err
 	}
 
-	str := textutil.GB18030ToUTF8(resp.Body())
-	dataStr := strutil.SplitEx(str, "\n", true)
+	if err == nil {
+		str := textutil.GB18030ToUTF8(resp.Body())
+		dataStr := strutil.SplitEx(str, "\n", true)
 
-	for _, data := range dataStr {
-		//logger.SugaredLogger.Info(data)
-		stockData, err := ParseFullSingleStockData(data)
-		//logger.SugaredLogger.Infof("GetStockCodeRealTimeData %v", stockData)
-		if err != nil {
-			logger.SugaredLogger.Error(err.Error())
-			continue
-		}
-		if stockData == nil {
-			continue
-		}
-		stockInfos = append(stockInfos, *stockData)
+		for _, data := range dataStr {
+			//logger.SugaredLogger.Info(data)
+			stockData, err := ParseFullSingleStockData(data)
+			//logger.SugaredLogger.Infof("GetStockCodeRealTimeData %v", stockData)
+			if err != nil {
+				logger.SugaredLogger.Error(err.Error())
+				continue
+			}
+			if stockData == nil {
+				continue
+			}
+			stockInfos = append(stockInfos, *stockData)
 
+			go func() {
+				var count int64
+				db.Dao.Model(&stockdata.StockInfo{}).Where("code = ?", stockData.Code).Count(&count)
+				if count == 0 {
+					db.Dao.Model(&stockdata.StockInfo{}).Create(stockData)
+				} else {
+					db.Dao.Model(&stockdata.StockInfo{}).Where("code = ?", stockData.Code).Updates(stockData)
+				}
+			}()
+
+		}
+	}
+
+	// 新浪失败或美股缺数时，用 Yahoo Finance 兜底补齐（走全球代理客户端）
+	infos, retErr := receiver.fallbackUSStockInfos(StockCodes, stockInfos, err)
+	return &infos, retErr
+}
+
+// normalizeUSInternalCode 美股内部代码归一：usAAPL / usaapl / gb_AAPL → gb_aapl，与新浪美股解析（hq_str_gb_xxx）口径一致
+func normalizeUSInternalCode(code string) string {
+	code = strings.ToLower(strings.TrimSpace(code))
+	if strings.HasPrefix(code, "gb_") {
+		return code
+	}
+	if strings.HasPrefix(code, "us") && len(code) > 2 {
+		return "gb_" + code[2:]
+	}
+	return code
+}
+
+// isUSInternalCode 判断是否为美股内部代码（us/gb_ 前缀且带实际代码体），避免误伤同批次的 A 股代码
+func isUSInternalCode(code string) bool {
+	lower := strings.ToLower(strings.TrimSpace(code))
+	return (strings.HasPrefix(lower, "gb_") && len(lower) > 3) || (strings.HasPrefix(lower, "us") && len(lower) > 2)
+}
+
+// fallbackUSStockInfos 新浪行情失败或美股代码缺数时，用 Yahoo Finance 批量兜底补齐。
+// 兜底成功时不再向上游返回新浪的错误；两级都失败时返回新浪的原始错误。
+func (receiver StockDataApi) fallbackUSStockInfos(codes []string, infos []stockdata.StockInfo, sinaErr error) ([]stockdata.StockInfo, error) {
+	usCodes := slice.Filter(codes, func(i int, s string) bool {
+		return isUSInternalCode(s)
+	})
+	if len(usCodes) == 0 {
+		return infos, sinaErr
+	}
+	have := make(map[string]struct{}, len(infos))
+	for _, info := range infos {
+		have[strings.ToLower(info.Code)] = struct{}{}
+	}
+	missing := slice.Filter(usCodes, func(i int, s string) bool {
+		_, ok := have[normalizeUSInternalCode(s)]
+		return !ok
+	})
+	if len(missing) == 0 {
+		return infos, sinaErr
+	}
+	// 防御性上限，避免异常代码列表打爆兜底源
+	if len(missing) > 50 {
+		missing = missing[:50]
+	}
+	yahooInfos, err := klineapi.NewYahooFinanceAPI().RealtimeQuotes(missing)
+	if err != nil {
+		logger.SugaredLogger.Errorf("Yahoo Finance 美股行情兜底失败: %s", err.Error())
+		return infos, sinaErr
+	}
+	infos = append(infos, yahooInfos...)
+	logger.SugaredLogger.Warnf("新浪行情缺数，已用 Yahoo Finance 兜底 %d 只美股", len(yahooInfos))
+	for i := range yahooInfos {
+		info := yahooInfos[i]
 		go func() {
 			var count int64
-			db.Dao.Model(&stockdata.StockInfo{}).Where("code = ?", stockData.Code).Count(&count)
+			db.Dao.Model(&stockdata.StockInfo{}).Where("code = ?", info.Code).Count(&count)
 			if count == 0 {
-				db.Dao.Model(&stockdata.StockInfo{}).Create(stockData)
+				db.Dao.Model(&stockdata.StockInfo{}).Create(&info)
 			} else {
-				db.Dao.Model(&stockdata.StockInfo{}).Where("code = ?", stockData.Code).Updates(stockData)
+				db.Dao.Model(&stockdata.StockInfo{}).Where("code = ?", info.Code).Updates(&info)
 			}
 		}()
-
 	}
-
-	return &stockInfos, err
+	return infos, nil
 }

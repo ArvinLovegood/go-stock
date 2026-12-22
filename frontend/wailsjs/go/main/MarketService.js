@@ -266,6 +266,10 @@ export function GetTodayMarketStatistic() {
   return window['go']['main']['MarketService']['GetTodayMarketStatistic']();
 }
 
+export function GetUSStockRanking(arg1, arg2) {
+  return window['go']['main']['MarketService']['GetUSStockRanking'](arg1, arg2);
+}
+
 export function GetUplimitHot(arg1, arg2) {
   return window['go']['main']['MarketService']['GetUplimitHot'](arg1, arg2);
 }

@@ -680,6 +680,28 @@ const menuOptions = ref([
                   to: {
                     name: 'market',
                     query: {
+                      name: "美股榜单",
+                    }
+                  },
+                  onClick: () => {
+                    activeKey.value = 'market'
+                    EventsEmit("changeMarketTab", {ID: 0, name: '美股榜单'})
+                  },
+                },
+                {default: () => '美股榜单',}
+            ),
+        key: 'market10_1',
+        icon: renderIcon(TrendingUp),
+      },
+      {
+        label: () =>
+            h(
+                RouterLink,
+                {
+                  href: '#',
+                  to: {
+                    name: 'market',
+                    query: {
                       name: "名站优选",
                     }
                   },

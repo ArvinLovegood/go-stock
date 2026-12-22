@@ -717,6 +717,18 @@ func (s *MarketService) HotStock(marketType string) *[]models.HotItem {
 	return xueqiuStocks()
 }
 
+// GetUSStockRanking 美股涨跌幅/活跃榜（Yahoo Finance 预定义筛选器，盘中为准实时快照）。
+// kind: gainer 涨幅榜 / loser 跌幅榜 / active 活跃榜；limit 1~100。
+// 条目 Code 为内部代码（gb_xxx），可直接用于自选与 K 线组件。
+func (s *MarketService) GetUSStockRanking(kind string, limit int) []klineapi.YahooRankItem {
+	items, err := klineapi.NewYahooFinanceAPI().USMarketRanking(kind, limit)
+	if err != nil {
+		logger.SugaredLogger.Errorf("GetUSStockRanking %s: %s", kind, err.Error())
+		return []klineapi.YahooRankItem{}
+	}
+	return items
+}
+
 // 拆分自 app_common.go（方法体逐字保留，接收者 a 换成 s）
 func (s *MarketService) HotEvent(size int) *[]models.HotEvent {
 	if size <= 0 {
