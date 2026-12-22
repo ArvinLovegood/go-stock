@@ -2,11 +2,24 @@ package db
 
 import (
 	"go-stock/backend/models"
+	"log"
 	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+// GetStockOrderFlowPriceDistAuto 统一读取入口：DuckDB 激活时优先读（未命中/失败回退
+// SQLite），返回语义与 GetStockOrderFlowPriceDist 一致。
+func GetStockOrderFlowPriceDistAuto(stockCode, tradeDate string) ([]models.StockOrderFlowPriceDist, *models.StockOrderFlowPriceDistMeta, error) {
+	if duckActive() {
+		rows, meta, err := GetOrderFlowPriceDistCache(stockCode, tradeDate)
+		if err == nil && (rows != nil || meta != nil) {
+			return rows, meta, nil
+		}
+	}
+	return GetStockOrderFlowPriceDist(stockCode, tradeDate)
+}
 
 // GetStockOrderFlowPriceDist 查询某股票某交易日的价位档分布缓存行（未命中返回 nil, nil）。
 func GetStockOrderFlowPriceDist(stockCode, tradeDate string) ([]models.StockOrderFlowPriceDist, *models.StockOrderFlowPriceDistMeta, error) {
@@ -33,8 +46,9 @@ func GetStockOrderFlowPriceDist(stockCode, tradeDate string) ([]models.StockOrde
 
 // SaveStockOrderFlowPriceDist 写入/更新价位档分布缓存：事务内删旧插新 + 元数据 upsert。
 // isEmpty=true 表示该股票该日无逐笔数据（负缓存，只有元数据没有明细行）。
+// SQLite 主路径成功后同步双写 DuckDB（失败仅记日志，不影响主路径）。
 func SaveStockOrderFlowPriceDist(stockCode, tradeDate string, items []models.StockOrderFlowPriceDist, isEmpty bool) error {
-	return Dao.Transaction(func(tx *gorm.DB) error {
+	err := Dao.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("stock_code = ? AND trade_date = ?", stockCode, tradeDate).
 			Delete(&models.StockOrderFlowPriceDist{}).Error; err != nil {
 			return err
@@ -58,4 +72,12 @@ func SaveStockOrderFlowPriceDist(stockCode, tradeDate string, items []models.Sto
 			}),
 		}).Create(&meta).Error
 	})
+	if err != nil {
+		return err
+	}
+	// 双写 DuckDB（长期保留库；失败不影响 SQLite 主路径）
+	if duckErr := SaveOrderFlowPriceDistCache(stockCode, tradeDate, items, isEmpty); duckErr != nil {
+		log.Printf("save orderflow price dist to duckdb: %s %s %v", stockCode, tradeDate, duckErr)
+	}
+	return nil
 }

@@ -36,7 +36,7 @@ const orderFlowDynamicBigMultiplier = 2.0
 // 该股在 beforeDate 之前最近 20 个缓存交易日的平均单笔成交额 × 2，下限 1 万元；
 // 缓存历史不足（无任何有数据的交易日）时回退固定 50 万。
 func orderFlowDynamicBigThreshold(codeKey, beforeDate string) float64 {
-	amount, ticks, days, err := db.GetStockOrderFlowTickStats(codeKey, beforeDate, orderFlowDynamicBigDays)
+	amount, ticks, days, err := db.GetStockOrderFlowTickStatsAuto(codeKey, beforeDate, orderFlowDynamicBigDays)
 	if err != nil || days == 0 || ticks <= 0 || amount <= 0 {
 		return orderFlowBigTradeAmount
 	}
@@ -270,7 +270,7 @@ func loadOrderFlowCache(stockCode, tradeDate string) *stockdata.StockOrderFlowRe
 	if db.Dao == nil {
 		return nil
 	}
-	rows, meta, err := db.GetStockOrderFlowCache(orderFlowCacheCodeKey(stockCode), tradeDate)
+	rows, meta, err := db.GetStockOrderFlowCacheAuto(orderFlowCacheCodeKey(stockCode), tradeDate)
 	if err != nil || (rows == nil && meta == nil) {
 		return nil
 	}

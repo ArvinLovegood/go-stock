@@ -139,14 +139,18 @@ func Init(sqlitePath string) {
 	// 不阻塞启动；修复完成前的个别查询可能报 Scan 错误，数秒后自愈
 	go RepairLegacyTimeFormatRows()
 	// 启动时异步清理过期缓存（保留最近 1 天），避免数据库无限增长；
-	// 分批实现，不再因单事务长锁阻塞启动期间的其它写入
+	// 分批实现，不再因单事务长锁阻塞启动期间的其它写入。
+	// DuckDB 订单流库不参与清理：定位为长期数据仓库，历史数据全保留。
 	go func() {
 		if _, err := ClearExpiredStockTransactionCacheBatched(1, 50000); err != nil {
 			log.Printf("clear expired stock transaction cache: %v", err)
 		}
-		// DuckDB 订单流库同步清理（Phase 2 双写；不可用时仅记日志）
-		if err := ClearExpiredOrderFlowTransactionCache(1); err != nil {
-			log.Printf("clear expired orderflow duckdb cache: %v", err)
+		// 订单流分钟聚合与价位档缓存（SQLite 侧保留 1 天；DuckDB 长期保留库不清）
+		// 历史读取由 GetXXXAuto 从 DuckDB 命中，清理后无需重拉网络
+		if n, err := ClearExpiredStockOrderFlowCachesBatched(1, 20000); err != nil {
+			log.Printf("clear expired orderflow caches: %v", err)
+		} else if n > 0 {
+			log.Printf("startup maintenance: cleaned %d expired orderflow cache rows", n)
 		}
 	}()
 	// 缓存维护周期任务：此前清理只在启动时执行一次，运行数月后逐笔缓存累积亿级行
@@ -162,13 +166,15 @@ func Init(sqlitePath string) {
 			} else if n > 0 {
 				log.Printf("periodic maintenance: cleaned %d expired transaction cache rows", n)
 			}
+			if n, err := ClearExpiredStockOrderFlowCachesBatched(1, 20000); err != nil {
+				log.Printf("periodic clear expired orderflow caches: %v", err)
+			} else if n > 0 {
+				log.Printf("periodic maintenance: cleaned %d expired orderflow cache rows", n)
+			}
 			if err := Dao.Exec("PRAGMA wal_checkpoint(PASSIVE)").Error; err != nil {
 				log.Printf("periodic wal_checkpoint: %v", err)
 			}
-			// DuckDB 订单流库：同步清理 + checkpoint 合并 WAL（与 SQLite 同一维护周期）
-			if err := ClearExpiredOrderFlowTransactionCache(1); err != nil {
-				log.Printf("periodic clear expired orderflow duckdb cache: %v", err)
-			}
+			// DuckDB 订单流库：仅 checkpoint 合并 WAL（数据全保留，不清理）
 			if err := CheckpointOrderFlowDB(); err != nil {
 				log.Printf("periodic duckdb checkpoint: %v", err)
 			}

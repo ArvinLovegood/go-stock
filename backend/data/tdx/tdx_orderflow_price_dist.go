@@ -119,7 +119,7 @@ func loadOrderFlowPriceDistCache(codeKey, tradeDate string) *stockdata.StockOrde
 	if db.Dao == nil {
 		return nil
 	}
-	rows, meta, err := db.GetStockOrderFlowPriceDist(codeKey, tradeDate)
+	rows, meta, err := db.GetStockOrderFlowPriceDistAuto(codeKey, tradeDate)
 	if err != nil || (rows == nil && meta == nil) {
 		return nil
 	}

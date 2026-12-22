@@ -32,12 +32,35 @@ func DeleteOrderFlowTransactionCache(stockCode, tradeDate string) error {
 	return errDuckDBUnavailable
 }
 
-// ClearExpiredOrderFlowTransactionCache/CheckpointOrderFlowDB 返回 nil：
-// 未启用 DuckDB 是预期状态而非错误，避免维护任务每小时间隔刷错误日志。
-func ClearExpiredOrderFlowTransactionCache(keepDays int) error {
-	return nil
+// HasOrderFlowTransactionCache 存根平台永远返回 false：历史日期缓存命中判断
+// 直接走 SQLite meta / 网络重拉，行为与引入 DuckDB 之前一致。
+func HasOrderFlowTransactionCache(stockCode, tradeDate string) bool {
+	return false
 }
 
+func SaveOrderFlowMinuteCache(stockCode, tradeDate string, items []models.StockOrderFlowCache, isEmpty bool) error {
+	return errDuckDBUnavailable
+}
+
+func GetOrderFlowMinuteCache(stockCode, tradeDate string) ([]models.StockOrderFlowCache, *models.StockOrderFlowCacheMeta, error) {
+	return nil, nil, nil
+}
+
+func GetOrderFlowTickStats(stockCode, beforeDate string, days int) (float64, int64, int, error) {
+	return 0, 0, 0, errDuckDBUnavailable
+}
+
+func SaveOrderFlowPriceDistCache(stockCode, tradeDate string, items []models.StockOrderFlowPriceDist, isEmpty bool) error {
+	return errDuckDBUnavailable
+}
+
+func GetOrderFlowPriceDistCache(stockCode, tradeDate string) ([]models.StockOrderFlowPriceDist, *models.StockOrderFlowPriceDistMeta, error) {
+	return nil, nil, nil
+}
+
+// ClearExpiredOrderFlowTransactionCache/CheckpointOrderFlowDB 返回 nil：
+// 未启用 DuckDB 是预期状态而非错误，避免维护任务每小时间隔刷错误日志。
+// （ClearExpiredOrderFlowTransactionCache 已随"长期保留不清空"策略移除）
 func CheckpointOrderFlowDB() error {
 	return nil
 }
