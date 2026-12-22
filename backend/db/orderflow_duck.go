@@ -167,6 +167,58 @@ func duckInitSchema(dbConn *sql.DB) error {
 	}
 	_, err = dbConn.Exec(`CREATE INDEX IF NOT EXISTS idx_orderflow_meta_key
 		ON orderflow_cache_meta (stock_code, trade_date, kind)`)
+	if err != nil {
+		return err
+	}
+	// 股票异动历史（追加型时序事实表，对应 SQLite stock_change_history；长期保留）
+	_, err = dbConn.Exec(`CREATE TABLE IF NOT EXISTS stock_change_history (
+		change_date VARCHAR NOT NULL,
+		change_time VARCHAR NOT NULL,
+		stock_code  VARCHAR NOT NULL,
+		stock_name  VARCHAR,
+		market      INTEGER,
+		change_type INTEGER,
+		type_name   VARCHAR,
+		volume      BIGINT,
+		price       DOUBLE,
+		change_rate DOUBLE,
+		amount      DOUBLE,
+		industry    VARCHAR,
+		concept     VARCHAR
+	)`)
+	if err != nil {
+		return err
+	}
+	_, err = dbConn.Exec(`CREATE INDEX IF NOT EXISTS idx_chg_date
+		ON stock_change_history (change_date)`)
+	if err != nil {
+		return err
+	}
+	_, err = dbConn.Exec(`CREATE INDEX IF NOT EXISTS idx_chg_code_date
+		ON stock_change_history (stock_code, change_date)`)
+	if err != nil {
+		return err
+	}
+	// 通达信异动事件（追加型事实表，对应 SQLite tdx_unusual_events；长期保留）
+	_, err = dbConn.Exec(`CREATE TABLE IF NOT EXISTS tdx_unusual_events (
+		change_date VARCHAR NOT NULL,
+		change_time VARCHAR NOT NULL,
+		market      INTEGER,
+		stock_code  VARCHAR NOT NULL,
+		stock_name  VARCHAR,
+		type_name   VARCHAR,
+		value       VARCHAR
+	)`)
+	if err != nil {
+		return err
+	}
+	_, err = dbConn.Exec(`CREATE INDEX IF NOT EXISTS idx_tdx_ue_date
+		ON tdx_unusual_events (change_date)`)
+	if err != nil {
+		return err
+	}
+	_, err = dbConn.Exec(`CREATE INDEX IF NOT EXISTS idx_tdx_ue_code_date
+		ON tdx_unusual_events (stock_code, change_date)`)
 	return err
 }
 

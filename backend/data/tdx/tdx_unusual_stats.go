@@ -697,6 +697,59 @@ func QueryTdxUnusualEventPage(page, pageSize int, stockCode, stockName string, t
 	if pageSize <= 0 || pageSize > 200 {
 		pageSize = 20
 	}
+	// 市场过滤参数先归一为 int（-1=全部），DuckDB 与 SQLite 分支共用
+	marketInt := -1
+	switch strings.ToLower(strings.TrimSpace(market)) {
+	case "sh", "沪市":
+		marketInt = 1
+	case "sz", "深市":
+		marketInt = 0
+	case "bj", "北证", "北交所":
+		marketInt = 2
+	}
+
+	result := &stockdata.TdxUnusualEventPage{Page: page, PageSize: pageSize}
+
+	// DuckDB 就绪后走长期保留库：SQLite 侧保留期清理后仍可回查任意历史
+	if db.TdxUnusualDuckReady() {
+		list, total, err := db.QueryTdxUnusualEventsPageDuck(page, pageSize, stockCode, stockName, typeNames, marketInt, startDate, endDate)
+		if err != nil {
+			logger.SugaredLogger.Warnf("通达信异动明细查询失败: %v", err)
+			return result
+		}
+		result.Total = total
+		result.TotalPages = int(result.Total) / pageSize
+		if int(result.Total)%pageSize > 0 {
+			result.TotalPages++
+		}
+		for _, r := range list {
+			result.List = append(result.List, models.TdxUnusualEvent{
+				ChangeDate: r.ChangeDate,
+				ChangeTime: r.ChangeTime,
+				Market:     r.Market,
+				StockCode:  r.StockCode,
+				StockName:  r.StockName,
+				TypeName:   r.TypeName,
+				Value:      r.Value,
+			})
+		}
+		codes := make([]string, 0, len(result.List))
+		seen := map[string]bool{}
+		for _, e := range result.List {
+			if !seen[e.StockCode] {
+				seen[e.StockCode] = true
+				codes = append(codes, e.StockCode)
+			}
+		}
+		sectorMap := queryTdxStockSectors(codes)
+		for i := range result.List {
+			sec := sectorMap[result.List[i].StockCode]
+			result.List[i].Industry = sec.Industry
+			result.List[i].Concept = sectorText(sec.Concepts, 3)
+		}
+		return result
+	}
+
 	q := db.Dao.Model(&models.TdxUnusualEvent{})
 	if code := strings.TrimSpace(stockCode); code != "" {
 		q = q.Where("stock_code LIKE ?", "%"+code+"%")
@@ -715,13 +768,8 @@ func QueryTdxUnusualEventPage(page, pageSize int, stockCode, stockName string, t
 	} else if len(types) > 1 {
 		q = q.Where("type_name IN ?", types)
 	}
-	switch strings.ToLower(strings.TrimSpace(market)) {
-	case "sh", "沪市":
-		q = q.Where("market = ?", 1)
-	case "sz", "深市":
-		q = q.Where("market = ?", 0)
-	case "bj", "北证", "北交所":
-		q = q.Where("market = ?", 2)
+	if marketInt >= 0 {
+		q = q.Where("market = ?", marketInt)
 	}
 	// 日期+时间范围（change_date/change_time 分字段存储，做组合比较）
 	if sd := strings.TrimSpace(startDate); sd != "" {
@@ -733,7 +781,7 @@ func QueryTdxUnusualEventPage(page, pageSize int, stockCode, stockName string, t
 		q = q.Where("(change_date < ? OR (change_date = ? AND change_time <= ?))", date, date, tm)
 	}
 
-	result := &stockdata.TdxUnusualEventPage{Page: page, PageSize: pageSize}
+	result = &stockdata.TdxUnusualEventPage{Page: page, PageSize: pageSize}
 	if err := q.Count(&result.Total).Error; err != nil {
 		logger.SugaredLogger.Warnf("通达信异动明细查询失败: %v", err)
 		return result
@@ -969,6 +1017,7 @@ func GetTdxUnusualStockProfile(stockCode string, days int) *stockdata.TdxUnusual
 	// 只取聚合需要的列：ID/CreatedAt/Value/Industry/Concept 这里都用不到。
 	// 实测 Find(&rows) 全字段扫描 275~367 行要 25~31ms，其中真正 SQL 只占 2ms，
 	// 其余是 GORM 反射填充结构体的开销；裁剪列后明显下降。
+	// DuckDB 就绪后走长期保留库：SQLite 侧保留期清理后画像窗口（最长 120 日）仍完整。
 	type unusualRow struct {
 		ChangeDate string
 		ChangeTime string
@@ -976,13 +1025,29 @@ func GetTdxUnusualStockProfile(stockCode string, days int) *stockdata.TdxUnusual
 		TypeName   string
 	}
 	var rows []unusualRow
-	if err := db.Dao.Model(&models.TdxUnusualEvent{}).
-		Select("change_date, change_time, stock_name, type_name").
-		Where("stock_code = ?", code).
-		Where("change_date >= ? AND change_date <= ?", startDate, endDate).
-		Find(&rows).Error; err != nil {
-		logger.SugaredLogger.Warnf("个股异动画像查询失败(%s): %v", code, err)
-		return nil
+	if db.TdxUnusualDuckReady() {
+		duckRows, err := db.GetTdxUnusualProfileRows(code, startDate, endDate)
+		if err != nil {
+			logger.SugaredLogger.Warnf("个股异动画像查询失败(%s): %v", code, err)
+			return nil
+		}
+		for _, r := range duckRows {
+			rows = append(rows, unusualRow{
+				ChangeDate: r.ChangeDate,
+				ChangeTime: r.ChangeTime,
+				StockName:  r.StockName,
+				TypeName:   r.TypeName,
+			})
+		}
+	} else {
+		if err := db.Dao.Model(&models.TdxUnusualEvent{}).
+			Select("change_date, change_time, stock_name, type_name").
+			Where("stock_code = ?", code).
+			Where("change_date >= ? AND change_date <= ?", startDate, endDate).
+			Find(&rows).Error; err != nil {
+			logger.SugaredLogger.Warnf("个股异动画像查询失败(%s): %v", code, err)
+			return nil
+		}
 	}
 
 	profile := &stockdata.TdxUnusualStockProfile{

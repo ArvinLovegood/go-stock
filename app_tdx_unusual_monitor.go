@@ -204,6 +204,11 @@ func saveTdxUnusualEvents(items []proto.UnusualData, names map[string]string) {
 	}
 	if err := db.Dao.Clauses(clause.OnConflict{DoNothing: true}).Create(&events).Error; err != nil {
 		logger.SugaredLogger.Warnf("通达信异动事件落库失败: %v", err)
+		return
+	}
+	// 双写 DuckDB（长期保留库，供明细分页/个股画像跨保留期回查；失败仅记日志）
+	if err := db.SaveTdxUnusualEventsBatch(events); err != nil {
+		logger.SugaredLogger.Warnf("通达信异动事件 DuckDB 双写失败: %v", err)
 	}
 }
 
