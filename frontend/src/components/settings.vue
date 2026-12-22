@@ -11,6 +11,7 @@ import {EventsEmit} from "../../wailsjs/runtime";
 import {HelpCircleOutline} from "@vicons/ionicons5";
 import PlazaAuthModal from './plazaAuthModal.vue'
 import { syncSponsorCode } from '../utils/syncSponsorCode.mjs'
+import QRCode from 'qrcode'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -369,6 +370,65 @@ const promptTemplates = ref([])
 // 跳转到独立的 AI 模型服务管理页面
 function goAiConfigs() {
   router.push({name: 'aiConfigs'})
+}
+
+// 配置二维码：将配置 JSON 生成为二维码，移动端扫码即可读取
+const configQR = reactive({show: false, img: '', bytes: 0, title: ''})
+
+async function showConfigQR(payload, title) {
+  const json = JSON.stringify(payload)
+  const bytes = new TextEncoder().encode(json).length
+  // 二维码容量上限：Version 40 + L 级纠错约 2953 字节，留出余量
+  if (bytes > 2800) {
+    message.error(`配置内容 ${bytes} 字节，超出单张二维码容量上限，请精简配置后重试`)
+    return
+  }
+  try {
+    configQR.img = await QRCode.toDataURL(json, {width: 360, margin: 1, errorCorrectionLevel: 'L'})
+    configQR.bytes = bytes
+    configQR.title = title
+    configQR.show = true
+  } catch (e) {
+    message.error('二维码生成失败: ' + (e?.message || e))
+  }
+}
+
+// 基础配置二维码：常规选项 + 数据源密钥 + 社区账号
+function generateBasicConfigQR() {
+  const basic = {
+    updateBasicInfoOnStart: formValue.value.updateBasicInfoOnStart,
+    darkTheme: formValue.value.darkTheme,
+    enableFund: formValue.value.enableFund,
+    enableContracts: formValue.value.enableContracts,
+    refreshInterval: formValue.value.refreshInterval,
+    updateChannel: formValue.value.updateChannel,
+    browserPath: formValue.value.browserPath,
+    qgqpBId: formValue.value.qgqpBId,
+    iwencaiApiKey: formValue.value.iwencaiApiKey,
+    emApiKey: formValue.value.emApiKey,
+    deepSeekSearchApiKey: formValue.value.deepSeekSearchApiKey,
+    finCalApiKey: formValue.value.finCalApiKey,
+    tushareToken: formValue.value.tushareToken,
+    promptPlazaApiBase: formValue.value.promptPlazaApiBase,
+    sponsorCode: formValue.value.sponsorCode,
+  }
+  showConfigQR(basic, '基础配置二维码')
+}
+
+// 消息通知配置二维码：提醒开关 + 钉钉/飞书推送 + 飞书应用机器人（status 为运行状态，不导出）
+function generateNotifyConfigQR() {
+  const fv = formValue.value
+  showConfigQR({
+    dingPush: fv.dingPush,
+    feishuPush: fv.feishuPush,
+    localPush: fv.localPush,
+    feishuBot: {...fv.feishuBot, status: undefined},
+    enableDanmu: fv.enableDanmu,
+    enableNews: fv.enableNews,
+    enablePushNews: fv.enablePushNews,
+    tdxUnusualNotify: fv.tdxUnusualNotify,
+    enableOnlyPushRedNews: fv.enableOnlyPushRedNews,
+  }, '消息通知配置二维码')
 }
 
 onMounted(() => {
@@ -1367,6 +1427,10 @@ function deletePrompt(ID) {
                        v-model:value="formValue.finCalApiKey" clearable/>
             </n-form-item-gi>
 
+            <n-gi :span="24" style="text-align: right">
+              <n-button size="small" @click="generateBasicConfigQR">基础配置二维码</n-button>
+            </n-gi>
+
           </n-grid>
           <div class="basic-fit-bottom">
             <n-divider title-placement="left">社区账号</n-divider>
@@ -1616,6 +1680,10 @@ function deletePrompt(ID) {
                 </n-collapse>
               </n-gi>
             </template>
+
+            <n-gi :span="24" style="text-align: right">
+              <n-button size="small" @click="generateNotifyConfigQR">消息通知二维码</n-button>
+            </n-gi>
           </n-grid>
         </n-tab-pane>
 
@@ -1687,7 +1755,7 @@ function deletePrompt(ID) {
               <n-gi :span="24">
                 <n-alert type="info" :bordered="false">
                   <n-space align="center">
-                    <n-text>模型服务在独立页面管理（共 {{ formValue.openAI.aiConfigs?.length || 0 }} 个配置）</n-text>
+                    <n-text>模型服务在独立页面管理（共 {{ formValue.openAI.aiConfigs?.length || 0 }} 个配置，可在管理页为单个配置生成二维码）</n-text>
                     <n-button type="primary" size="small" tag="a" @click="goAiConfigs">前往管理</n-button>
                   </n-space>
                 </n-alert>
@@ -2405,6 +2473,19 @@ function deletePrompt(ID) {
     :api-base="formValue.promptPlazaApiBase"
     @logged-in="onPlazaLoggedIn"
   />
+
+  <!-- 配置二维码：移动端扫码读取配置 JSON（含 apiKey/赞助码等敏感信息） -->
+  <n-modal v-model:show="configQR.show" preset="card" :title="configQR.title" style="width: 480px">
+    <n-alert type="warning" :bordered="false" style="margin-bottom: 12px">
+      二维码内容为配置 JSON 明文（含 apiKey、赞助码等敏感信息），请勿在不可信场合展示；扫描后请及时关闭。
+    </n-alert>
+    <div style="display: flex; justify-content: center; padding-bottom: 12px">
+      <img :src="configQR.img" alt="配置二维码" style="width: 360px; height: 360px"/>
+    </div>
+    <n-text depth="3" style="display: block; text-align: center">
+      使用手机扫码工具读取，得到配置 JSON 文本（{{ configQR.bytes }} 字节），可粘贴到其他设备或应用导入。
+    </n-text>
+  </n-modal>
 </template>
 
 <style scoped>

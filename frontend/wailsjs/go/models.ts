@@ -5514,6 +5514,39 @@ export namespace futures {
 
 }
 
+export namespace kline {
+	
+	export class YahooRankItem {
+	    rank: number;
+	    symbol: string;
+	    code: string;
+	    name: string;
+	    price: number;
+	    changePercent: number;
+	    changePrice: number;
+	    volume: number;
+	    marketCap: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new YahooRankItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rank = source["rank"];
+	        this.symbol = source["symbol"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.price = source["price"];
+	        this.changePercent = source["changePercent"];
+	        this.changePrice = source["changePrice"];
+	        this.volume = source["volume"];
+	        this.marketCap = source["marketCap"];
+	    }
+	}
+
+}
+
 export namespace lo {
 	
 	export class Tuple2_string_string_ {

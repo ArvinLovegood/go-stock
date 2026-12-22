@@ -1190,6 +1190,10 @@ export function GetTypeStatsByDate(arg1) {
   return window['go']['main']['App']['GetTypeStatsByDate'](arg1);
 }
 
+export function GetUSStockRanking(arg1, arg2) {
+  return window['go']['main']['App']['GetUSStockRanking'](arg1, arg2);
+}
+
 export function GetUplimitHot(arg1, arg2) {
   return window['go']['main']['App']['GetUplimitHot'](arg1, arg2);
 }

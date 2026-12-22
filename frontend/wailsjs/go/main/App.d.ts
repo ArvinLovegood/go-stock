@@ -8,6 +8,7 @@ import {futures} from '../models';
 import {main} from '../models';
 import {lo} from '../models';
 import {localapi} from '../models';
+import {kline} from '../models';
 
 export function AbortChatWithAgent():Promise<void>;
 
@@ -602,6 +603,8 @@ export function GetTradingRecordList(arg1:data.TradingRecordListQuery):Promise<d
 export function GetTradingRecordStatistics():Promise<data.TradingRecordStatistics>;
 
 export function GetTypeStatsByDate(arg1:string):Promise<Array<data.TypeCountStats>>;
+
+export function GetUSStockRanking(arg1:string,arg2:number):Promise<Array<kline.YahooRankItem>>;
 
 export function GetUplimitHot(arg1:string,arg2:number):Promise<Record<string, any>>;
 

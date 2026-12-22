@@ -6,6 +6,7 @@ import {NButton, NSpace, NTag, useMessage} from "naive-ui";
 import {data} from "../../wailsjs/go/models";
 import {EventsEmit} from "../../wailsjs/runtime";
 import {ChevronBackOutline, HelpCircleOutline} from "@vicons/ionicons5";
+import QRCode from 'qrcode'
 
 const message = useMessage()
 const router = useRouter()
@@ -316,6 +317,25 @@ function removeConfig(row) {
   }
 }
 
+// 单个 AI 配置二维码：移动端扫码读取该配置 JSON（含 apiKey，注意保管）
+const configQR = ref({show: false, img: '', bytes: 0, name: ''})
+
+async function showConfigQR(row) {
+  const json = JSON.stringify(row)
+  const bytes = new TextEncoder().encode(json).length
+  // 二维码容量上限：Version 40 + L 级纠错约 2953 字节，留出余量
+  if (bytes > 2800) {
+    message.error(`该配置 ${bytes} 字节，超出单张二维码容量上限，请精简配置后重试`)
+    return
+  }
+  try {
+    const img = await QRCode.toDataURL(json, {width: 360, margin: 1, errorCorrectionLevel: 'L'})
+    configQR.value = {show: true, img, bytes, name: row.name || '未命名配置'}
+  } catch (e) {
+    message.error('二维码生成失败: ' + (e?.message || e))
+  }
+}
+
 // 表格列定义
 const columns = [
   {title: '配置名称', key: 'name', resizable: true, minWidth: 160},
@@ -378,7 +398,7 @@ const columns = [
   {
     title: '操作',
     key: 'actions',
-    width: 200,
+    width: 256,
     fixed: 'right',
     render(row) {
       return h(NSpace, {size: 4}, () => [
@@ -394,6 +414,12 @@ const columns = [
           ghost: true,
           onClick: () => openCopyDrawer(row)
         }, () => '复制'),
+        h(NButton, {
+          size: 'small',
+          type: 'warning',
+          ghost: true,
+          onClick: () => showConfigQR(row)
+        }, () => '二维码'),
         h(NButton, {
           size: 'small',
           type: 'error',
@@ -503,6 +529,19 @@ onMounted(() => {
         </n-card>
       </n-space>
     </n-form>
+
+    <!-- 单个 AI 配置二维码 -->
+    <n-modal v-model:show="configQR.show" preset="card" :title="`配置二维码 - ${configQR.name}`" style="width: 480px">
+      <n-alert type="warning" :bordered="false" style="margin-bottom: 12px">
+        二维码内容为该模型服务配置 JSON 明文（含 apiKey），请勿在不可信场合展示。
+      </n-alert>
+      <div style="display: flex; justify-content: center; padding-bottom: 12px">
+        <img :src="configQR.img" alt="配置二维码" style="width: 360px; height: 360px"/>
+      </div>
+      <n-text depth="3" style="display: block; text-align: center">
+        使用手机扫码工具读取，得到该配置的 JSON 文本（{{ configQR.bytes }} 字节）。
+      </n-text>
+    </n-modal>
 
     <!-- 编辑/新增抽屉 -->
     <n-drawer v-model:show="drawerVisible" :width="640" placement="right">

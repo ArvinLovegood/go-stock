@@ -211,6 +211,19 @@
       </n-collapse>
     </template>
   </n-modal>
+
+  <!-- 单个 MCP 服务器配置二维码 -->
+  <n-modal v-model:show="mcpQR.show" preset="card" :title="`MCP 配置二维码 - ${mcpQR.name}`" style="width: 480px">
+    <n-alert type="warning" :bordered="false" style="margin-bottom: 12px">
+      二维码内容为该服务器连接配置 JSON 明文（Headers 可能含访问令牌），请勿在不可信场合展示。
+    </n-alert>
+    <div style="display: flex; justify-content: center; padding-bottom: 12px">
+      <img :src="mcpQR.img" alt="MCP 配置二维码" style="width: 360px; height: 360px"/>
+    </div>
+    <n-text depth="3" style="display: block; text-align: center">
+      使用手机扫码工具读取，得到连接配置 JSON 文本（{{ mcpQR.bytes }} 字节）。
+    </n-text>
+  </n-modal>
   </div>
 </template>
 
@@ -244,8 +257,10 @@ import {
   CheckmarkCircleOutline,
   FlashOutline,
   EyeOutline,
-  LockClosedOutline
+  LockClosedOutline,
+  QrCodeOutline
 } from '@vicons/ionicons5'
+import QRCode from 'qrcode'
 import { CreateMCPServer, UpdateMCPServer, DeleteMCPServer, GetMCPServerByID, GetMCPServerList, EnableMCPServer, TestMCPServer, StartMCPOAuth, GetMCPToolsByServerID, GetAllMCPTools } from '../../wailsjs/go/main/AgentService'
 
 const message = useMessage()
@@ -456,6 +471,37 @@ const paramDetailColumns = [
   }
 ]
 
+// 单个 MCP 服务器二维码：移动端扫码读取连接配置（Headers 可能含令牌，注意保管）
+const mcpQR = ref({show: false, img: '', bytes: 0, name: ''})
+
+async function showMcpQR(row) {
+  // 只导出连接配置字段，剔除运行时状态（ID/时间戳/测试结果/工具列表等）
+  const payload = {
+    name: row.name,
+    description: row.description,
+    url: row.url,
+    type: row.type,
+    headers: row.headers,
+    command: row.command,
+    args: row.args,
+    enable: row.enable,
+    authType: row.authType,
+  }
+  const json = JSON.stringify(payload)
+  const bytes = new TextEncoder().encode(json).length
+  // 二维码容量上限：Version 40 + L 级纠错约 2953 字节，留出余量
+  if (bytes > 2800) {
+    message.error(`该服务器配置 ${bytes} 字节，超出单张二维码容量上限，请精简 Headers 后重试`)
+    return
+  }
+  try {
+    const img = await QRCode.toDataURL(json, {width: 360, margin: 1, errorCorrectionLevel: 'L'})
+    mcpQR.value = {show: true, img, bytes, name: row.name || '未命名服务器'}
+  } catch (e) {
+    message.error('二维码生成失败: ' + (e?.message || e))
+  }
+}
+
 const columns = [
   {
     type: 'expand',
@@ -612,7 +658,7 @@ const columns = [
   {
     title: '操作',
     key: 'actions',
-    width: 280,
+    width: 340,
     fixed: 'right',
     render(row) {
       const actionBtns = [
@@ -669,6 +715,19 @@ const columns = [
             {
               icon: () => h(NIcon, { component: CreateOutline }),
               default: () => '编辑'
+            }
+          ),
+          h(
+            NButton,
+            {
+              size: 'tiny',
+              type: 'info',
+              ghost: true,
+              onClick: () => showMcpQR(row)
+            },
+            {
+              icon: () => h(NIcon, { component: QrCodeOutline }),
+              default: () => '二维码'
             }
           ),
           h(
