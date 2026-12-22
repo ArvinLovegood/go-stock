@@ -6,6 +6,7 @@ import (
 	stockdata "go-stock/backend/data"
 	"go-stock/backend/db"
 	"go-stock/backend/models"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -44,10 +45,19 @@ func (s *StockChangeHistoryService) SaveStockChanges(items []stockdata.StockChan
 		histories = append(histories, history)
 	}
 
+	saveChangesToDuck(histories)
+
 	return db.Dao.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "change_date"}, {Name: "stock_code"}, {Name: "change_time"}},
 		DoNothing: true,
 	}).CreateInBatches(histories, 100).Error
+}
+
+// saveChangesToDuck 异动历史双写 DuckDB（长期保留库；失败仅记日志，不影响 SQLite 主路径）。
+func saveChangesToDuck(histories []models.StockChangeHistory) {
+	if err := db.SaveChangeHistoryBatch(histories); err != nil {
+		log.Printf("save change history to duckdb: %v", err)
+	}
 }
 
 func (s *StockChangeHistoryService) SaveStockChangesWithDedup(items []stockdata.StockChangeItem) (int, error) {
@@ -88,6 +98,9 @@ func (s *StockChangeHistoryService) SaveStockChangesWithDedup(items []stockdata.
 	if result.Error != nil {
 		return 0, result.Error
 	}
+
+	// 双写 DuckDB（长期保留，全量历史供统计接口跨保留期回看）
+	saveChangesToDuck(histories)
 
 	return int(result.RowsAffected), nil
 }
@@ -233,6 +246,11 @@ func (s *StockChangeHistoryService) GetStockChangeStats(startDate, endDate strin
 func (s *StockChangeHistoryService) GetDailyChangeStats(days int) ([]stockdata.DailyChangeStats, error) {
 	startDate := time.Now().AddDate(0, 0, -days).Format("2006-01-02")
 
+	// DuckDB 就绪后走列存聚合（全量历史，支持跨保留期回看；快一个数量级）
+	if db.ChangeHistoryDuckReady() {
+		return s.getDailyChangeStatsDuck(startDate)
+	}
+
 	type rawDailyStats struct {
 		ChangeDate string
 		TotalCount int64
@@ -287,8 +305,53 @@ func (s *StockChangeHistoryService) GetDailyChangeStats(days int) ([]stockdata.D
 	return result, nil
 }
 
+// getDailyChangeStatsDuck DuckDB 版日聚合统计（与 gorm 版口径逐字段一致）
+func (s *StockChangeHistoryService) getDailyChangeStatsDuck(startDate string) ([]stockdata.DailyChangeStats, error) {
+	rawStats, err := db.GetChangeHistoryDailyStats(startDate)
+	if err != nil {
+		return nil, err
+	}
+	limitRows, err := db.GetChangeHistoryLimitDaily(startDate)
+	if err != nil {
+		return nil, err
+	}
+	limitMap := make(map[string]stockdata.DailyChangeStats, len(limitRows))
+	for _, l := range limitRows {
+		limitMap[l.ChangeDate] = stockdata.DailyChangeStats{ChangeDate: l.ChangeDate, LimitUp: l.UpCount, LimitDown: l.DownCount}
+	}
+	var result []stockdata.DailyChangeStats
+	for _, r := range rawStats {
+		l := limitMap[r.ChangeDate]
+		result = append(result, stockdata.DailyChangeStats{
+			ChangeDate: r.ChangeDate,
+			TotalCount: r.TotalCount,
+			UpCount:    r.UpCount,
+			DownCount:  r.DownCount,
+			LimitUp:    l.LimitUp,
+			LimitDown:  l.LimitDown,
+		})
+	}
+	return result, nil
+}
+
 func (s *StockChangeHistoryService) GetChangeTypeDailyStats(days int) ([]stockdata.ChangeTypeDailyStats, error) {
 	startDate := time.Now().AddDate(0, 0, -days).Format("2006-01-02")
+
+	if db.ChangeHistoryDuckReady() {
+		rows, err := db.GetChangeHistoryTypeDailyStats(startDate)
+		if err != nil {
+			return nil, err
+		}
+		var result []stockdata.ChangeTypeDailyStats
+		for _, r := range rows {
+			result = append(result, stockdata.ChangeTypeDailyStats{
+				ChangeDate: r.ChangeDate,
+				TypeName:   r.TypeName,
+				Count:      r.Count,
+			})
+		}
+		return result, nil
+	}
 
 	var result []stockdata.ChangeTypeDailyStats
 	err := db.Dao.Model(&models.StockChangeHistory{}).
@@ -309,6 +372,11 @@ func (s *StockChangeHistoryService) GetChangeRank(days int, topN int) (*stockdat
 	startDate := time.Now().AddDate(0, 0, -days).Format("2006-01-02")
 	if topN <= 0 {
 		topN = 20
+	}
+
+	// DuckDB 就绪后走列存聚合
+	if db.ChangeHistoryDuckReady() {
+		return s.getChangeRankDuck(startDate, topN)
 	}
 
 	type rankRow struct {
@@ -404,8 +472,87 @@ func (s *StockChangeHistoryService) GetChangeRank(days int, topN int) (*stockdat
 	}, nil
 }
 
+// changeHistoryAgg 概念聚合累加结构（concept 多值串拆分后计数）
+type changeHistoryAgg struct {
+	Count     int64
+	UpCount   int64
+	DownCount int64
+}
+
+// getChangeRankDuck DuckDB 版排行聚合（个股/行业/概念三组，口径与 gorm 版一致）
+func (s *StockChangeHistoryService) getChangeRankDuck(startDate string, topN int) (*stockdata.ChangeRankResult, error) {
+	stockRows, err := db.GetChangeHistoryStockRank(startDate, topN)
+	if err != nil {
+		return nil, err
+	}
+	var topStocks []stockdata.ChangeRankItem
+	for _, r := range stockRows {
+		topStocks = append(topStocks, stockdata.ChangeRankItem{Name: r.Name, Code: r.Code, Count: r.TotalCnt, UpCount: r.UpCnt, DownCount: r.DownCnt})
+	}
+
+	industryAgg, err := db.GetChangeHistoryRank(startDate, "industry", topN)
+	if err != nil {
+		return nil, err
+	}
+	var topIndustries []stockdata.ChangeRankItem
+	for _, r := range industryAgg {
+		topIndustries = append(topIndustries, stockdata.ChangeRankItem{Name: r.Name, Count: r.TotalCnt, UpCount: r.UpCnt, DownCount: r.DownCnt})
+	}
+
+	conceptRows, err := db.GetChangeHistoryConceptAgg(startDate)
+	if err != nil {
+		return nil, err
+	}
+	conceptAggMap := make(map[string]*changeHistoryAgg)
+	for _, row := range conceptRows {
+		for _, c := range splitConcepts(row.Concept) {
+			agg := conceptAggMap[c]
+			if agg == nil {
+				agg = &changeHistoryAgg{}
+				conceptAggMap[c] = agg
+			}
+			agg.Count += row.Count
+			agg.UpCount += row.UpCount
+			agg.DownCount += row.DownCount
+		}
+	}
+	var topConcepts []stockdata.ChangeRankItem
+	for name, agg := range conceptAggMap {
+		topConcepts = append(topConcepts, stockdata.ChangeRankItem{Name: name, Count: agg.Count, UpCount: agg.UpCount, DownCount: agg.DownCount})
+	}
+	sort.Slice(topConcepts, func(i, j int) bool {
+		return topConcepts[i].Count > topConcepts[j].Count
+	})
+	if len(topConcepts) > topN {
+		topConcepts = topConcepts[:topN]
+	}
+
+	return &stockdata.ChangeRankResult{
+		TopStocks:     topStocks,
+		TopIndustries: topIndustries,
+		TopConcepts:   topConcepts,
+	}, nil
+}
+
 func (s *StockChangeHistoryService) GetDailyDimensionStats(dimension string, name string, days int) ([]stockdata.DailyDimensionStats, error) {
 	startDate := time.Now().AddDate(0, 0, -days).Format("2006-01-02")
+
+	if db.ChangeHistoryDuckReady() {
+		rows, err := db.GetChangeHistoryDimensionDaily(dimension, name, startDate)
+		if err != nil {
+			return nil, err
+		}
+		var result []stockdata.DailyDimensionStats
+		for _, r := range rows {
+			result = append(result, stockdata.DailyDimensionStats{
+				ChangeDate: r.ChangeDate,
+				UpCount:    r.UpCount,
+				DownCount:  r.DownCount,
+				TotalCount: r.TotalCount,
+			})
+		}
+		return result, nil
+	}
 
 	var result []stockdata.DailyDimensionStats
 	query := db.Dao.Model(&models.StockChangeHistory{}).
@@ -432,6 +579,23 @@ func (s *StockChangeHistoryService) GetDailyDimensionStats(dimension string, nam
 }
 
 func (s *StockChangeHistoryService) GetTypeStatsByDate(date string) ([]stockdata.TypeCountStats, error) {
+	if db.ChangeHistoryDuckReady() {
+		rows, err := db.GetChangeHistoryTypeStatsByDate(date)
+		if err != nil {
+			return nil, err
+		}
+		var result []stockdata.TypeCountStats
+		for _, r := range rows {
+			result = append(result, stockdata.TypeCountStats{
+				TypeName:   r.TypeName,
+				UpCount:    r.UpCount,
+				DownCount:  r.DownCount,
+				TotalCount: r.Count,
+			})
+		}
+		return result, nil
+	}
+
 	var result []stockdata.TypeCountStats
 	err := db.Dao.Model(&models.StockChangeHistory{}).
 		Select("type_name, sum(case when change_type IN ("+upChangeTypes+") then 1 else 0 end) as up_count, sum(case when change_type IN ("+downChangeTypes+") then 1 else 0 end) as down_count, count(*) as total_count").
