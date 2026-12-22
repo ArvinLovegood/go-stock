@@ -49,6 +49,22 @@ func GetStockTransactionCache(stockCode, tradeDate string) ([]models.StockTransa
 	return list, nil
 }
 
+// GetStockTransactionCacheAuto 统一读取入口（Phase 3 读取切换）：
+// DuckDB 已激活时优先读 DuckDB（列存聚合性能 15-21x），未命中或读取失败时
+// 回退 SQLite——覆盖未启用 DuckDB 的平台（存根构建）、启用前写入的存量数据、
+// 以及个别双写失败场景。调用方无感知，读取永远可用。
+func GetStockTransactionCacheAuto(stockCode, tradeDate string) ([]models.StockTransactionCache, error) {
+	if duckActive() {
+		items, err := GetOrderFlowTransactionCache(stockCode, tradeDate)
+		if err == nil && len(items) > 0 {
+			log.Printf("orderflow duckdb cache hit: %s %s, count=%d", stockCode, tradeDate, len(items))
+			return items, nil
+		}
+		// 未命中/失败不视为错误：静默回退 SQLite，保证读取高可用
+	}
+	return GetStockTransactionCache(stockCode, tradeDate)
+}
+
 // SaveStockTransactionCache 批量写入分笔成交缓存，并更新元数据。
 // 先删除该股票当日旧缓存，再批量插入新数据，最后 upsert 元数据。
 // Phase 2 双写：SQLite 成功后异步补写 DuckDB 订单流库（Phase 3 切换读取），

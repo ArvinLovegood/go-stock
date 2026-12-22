@@ -445,7 +445,7 @@ func (t *TdxKLineApi) GetAllTransactionDataAuto(stockCode string, skipCache bool
 	if !skipCache {
 		meta, err := db.GetStockTransactionCacheMeta(stockCode, today)
 		if err == nil && meta != nil && !db.IsTransactionCacheExpired(meta) {
-			cached, cacheErr := db.GetStockTransactionCache(stockCode, today)
+			cached, cacheErr := db.GetStockTransactionCacheAuto(stockCode, today)
 			if cacheErr == nil && len(cached) > 0 {
 				result := make([]stockdata.TdxTransactionData, 0, len(cached))
 				for _, c := range cached {
@@ -617,7 +617,7 @@ func (t *TdxKLineApi) GetHistoryTransactionDataAuto(stockCode, tradeDate string,
 	if !skipCache {
 		meta, err := db.GetStockTransactionCacheMeta(stockCode, tradeDate)
 		if err == nil && meta != nil && !db.IsTransactionCacheExpired(meta) {
-			cached, cacheErr := db.GetStockTransactionCache(stockCode, tradeDate)
+			cached, cacheErr := db.GetStockTransactionCacheAuto(stockCode, tradeDate)
 			if cacheErr == nil && len(cached) > 0 {
 				result := make([]stockdata.TdxTransactionData, 0, len(cached))
 				for _, c := range cached {

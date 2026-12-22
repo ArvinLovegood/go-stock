@@ -15,6 +15,11 @@ import (
 
 var errDuckDBUnavailable = errors.New("duckdb unavailable: built without cgo")
 
+// duckActive 存根平台永远未激活：统一读取入口直接走 SQLite 回退。
+func duckActive() bool {
+	return false
+}
+
 func SaveOrderFlowTransactionCache(stockCode, tradeDate string, items []models.StockTransactionCache) error {
 	return errDuckDBUnavailable
 }
