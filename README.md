@@ -276,7 +276,6 @@ Linux 平台的系统依赖与分发说明见 [Linux 构建指南](docs/BUILD_LI
 - [Wails](https://wails.io/)
 - [Vue](https://vuejs.org/)
 - [Vite](https://vitejs.dev/)
-- [Tushare](https://tushare.pro/register?reg=701944)
 
 ## ⭐ Star History
 <a href="https://www.star-history.com/?repos=ArvinLovegood%2Fgo-stock&type=date&legend=top-left">
