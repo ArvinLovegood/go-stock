@@ -144,6 +144,10 @@ func Init(sqlitePath string) {
 		if _, err := ClearExpiredStockTransactionCacheBatched(1, 50000); err != nil {
 			log.Printf("clear expired stock transaction cache: %v", err)
 		}
+		// DuckDB 订单流库同步清理（Phase 2 双写；不可用时仅记日志）
+		if err := ClearExpiredOrderFlowTransactionCache(1); err != nil {
+			log.Printf("clear expired orderflow duckdb cache: %v", err)
+		}
 	}()
 	// 缓存维护周期任务：此前清理只在启动时执行一次，运行数月后逐笔缓存累积亿级行
 	// （实测 2.3 亿行、主库 19.7GB、WAL 7.2GB 无法 checkpoint），写锁竞争连锁 SQLITE_BUSY。
@@ -160,6 +164,13 @@ func Init(sqlitePath string) {
 			}
 			if err := Dao.Exec("PRAGMA wal_checkpoint(PASSIVE)").Error; err != nil {
 				log.Printf("periodic wal_checkpoint: %v", err)
+			}
+			// DuckDB 订单流库：同步清理 + checkpoint 合并 WAL（与 SQLite 同一维护周期）
+			if err := ClearExpiredOrderFlowTransactionCache(1); err != nil {
+				log.Printf("periodic clear expired orderflow duckdb cache: %v", err)
+			}
+			if err := CheckpointOrderFlowDB(); err != nil {
+				log.Printf("periodic duckdb checkpoint: %v", err)
 			}
 		}
 	}()
@@ -262,6 +273,8 @@ func Close(timeout time.Duration) {
 	if Dao == nil {
 		return
 	}
+	// DuckDB 订单流库先收尾（checkpoint 合并 WAL 再关连接）
+	CloseOrderFlowDB()
 	sqlDB, err := Dao.DB()
 	if err != nil {
 		return

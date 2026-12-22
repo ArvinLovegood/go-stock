@@ -72,6 +72,32 @@ jobs:
           MSG=$(git log -1 --pretty=format:'%s' | tr -d '"' | tr -d "'" | tr -d '\\')
           echo "commit_message=$MSG" >> $GITHUB_OUTPUT
 
+      # DuckDB（订单流库）windows/amd64 预编译静态库是 DuckDB 官方 MinGW 构建产物
+      # （Rtools42 GCC 10.x ABI：UCRT 运行时 + emutls libstdc++），与 runner 自带
+      # MSVCRT mingw64 gcc（缺 UCRT stdio 符号）及 MSYS2 当前 UCRT64 GCC 16
+      # （libstdc++ 已改原生 TLS，缺 __emutls_v 符号）均无法链接。
+      # 与 DuckDB CI 同款使用 Rtools42 工具链（本地已验证链接与运行）。
+      # 仅 windows/amd64 启用：其余平台订单流走纯 Go 存根（orderflow_duck_nocgo.go），
+      # 构建行为与引入 DuckDB 之前完全一致。
+      - name: Setup DuckDB CGO toolchain (windows amd64)
+        if: matrix.build.platform == 'windows/amd64'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'rtools42-libs-full.tar.zst'
+          Invoke-WebRequest 'https://cran.r-project.org/bin/windows/Rtools/rtools42/files/rtools42-toolchain-libs-full-5355.tar.zst' -OutFile $archive
+          $dest = Join-Path $env:RUNNER_TEMP 'rtools42'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          # bsdtar 自动识别 zstd；归档内个别深路径文件可能解压失败，gcc 工具链文件不受影响
+          tar -xf $archive -C $dest
+          if ($LASTEXITCODE -ne 0) { Write-Host "tar exited with $LASTEXITCODE (non-fatal if toolchain files present)" }
+          $bin = Join-Path $dest 'x86_64-w64-mingw32.static.posix\bin'
+          if (!(Test-Path (Join-Path $bin 'gcc.exe'))) { throw "Rtools42 gcc.exe not found after extraction" }
+          & (Join-Path $bin 'gcc.exe') --version | Select-Object -First 1
+          Add-Content $env:GITHUB_PATH $bin
+          $binPosix = $bin -replace '\\', '/'
+          "CC=$binPosix/gcc.exe" >> $env:GITHUB_ENV
+          "CXX=$binPosix/g++.exe" >> $env:GITHUB_ENV
+
       - name: Build wails x go-stock
         uses: ArvinLovegood/wails-build-action@v3.9
         id: build

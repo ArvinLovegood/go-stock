@@ -2,6 +2,7 @@ package db
 
 import (
 	"go-stock/backend/models"
+	"log"
 	"time"
 
 	"gorm.io/gorm"
@@ -50,11 +51,13 @@ func GetStockTransactionCache(stockCode, tradeDate string) ([]models.StockTransa
 
 // SaveStockTransactionCache 批量写入分笔成交缓存，并更新元数据。
 // 先删除该股票当日旧缓存，再批量插入新数据，最后 upsert 元数据。
+// Phase 2 双写：SQLite 成功后异步补写 DuckDB 订单流库（Phase 3 切换读取），
+// DuckDB 失败仅记日志不阻断主路径。
 func SaveStockTransactionCache(stockCode, tradeDate string, items []models.StockTransactionCache) error {
 	if len(items) == 0 {
 		return nil
 	}
-	return Dao.Transaction(func(tx *gorm.DB) error {
+	err := Dao.Transaction(func(tx *gorm.DB) error {
 		// 删除旧缓存
 		if err := tx.Where("stock_code = ? AND trade_date = ?", stockCode, tradeDate).
 			Delete(&models.StockTransactionCache{}).Error; err != nil {
@@ -78,18 +81,33 @@ func SaveStockTransactionCache(stockCode, tradeDate string, items []models.Stock
 			}),
 		}).Create(&meta).Error
 	})
+	if err != nil {
+		return err
+	}
+	// 双写 DuckDB：失败仅记日志，下次 TTL 过期重拉时会整体重写补齐
+	if duckErr := SaveOrderFlowTransactionCache(stockCode, tradeDate, items); duckErr != nil {
+		log.Printf("save orderflow duckdb cache %s %s: %v", stockCode, tradeDate, duckErr)
+	}
+	return nil
 }
 
-// ClearStockTransactionCache 清除某只股票某日的缓存（含明细和元数据）。
+// ClearStockTransactionCache 清除某只股票某日的缓存（含明细和元数据），并同步清除 DuckDB 侧。
 func ClearStockTransactionCache(stockCode, tradeDate string) error {
-	return Dao.Transaction(func(tx *gorm.DB) error {
+	if err := Dao.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("stock_code = ? AND trade_date = ?", stockCode, tradeDate).
 			Delete(&models.StockTransactionCache{}).Error; err != nil {
 			return err
 		}
 		return tx.Where("stock_code = ? AND trade_date = ?", stockCode, tradeDate).
 			Delete(&models.StockTransactionCacheMeta{}).Error
-	})
+	}); err != nil {
+		return err
+	}
+	// 双写同步删除：失败仅记日志，不阻断 SQLite 主路径
+	if err := DeleteOrderFlowTransactionCache(stockCode, tradeDate); err != nil {
+		log.Printf("delete orderflow duckdb cache %s %s: %v", stockCode, tradeDate, err)
+	}
+	return nil
 }
 
 // ClearExpiredStockTransactionCache 清理过期缓存（保留最近 1 天，避免数据库无限增长）。
