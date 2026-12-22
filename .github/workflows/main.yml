@@ -92,7 +92,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Host "tar exited with $LASTEXITCODE (non-fatal if toolchain files present)" }
           $bin = Join-Path $dest 'x86_64-w64-mingw32.static.posix\bin'
           if (!(Test-Path (Join-Path $bin 'gcc.exe'))) { throw "Rtools42 gcc.exe not found after extraction" }
-          & (Join-Path $bin 'gcc.exe') --version | Select-Object -First 1
+          # 注意：不要用 "gcc --version | Select-Object -First N"——Select-Object 提前终止
+          # 管道会使 gcc 以非零码退出，GitHub Actions pwsh step 末尾自动 exit $LASTEXITCODE
+          # 会把整个 step 判死（v2026.12.22.2-dev 构建失败根因）
+          $gccVer = & (Join-Path $bin 'gcc.exe') -dumpversion
+          Write-Host "[INFO] Rtools42 GCC $gccVer ready"
           Add-Content $env:GITHUB_PATH $bin
           $binPosix = $bin -replace '\\', '/'
           "CC=$binPosix/gcc.exe" >> $env:GITHUB_ENV
