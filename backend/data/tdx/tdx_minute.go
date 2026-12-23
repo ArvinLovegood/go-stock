@@ -613,10 +613,12 @@ func actionStringToBuyOrSell(action string) int {
 // 返回顺序统一为「从早到晚」。默认走数据库缓存（5 分钟 TTL），skipCache=true 强制刷新。
 func (t *TdxKLineApi) GetHistoryTransactionDataAuto(stockCode, tradeDate string, skipCache bool) *[]stockdata.TdxTransactionData {
 	empty := &[]stockdata.TdxTransactionData{}
-	// 缓存命中判断
+	// 缓存命中判断：SQLite meta 有效，或 DuckDB 长期保留库中仍有该日数据
+	// （SQLite 侧按保留期清理后，历史日期可从 DuckDB 直接命中，免网络重拉）
 	if !skipCache {
 		meta, err := db.GetStockTransactionCacheMeta(stockCode, tradeDate)
-		if err == nil && meta != nil && !db.IsTransactionCacheExpired(meta) {
+		if (err == nil && meta != nil && !db.IsTransactionCacheExpired(meta)) ||
+			db.HasOrderFlowTransactionCache(stockCode, tradeDate) {
 			cached, cacheErr := db.GetStockTransactionCacheAuto(stockCode, tradeDate)
 			if cacheErr == nil && len(cached) > 0 {
 				result := make([]stockdata.TdxTransactionData, 0, len(cached))
