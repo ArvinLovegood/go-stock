@@ -1,5 +1,7 @@
 // 15 路买卖点共振体系（从 calc.ts 拆分，公共 API 由上层 calc.ts 统一 re-export）
+import { vwap as taVwap } from 'ta-lib/js'
 import { smiZoneThresholds, computeSmiSignals } from '../smiZonePrimitive.js'
+import { onPrice, taValues } from './talib'
 import { smaValues, macdBundle, rsiBundle, atrValues, vwapValues } from './core'
 import { kdjBundle, mfiValues, supertrendValues, cciValues, donchianChannelValues, adxValues, cmfValues, bbiValues } from './indicators'
 import { trixSlopeValues, chopValues, temaVelocityBundle, smiValues } from './maFamily'
@@ -13,6 +15,7 @@ import { trixSlopeValues, chopValues, temaVelocityBundle, smiValues } from './ma
  * 等权 3/4/5 路（对应原加权 2/3/4 分档）对比加权基线：卖侧三档全面持平或改善
  * （+1.08→+1.30 / +1.52→+1.55 / +1.67→+1.71%，标准/严格档 Jaccard 97.9%/99.2% 几乎重合），
  * 买侧小幅 −0.06~−0.12pp（灵敏档箭头 −32%，因等权 3 路比加权 2 分更严），滞后与折让不变。
+ * 注意：本文件注释里的回测数字均测于指标改用 TA-Lib 之前（RSI、SMI 等口径已变），阈值取舍需重跑回测确认。
  *
  * 信号集构成与取舍教训（加权时代实测、等权制下依然成立——决定「哪些信号入集」的是组内
  * 多样性而非单信号边际强弱）：震荡组 RSI/KDJ/CCI、动量组 MACD/TEMA/TRIX/ADX、量价组 均价线/放量，
@@ -511,24 +514,15 @@ function buildClusters(cands, buy, minGap, out) {
  * 开盘前 warmup 根不输出（此时均价≈现价，穿越无意义）
  */
 function cumulativeVwapByDay(highs, lows, closes, vols, dayKeys, warmup = 5) {
-  const len = closes.length
-  const out = new Array(len).fill(null)
-  let curDay = null
-  let cumPV = 0
-  let cumV = 0
-  let cnt = 0
-  for (let i = 0; i < len; i++) {
-    if (dayKeys[i] !== curDay) {
-      curDay = dayKeys[i]
-      cumPV = 0
-      cumV = 0
-      cnt = 0
-    }
-    const tp = (highs[i] + lows[i] + closes[i]) / 3
-    cumPV += tp * vols[i]
-    cumV += vols[i]
-    cnt++
-    out[i] = cnt >= warmup && cumV > 0 ? cumPV / cumV : null
+  const out = []
+  let start = 0
+  for (let i = 1; i <= closes.length; i++) {
+    if (i < closes.length && dayKeys[i] === dayKeys[start]) continue
+    const day = a => a.slice(start, i)
+    const line = taValues(taVwap, { high: day(highs), low: day(lows), close: day(closes), volume: day(vols) })
+    // 当日尚无成交时 TA-Lib 输出 0
+    out.push(...onPrice(line, day(closes)).map((v, k) => (k >= warmup - 1 && v > 0 ? v : null)))
+    start = i
   }
   return out
 }

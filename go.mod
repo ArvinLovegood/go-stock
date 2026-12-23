@@ -65,6 +65,7 @@ require (
 	gorm.io/gorm v1.31.2
 	gorm.io/plugin/soft_delete v1.2.1
 	modernc.org/sqlite v1.61.0
+	ta-lib.github.io/go v0.8.4
 )
 
 require (

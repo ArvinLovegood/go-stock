@@ -415,16 +415,12 @@ func calculateSMA(list *[]stockdata.KLineData, periods []int) {
 		if p > n {
 			continue
 		}
+		sma := toolkit.SMA(closes, p)
 		for i := p - 1; i < n; i++ {
-			sum := 0.0
-			for j := i - p + 1; j <= i; j++ {
-				sum += closes[j]
-			}
-			avg := sum / float64(p)
 			if (*list)[i].MA == nil {
 				(*list)[i].MA = make(map[string]string)
 			}
-			(*list)[i].MA[strconv.Itoa(p)] = fmt.Sprintf("%.2f", avg)
+			(*list)[i].MA[strconv.Itoa(p)] = fmt.Sprintf("%.2f", sma[i])
 		}
 	}
 }

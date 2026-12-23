@@ -5,7 +5,7 @@ import (
 	"sort"
 )
 
-// MASS 指标纯计算，无外部依赖；signal 与 futures 子包共用，故置于零依赖的 toolkit。
+// MASS 指标纯计算，仅依赖 TA-Lib；signal 与 futures 子包共用，故置于不依赖项目内其他包的 toolkit。
 //
 // Mass Index(9,9,25) 指标算法（纯计算，无行情/网络依赖）。
 // 原位于 okx_mass_gate.go；因 A 股爆量回测（mass_backtest.go）与爆量区扫描
@@ -13,7 +13,7 @@ import (
 // OKX 信号自动交易的闸门状态机（行情拉取+缓存+状态判定）在 backend/data/futures
 // 包的 mass_gate.go 中，二者口径一致。
 //
-// 算法：range=high-low → EMA(9) → 再 EMA(9) → 两者比值 → EMA(9) → 25 期滚动求和。
+// 算法：range=high-low → EMA(9) → 再 EMA(9) → 两者比值 → 25 期滚动求和。
 // 经典用法：MI 抬升到 27 以上（区间扩张后的「凸起」）再回落到 26.5 以下，视为趋势反转临近；
 // 前端 K 线在主图上用琥珀色竖带标出该窗口（见 frontend/src/components/kline/massZonePrimitive.js）。
 //
@@ -49,74 +49,23 @@ const (
 	MassMinSamples = 120
 )
 
-// MassIndex 复刻前端的 massIndexValues(highs, lows, 9, 9, 25)。
-// 返回值与输入等长，用 0 表示「该根无效」（预热不足或中间断档）——MI 恒为正数，0 不会与有效值混淆。
+// MassIndex 与前端 massIndexValues 同口径，由 TA-Lib 的 MASSI(9,25) 计算。
+// 返回值与输入等长，用 0 表示「该根无效」（预热不足，或求和窗口内没有振幅）——正常 MI 为正数，不会混淆。
 func MassIndex(highs, lows []float64) []float64 {
 	n := len(highs)
-	mass := make([]float64, n)
-	if n == 0 {
-		return mass
-	}
-	ranges := make([]float64, n)
-	for i := 0; i < n; i++ {
-		ranges[i] = highs[i] - lows[i]
-	}
-	single := massEMA(ranges, MassEmaPeriod)
-	dbl := massEMA(single, MassEmaPeriod)
-	ratio := make([]float64, n)
-	for i := 0; i < n; i++ {
-		if single[i] > 0 && dbl[i] > 0 {
-			ratio[i] = single[i] / dbl[i]
+	mass, out := make([]float64, n), make([]float64, n)
+	r, _ := TA.MASSI(0, n-1, highs, lows, MassEmaPeriod, MassSumPeriod, out)
+	copy(mass[r.BegIdx:], out[:r.NBElement])
+	for i, still := 0, 0; i < n; i++ {
+		still++
+		if highs[i] > lows[i] {
+			still = 0
 		}
-	}
-	ratioEMA := massEMA(ratio, MassEmaPeriod)
-	for i := MassSumPeriod - 1; i < n; i++ {
-		sum := 0.0
-		ok := true
-		for j := 0; j < MassSumPeriod; j++ {
-			v := ratioEMA[i-j]
-			if v <= 0 {
-				ok = false
-				break
-			}
-			sum += v
-		}
-		if ok {
-			mass[i] = sum
+		if still >= MassSumPeriod {
+			mass[i] = 0
 		}
 	}
 	return mass
-}
-
-// massEMA 与前端 emaFinite 同语义：前 period 个有效值用简单均值播种，之后按 k=2/(period+1) 递推。
-// 输入/输出用 0 表示无效值（无效值跳过，但保留已播种的 EMA 状态）。
-func massEMA(values []float64, period int) []float64 {
-	out := make([]float64, len(values))
-	if period <= 0 {
-		return out
-	}
-	k := 2.0 / float64(period+1)
-	ema := 0.0
-	seedSum := 0.0
-	seedCnt := 0
-	for i, v := range values {
-		if v <= 0 {
-			continue
-		}
-		if ema == 0 {
-			seedSum += v
-			seedCnt++
-			if seedCnt < period {
-				continue
-			}
-			ema = seedSum / float64(period)
-			out[i] = ema
-			continue
-		}
-		ema = v*k + ema*(1-k)
-		out[i] = ema
-	}
-	return out
 }
 
 // MassAdaptiveThresholds 按 MI 历史分布给出该品种的进入/离开阈值：

@@ -2,6 +2,7 @@
 
 import { GetStockKLine } from '../../wailsjs/go/main/StockService';
 import * as echarts from "../echartsSetup";
+import { smaValues } from "./kline/calc/core";
 import {onMounted, ref} from "vue";
 import {filter} from "lodash-es";
 const { code,stockName,darkTheme,kDays ,chartHeight} = defineProps({
@@ -368,19 +369,8 @@ function  handleKLine(code,stockName){
   })
 }
 function calculateMA(dayCount,values) {
-  var result = [];
-  for (var i = 0, len = values.length; i < len; i++) {
-    if (i < dayCount) {
-      result.push('-');
-      continue;
-    }
-    var sum = 0;
-    for (var j = 0; j < dayCount; j++) {
-      sum += +values[i - j][1];
-    }
-    result.push((sum / dayCount).toFixed(2));
-  }
-  return result;
+  return smaValues(values.map(v => +v[1]), dayCount)
+    .map((v, i) => (i < dayCount || v == null ? '-' : v.toFixed(2)));
 }
 </script>
 

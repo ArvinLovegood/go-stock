@@ -26,6 +26,7 @@
     "md-editor-v3": "^7.1.0",
     "pinyin-pro": "^3.29.4",
     "qrcode": "^1.5.4",
+    "ta-lib": "^0.8.4",
     "vue": "^3.5.33",
     "vue-codemirror": "^6.1.1",
     "vue-json-pretty": "^2.6.0",

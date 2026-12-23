@@ -5,6 +5,7 @@ import { RzrqTrend } from '../../wailsjs/go/main/MarketService';
 import * as echarts from "../echartsSetup";
 import {onMounted, onUnmounted, ref, computed, nextTick, watch} from "vue";
 import {usePolling} from '../utils/usePolling'
+import { smaValues } from './kline/calc/core'
 import {ChevronDownOutline, ChevronForwardOutline, ExpandOutline, CloseOutline} from "@vicons/ionicons5";
 const {darkTheme, chartHeight} = defineProps({
   chartHeight: {
@@ -433,12 +434,7 @@ function renderKoreaDayChart(chartRef, klines, name) {
     value: parseFloat(k.volume),
     itemStyle: {color: closes[i] >= opens[i] ? 'rgba(239,68,68,0.7)' : 'rgba(34,197,94,0.7)'}
   }))
-  const calcMA = n => closes.map((_, i) => {
-    if (i < n - 1) return null
-    let s = 0
-    for (let j = i - n + 1; j <= i; j++) s += closes[j]
-    return +(s / n).toFixed(2)
-  })
+  const calcMA = n => smaValues(closes, n).map(v => (v == null ? null : +v.toFixed(2)))
 
   const last = closes[closes.length - 1]
   const prev = closes.length > 1 ? closes[closes.length - 2] : last

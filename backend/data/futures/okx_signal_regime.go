@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	toolkit "go-stock/backend/data/toolkit"
 	"go-stock/backend/db"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
@@ -95,19 +96,8 @@ func okxEMA(values []float64, period int) float64 {
 	if len(values) == 0 || period <= 0 {
 		return 0
 	}
-	if len(values) < period {
-		period = len(values)
-	}
-	sum := 0.0
-	for _, v := range values[:period] {
-		sum += v
-	}
-	ema := sum / float64(period)
-	k := 2.0 / float64(period+1)
-	for _, v := range values[period:] {
-		ema = v*k + ema*(1-k)
-	}
-	return ema
+	ema := toolkit.EMA(values, min(period, len(values)))
+	return ema[len(ema)-1]
 }
 
 // signalDayStartMs 东八区自然日 0 点的墙钟毫秒。单日开仓上限按这个切日，
