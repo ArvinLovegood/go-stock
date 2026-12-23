@@ -619,6 +619,31 @@ func GetOrderFlowPriceDistCache(stockCode, tradeDate string) ([]models.StockOrde
 	return list, &meta, nil
 }
 
+// StartupDuckWALReclaim 启动时 DuckDB WAL 回收：上一进程异常退出（崩溃/强杀）时
+// Close 的 checkpoint 未执行，可能留下大体积 WAL。先探测 WAL 文件——不存在或
+// 低于阈值直接返回（不触发懒加载，避免在从未使用订单流的机器上创建空库）；
+// 超过阈值才打开 DuckDB 并 checkpoint。启动阶段无并发写事务，checkpoint 必然成功。
+func StartupDuckWALReclaim() {
+	const threshold = 16 << 20 // 16MB
+	walPath := duckDBFilePath() + ".wal"
+	fi, err := os.Stat(walPath)
+	if err != nil || fi.Size() < threshold {
+		return
+	}
+	if _, err = duckInstance(); err != nil {
+		log.Printf("startup duckdb wal reclaim: open %v", err)
+		return
+	}
+	before := fi.Size()
+	if err = CheckpointOrderFlowDB(); err != nil {
+		log.Printf("startup duckdb wal reclaim: checkpoint %v", err)
+		return
+	}
+	if fi2, err := os.Stat(walPath); err == nil {
+		log.Printf("startup duckdb wal reclaim: %d MB -> %d MB", before>>20, fi2.Size()>>20)
+	}
+}
+
 // CheckpointOrderFlowDB 手动触发 DuckDB checkpoint：把 WAL 合并回主库并截断，
 // 控制订单流库的 .wal 体积。与 SQLite 侧 PASSIVE checkpoint 同一维护周期执行。
 // 未激活时跳过，避免维护任务触发懒加载创建空库文件。

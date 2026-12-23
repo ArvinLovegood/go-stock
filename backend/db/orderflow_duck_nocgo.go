@@ -65,4 +65,7 @@ func CheckpointOrderFlowDB() error {
 	return nil
 }
 
+// StartupDuckWALReclaim 存根平台无 DuckDB 文件，无需回收。
+func StartupDuckWALReclaim() {}
+
 func CloseOrderFlowDB() {}

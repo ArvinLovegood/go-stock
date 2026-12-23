@@ -135,6 +135,11 @@ func Init(sqlitePath string) {
 	dbCon.SetConnMaxIdleTime(5 * time.Minute)
 	Dao = openDb
 	AutoMigrate()
+	// 启动时 SQLite WAL 回收：上一进程异常退出（崩溃/强杀）时 Close 的
+	// TRUNCATE checkpoint 未执行，可能留下大体积 WAL（实测运行中被动 checkpoint
+	// 被并发读写阻塞时 WAL 可涨到数百 MB）。启动阶段连接池尚无并发读者，
+	// TRUNCATE checkpoint 必然成功截断；低于阈值不动，交给 autocheckpoint 维护。
+	startupWALReclaim()
 	// 启动时异步修复旧版驱动默认时间格式（"+0800 CST" 后缀）污染的存量行，
 	// 不阻塞启动；修复完成前的个别查询可能报 Scan 错误，数秒后自愈
 	go RepairLegacyTimeFormatRows()
@@ -161,6 +166,9 @@ func Init(sqlitePath string) {
 	// 板块/概念资金流快照存量迁移（同模式；完成后曲线/排名查询切 DuckDB，
 	// 可回看任意历史日期——SQLite 侧仅保留 3 天，AI 回测归因需要更早的资金排名）
 	go MigrateFundFlowToDuck()
+	// 启动时 DuckDB WAL 回收（后台执行避免拖慢启动）：上一进程异常退出时
+	// checkpoint 未执行可能留下大体积 WAL；与迁移 goroutine 经 duckWriteMu 串行安全
+	go StartupDuckWALReclaim()
 	// 缓存维护周期任务：此前清理只在启动时执行一次，运行数月后逐笔缓存累积亿级行
 	// （实测 2.3 亿行、主库 19.7GB、WAL 7.2GB 无法 checkpoint），写锁竞争连锁 SQLITE_BUSY。
 	// 每小时分批清理过期缓存 + 被动 checkpoint（PASSIVE 不阻塞写入者，能合并多少合并多少），
@@ -194,6 +202,25 @@ func Init(sqlitePath string) {
 			}
 		}
 	}()
+}
+
+// startupWALReclaim 启动时 SQLite WAL 回收：WAL 超过 16MB（约两个 autocheckpoint
+// 周期）才执行 TRUNCATE checkpoint，把 WAL 合并回主库并截断为 0。
+// 启动阶段连接池刚建立、无并发读者，checkpoint 不会被读标记挡住。
+func startupWALReclaim() {
+	const threshold = 16 << 20 // 16MB
+	walPath := dbFilePath + "-wal"
+	fi, err := os.Stat(walPath)
+	if err != nil || fi.Size() < threshold {
+		return
+	}
+	if err := Dao.Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error; err != nil {
+		log.Printf("startup wal_checkpoint: %v", err)
+		return
+	}
+	if fi2, err := os.Stat(walPath); err == nil {
+		log.Printf("startup wal reclaim: %d MB -> %d MB", fi.Size()>>20, fi2.Size()>>20)
+	}
 }
 
 // VacuumResult 数据库压缩结果，字节数便于前端自行换算展示
