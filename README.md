@@ -65,7 +65,7 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 >
 > 💡 **macOS 首次运行提示**：程序未做公证，首次打开若提示"无法验证开发者"，请到「系统设置 → 隐私与安全性」点击「仍要打开」，或执行 `xattr -d com.apple.quarantine ./go-stock-darwin-*` 后再运行。
 >
-> 💡 **版本选择**：请优先使用最新 Release（当前 `v2026.12.19.3-release`）；dev 分支每日构建更新，但稳定性以 Release 为准。
+> 💡 **版本选择**：请优先使用 [最新 Release](https://github.com/ArvinLovegood/go-stock/releases)；dev 分支每日构建更新，但稳定性以 Release 为准。
 
 ## 社区与支持
 
