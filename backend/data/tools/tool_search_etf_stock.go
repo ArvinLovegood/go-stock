@@ -159,8 +159,8 @@ func handleCreateAiRecommendStocks(o *stockdata.OpenAi, funcArguments string, ct
 	// 用实际使用的模型名覆盖 AI 自填值，并关联系统/用户提示词
 	recommend.ModelName = ctx.Model
 	recommend.ConfigName = o.ConfigName
-	recommend.SystemPrompt = ctx.SystemPrompt
-	recommend.UserPrompt = ctx.Question
+	recommend.SystemPrompt = models.TruncatePromptSnapshot(ctx.SystemPrompt)
+	recommend.UserPrompt = models.TruncatePromptSnapshot(ctx.Question)
 	recommend.PromptHash = assistant.ShortPromptHash(ctx.SystemPrompt)
 
 	svcErr := stockapi.NewAiRecommendStocksService().CreateAiRecommendStocks(&recommend)
@@ -214,8 +214,8 @@ func handleBatchCreateAiRecommendStocks(o *stockdata.OpenAi, funcArguments strin
 		}
 		r.ModelName = ctx.Model
 		r.ConfigName = o.ConfigName
-		r.SystemPrompt = ctx.SystemPrompt
-		r.UserPrompt = ctx.Question
+		r.SystemPrompt = models.TruncatePromptSnapshot(ctx.SystemPrompt)
+		r.UserPrompt = models.TruncatePromptSnapshot(ctx.Question)
 		r.PromptHash = assistant.ShortPromptHash(ctx.SystemPrompt)
 	}
 

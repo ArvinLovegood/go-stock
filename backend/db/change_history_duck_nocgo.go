@@ -14,6 +14,10 @@ func ChangeHistoryDuckReady() bool {
 	return false
 }
 
+func CountChangeHistoryDuck() (int64, error) {
+	return 0, errDuckDBUnavailable
+}
+
 func SaveChangeHistoryBatch(items []models.StockChangeHistory) error {
 	return errDuckDBUnavailable
 }

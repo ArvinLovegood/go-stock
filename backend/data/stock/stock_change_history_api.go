@@ -60,6 +60,57 @@ func saveChangesToDuck(histories []models.StockChangeHistory) {
 	}
 }
 
+// CleanSQLiteHistory 异动历史 SQLite 侧清理：读取已切换 DuckDB（ChangeHistoryDuckReady
+// 后统计接口走列存聚合），SQLite 仅是双写中转层，超期数据可安全回收（实测存量 181 万
+// 行约 460MB 从未清理过）。
+// 双重防呆：DuckDB 未就绪直接跳过；就绪但 DuckDB 行数少于 SQLite（迁移未完成或被清）
+// 同样跳过，避免误删唯一副本。
+func (s *StockChangeHistoryService) CleanSQLiteHistory(days int) int64 {
+	if days <= 0 {
+		days = 30
+	}
+	if !db.ChangeHistoryDuckReady() {
+		return 0
+	}
+	var sqliteCnt int64
+	if err := db.Dao.Model(&models.StockChangeHistory{}).Count(&sqliteCnt).Error; err != nil {
+		log.Printf("clean sqlite change history: count error: %v", err)
+		return 0
+	}
+	duckCnt, err := db.CountChangeHistoryDuck()
+	if err != nil {
+		log.Printf("clean sqlite change history: duckdb count error: %v", err)
+		return 0
+	}
+	if duckCnt < sqliteCnt {
+		log.Printf("clean sqlite change history: skip, duckdb %d < sqlite %d (migration incomplete)", duckCnt, sqliteCnt)
+		return 0
+	}
+
+	cutoff := time.Now().AddDate(0, 0, -days).Format("2006-01-02")
+	// 分批删除：单条 DELETE 删几十万行会长时间持锁并产生超大 WAL，每批限量摊平阻塞
+	const batchSize = 20000
+	var total int64
+	for {
+		res := db.Dao.Exec(
+			"DELETE FROM stock_change_history WHERE id IN (SELECT id FROM stock_change_history WHERE change_date < ? LIMIT ?)",
+			cutoff, batchSize)
+		if res.Error != nil {
+			log.Printf("clean sqlite change history error: %v", res.Error)
+			break
+		}
+		total += res.RowsAffected
+		if res.RowsAffected < batchSize {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if total > 0 {
+		log.Printf("clean sqlite change history: deleted %d rows before %s (sqlite %d, duckdb %d)", total, cutoff, sqliteCnt, duckCnt)
+	}
+	return total
+}
+
 func (s *StockChangeHistoryService) SaveStockChangesWithDedup(items []stockdata.StockChangeItem) (int, error) {
 	if len(items) == 0 {
 		return 0, nil

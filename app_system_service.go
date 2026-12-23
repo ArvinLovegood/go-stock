@@ -11,6 +11,7 @@ import (
 	"github.com/duke-git/lancet/v2/strutil"
 	"github.com/inconshreveable/go-update"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"go-stock/backend/agent"
 	"go-stock/backend/data"
 	emapi "go-stock/backend/data/eastmoney"
 	fundapi "go-stock/backend/data/fund"
@@ -1116,6 +1117,17 @@ func (s *SystemService) domReady(ctx context.Context) {
 	go func() {
 		time.Sleep(time.Minute)
 		cleanHistoricalData()
+	}()
+	// 存量提示词快照截断（一次性数据修复，幂等）：推荐/回测表历史行冗余存储全量
+	// system/user_prompt，实测合计约 1.9GB；截断到 64 字符（归因标签与模板反查仍可用，
+	// 完整正文由模板 ID 追溯）。延迟 2 分钟避开启动高峰，分批执行不阻塞业务写入。
+	go func() {
+		time.Sleep(2 * time.Minute)
+		if n, err := agent.TruncateLegacyPromptSnapshots(); err != nil {
+			logger.SugaredLogger.Warnf("truncate legacy prompt snapshots: %v", err)
+		} else if n > 0 {
+			logger.SugaredLogger.Infof("truncate legacy prompt snapshots: %d rows", n)
+		}
 	}()
 	// 分笔成交缓存清理（每日凌晨3点，保留最近1天）：该表高频写入，仅在启动时清理一次会导致
 	// 长时间运行（不重启）时无限膨胀，进而让大表查询/清理持锁变长阻塞其他读写。

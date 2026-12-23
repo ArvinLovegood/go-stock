@@ -102,6 +102,22 @@ type Prompt struct {
 	Type    string `json:"type"`
 }
 
+// PromptSnapshotMaxLen 推荐记录提示词快照的最大保留字符数（按 rune）。
+// 实测 system_prompt 约 11.4k 字符、user_prompt 约 8.1k 字符，全量快照是
+// ai_recommend_stocks / ai_recommend_backtest 两表膨胀的主因（合计约 1.9GB）。
+// 快照仅用于归因展示（前 30 字符标签）与模板反查兜底，完整正文可由
+// sys_prompt_id / user_prompt_id 引用模板表追溯，故落库时截断瘦身。
+const PromptSnapshotMaxLen = 64
+
+// TruncatePromptSnapshot 截断提示词快照到 PromptSnapshotMaxLen（rune 安全）。
+func TruncatePromptSnapshot(s string) string {
+	r := []rune(s)
+	if len(r) <= PromptSnapshotMaxLen {
+		return s
+	}
+	return string(r[:PromptSnapshotMaxLen])
+}
+
 type AiRecommendStocks struct {
 	gorm.Model `md:"-"`
 	DataTime   *time.Time `json:"dataTime" gorm:"index;autoCreateTime" md:"推荐时间"`

@@ -184,8 +184,8 @@ func injectRecommendMeta(toolName, argsJSON string, meta AgentMeta) string {
 	apply := func(rec *models.AiRecommendStocks) {
 		rec.ModelName = meta.ModelName
 		rec.ConfigName = meta.ConfigName
-		rec.SystemPrompt = meta.SystemPrompt
-		rec.UserPrompt = meta.UserPrompt
+		rec.SystemPrompt = models.TruncatePromptSnapshot(meta.SystemPrompt)
+		rec.UserPrompt = models.TruncatePromptSnapshot(meta.UserPrompt)
 		rec.SysPromptId = meta.SysPromptId
 		rec.UserPromptId = meta.UserPromptId
 		rec.PromptHash = meta.SysPromptHash

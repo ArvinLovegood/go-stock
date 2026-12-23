@@ -31,6 +31,21 @@ func ChangeHistoryDuckReady() bool {
 	return changeHistoryDuckReady.Load()
 }
 
+// CountChangeHistoryDuck 统计 DuckDB 侧异动历史总行数（SQLite 侧清理防呆用：
+// 迁移完成且 DuckDB 行数不少于 SQLite 时，超期数据才可安全清理）。
+// 调用方需先确认 ChangeHistoryDuckReady()（ready 蕴含连接已激活，不会误触发懒加载）。
+func CountChangeHistoryDuck() (int64, error) {
+	conn, err := duckInstance()
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	if err = conn.QueryRow("SELECT count(*) FROM stock_change_history").Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
 // SaveChangeHistoryBatch 批量写入异动历史到 DuckDB（NOT EXISTS 按唯一键去重，
 // 与 SQLite 侧 OnConflict DoNothing 语义一致）。
 func SaveChangeHistoryBatch(items []models.StockChangeHistory) error {

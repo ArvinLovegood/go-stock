@@ -132,11 +132,26 @@ func matchTemplateIDByContent(prompt, promptType string, minLen int) int {
 		if len(c) < minLen || len(c) <= bestLen {
 			continue
 		}
-		matched := strings.HasPrefix(s, c)
-		// 用户模板可能被技能激活块前置，允许模板内容从行首/空白边界开始。
-		if !matched && promptType == promptTemplateTypeUser {
-			if i := strings.Index(s, c); i > 0 && unicode.IsSpace(rune(s[i-1])) {
-				matched = true
+		// 快照正文可能被截断为 PromptSnapshotMaxLen 字符存储（prompt 快照瘦身）：
+		// 此时模板完整内容不在快照内，前缀匹配退化为比较两侧前 PromptSnapshotMaxLen
+		// 字符；短于阈值的快照未被截断，保持原语义（模板必须是快照的前缀）。
+		matched := false
+		if len([]rune(s)) < models.PromptSnapshotMaxLen {
+			matched = strings.HasPrefix(s, c)
+			// 用户模板可能被技能激活块前置，允许模板内容从行首/空白边界开始。
+			if !matched && promptType == promptTemplateTypeUser {
+				if i := strings.Index(s, c); i > 0 && unicode.IsSpace(rune(s[i-1])) {
+					matched = true
+				}
+			}
+		} else {
+			sc := string([]rune(s)[:models.PromptSnapshotMaxLen])
+			cc := string([]rune(c)[:models.PromptSnapshotMaxLen])
+			matched = strings.HasPrefix(sc, cc)
+			if !matched && promptType == promptTemplateTypeUser {
+				if i := strings.Index(sc, cc); i > 0 && unicode.IsSpace(rune(sc[i-1])) {
+					matched = true
+				}
 			}
 		}
 		if !matched {
