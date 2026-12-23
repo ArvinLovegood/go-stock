@@ -158,6 +158,9 @@ func Init(sqlitePath string) {
 	go MigrateChangeHistoryToDuck()
 	// 通达信异动事件存量迁移（同模式；完成后明细分页/个股画像切 DuckDB 读取）
 	go MigrateTdxUnusualEventsToDuck()
+	// 板块/概念资金流快照存量迁移（同模式；完成后曲线/排名查询切 DuckDB，
+	// 可回看任意历史日期——SQLite 侧仅保留 3 天，AI 回测归因需要更早的资金排名）
+	go MigrateFundFlowToDuck()
 	// 缓存维护周期任务：此前清理只在启动时执行一次，运行数月后逐笔缓存累积亿级行
 	// （实测 2.3 亿行、主库 19.7GB、WAL 7.2GB 无法 checkpoint），写锁竞争连锁 SQLITE_BUSY。
 	// 每小时分批清理过期缓存 + 被动 checkpoint（PASSIVE 不阻塞写入者，能合并多少合并多少），

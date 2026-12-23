@@ -219,6 +219,28 @@ func duckInitSchema(dbConn *sql.DB) error {
 	}
 	_, err = dbConn.Exec(`CREATE INDEX IF NOT EXISTS idx_tdx_ue_code_date
 		ON tdx_unusual_events (stock_code, change_date)`)
+	if err != nil {
+		return err
+	}
+	// 板块/概念资金流快照（kind 区分 bk/concept，对应 SQLite bk_fund_flow /
+	// concept_fund_flow；追加型分钟级时序，长期保留，曲线与历史排名可回看任意日期）
+	_, err = dbConn.Exec(`CREATE TABLE IF NOT EXISTS fund_flow_snapshots (
+		kind       VARCHAR NOT NULL,
+		code       VARCHAR NOT NULL,
+		name       VARCHAR,
+		net_inflow BIGINT,
+		snap_time  VARCHAR NOT NULL
+	)`)
+	if err != nil {
+		return err
+	}
+	_, err = dbConn.Exec(`CREATE INDEX IF NOT EXISTS idx_ff_kind_code_time
+		ON fund_flow_snapshots (kind, code, snap_time)`)
+	if err != nil {
+		return err
+	}
+	_, err = dbConn.Exec(`CREATE INDEX IF NOT EXISTS idx_ff_kind_time
+		ON fund_flow_snapshots (kind, snap_time)`)
 	return err
 }
 

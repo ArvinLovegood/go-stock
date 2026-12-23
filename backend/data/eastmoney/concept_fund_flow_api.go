@@ -70,12 +70,31 @@ func (c *ConceptFundFlowApi) FetchAndSave() (int, error) {
 		return 0, err
 	}
 
+	// 双写 DuckDB（kind=concept，长期保留；失败仅记日志，不影响 SQLite 主路径）
+	if err := db.SaveFundFlowSnapshots("concept", toFundFlowSnapshots(
+		len(records), func(i int) (string, string, int64, string) {
+			r := &records[i]
+			return r.Code, r.Name, r.NetInflow, r.SnapTime
+		})); err != nil {
+		logger.SugaredLogger.Warnf("save fund flow duck snapshots (concept): %v", err)
+	}
+
 	logger.SugaredLogger.Infof("ConceptFundFlowApi.FetchAndSave: saved %d records at %s", len(records), snapTime)
 	return len(records), nil
 }
 
-// GetConceptFundFlowList 获取某个概念的资金流向历史数据（用于折线图）
+// GetConceptFundFlowList 获取某个概念的资金流向历史数据（用于折线图，取最近 limit 条）。
+// 存量迁移完成后走 DuckDB（可回看 3 天保留期之前的曲线），否则回退 SQLite。
 func (c *ConceptFundFlowApi) GetConceptFundFlowList(code string, limit int) []models.ConceptFundFlowPoint {
+	if db.FundFlowDuckReady() {
+		points, err := db.GetFundFlowCurve("concept", code, limit)
+		if err != nil {
+			logger.SugaredLogger.Errorf("GetConceptFundFlowList (duck) error: %v", err)
+			return []models.ConceptFundFlowPoint{}
+		}
+		return toConceptPoints(points)
+	}
+
 	if limit <= 0 {
 		limit = 240 // 默认最近240条（4小时）
 	}
@@ -96,6 +115,15 @@ func (c *ConceptFundFlowApi) GetConceptFundFlowList(code string, limit int) []mo
 
 // GetConceptFundFlowListByDate 获取某个概念指定日期的资金流向历史数据
 func (c *ConceptFundFlowApi) GetConceptFundFlowListByDate(code string, date string) []models.ConceptFundFlowPoint {
+	if db.FundFlowDuckReady() {
+		points, err := db.GetFundFlowCurveByDate("concept", code, date)
+		if err != nil {
+			logger.SugaredLogger.Errorf("GetConceptFundFlowListByDate (duck) error: %v", err)
+			return []models.ConceptFundFlowPoint{}
+		}
+		return toConceptPoints(points)
+	}
+
 	var points []models.ConceptFundFlowPoint
 	err := db.Dao.Model(&models.ConceptFundFlow{}).
 		Select("snap_time, net_inflow").
@@ -117,6 +145,15 @@ func (c *ConceptFundFlowApi) GetConceptFundFlowTopList(topN int) []models.Concep
 // GetConceptFundFlowRankList 获取最新一次快照的概念资金排名（非交易日自动回退到最近有数据的交易日）
 // direction: "inflow" 净流入降序（流入榜，仅净流入>0）；"outflow" 净流入升序（流出榜，仅净流入<0）
 func (c *ConceptFundFlowApi) GetConceptFundFlowRankList(topN int, direction string) []models.ConceptFundFlow {
+	if db.FundFlowDuckReady() {
+		rows, err := db.GetFundFlowLatestRank("concept", direction, topN)
+		if err != nil {
+			logger.SugaredLogger.Errorf("GetConceptFundFlowRankList (duck) error: %v", err)
+			return []models.ConceptFundFlow{}
+		}
+		return toConceptRows(rows)
+	}
+
 	if topN <= 0 {
 		topN = 20
 	}
@@ -151,6 +188,15 @@ func (c *ConceptFundFlowApi) GetConceptFundFlowRankList(topN int, direction stri
 // GetConceptFundFlowTopListByDate 获取指定日期最新快照的概念资金排名（含净流入与净流出概念，按主力净流入降序）
 // 前端页面据此自行拆分流入榜/流出榜，故不能按方向过滤
 func (c *ConceptFundFlowApi) GetConceptFundFlowTopListByDate(date string, topN int) []models.ConceptFundFlow {
+	if db.FundFlowDuckReady() {
+		rows, err := db.GetFundFlowRankByDate("concept", date, "", topN)
+		if err != nil {
+			logger.SugaredLogger.Errorf("GetConceptFundFlowTopListByDate (duck) error: %v", err)
+			return []models.ConceptFundFlow{}
+		}
+		return toConceptRows(rows)
+	}
+
 	if topN <= 0 {
 		topN = 20
 	}
@@ -179,6 +225,15 @@ func (c *ConceptFundFlowApi) GetConceptFundFlowTopListByDate(date string, topN i
 // GetConceptFundFlowRankListByDate 获取指定日期最新快照的概念资金排名
 // direction: "inflow" 净流入降序（流入榜，仅净流入>0）；"outflow" 净流入升序（流出榜，仅净流入<0）
 func (c *ConceptFundFlowApi) GetConceptFundFlowRankListByDate(date string, topN int, direction string) []models.ConceptFundFlow {
+	if db.FundFlowDuckReady() {
+		rows, err := db.GetFundFlowRankByDate("concept", date, direction, topN)
+		if err != nil {
+			logger.SugaredLogger.Errorf("GetConceptFundFlowRankListByDate (duck) error: %v", err)
+			return []models.ConceptFundFlow{}
+		}
+		return toConceptRows(rows)
+	}
+
 	if topN <= 0 {
 		topN = 20
 	}
