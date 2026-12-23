@@ -196,6 +196,8 @@ export function GenerateDailyReviewNow(arg1:string,arg2:number,arg3:number,arg4:
 
 export function GenerateMorningStrategyNow(arg1:string,arg2:number,arg3:number,arg4:string):Promise<string>;
 
+export function GenerateOrderFlowReport(arg1:string,arg2:Array<string>):Promise<models.OrderFlowDailyReport>;
+
 export function GetAIResponseResult(arg1:string):Promise<models.AIResponseResult>;
 
 export function GetAIResponseResultList(arg1:models.AIResponseResultQuery):Promise<models.AIResponseResultPageData>;
@@ -486,6 +488,12 @@ export function GetOKXWalletEnv(arg1:boolean):Promise<futures.OKXBalance>;
 
 export function GetOkxInstruments():Promise<Array<futures.OKXInstrument>>;
 
+export function GetOrderFlowDailyData(arg1:string):Promise<Array<models.OrderFlowMarketDaily>>;
+
+export function GetOrderFlowDailyJobStatus():Promise<models.OrderFlowJobStatus>;
+
+export function GetOrderFlowReport(arg1:string):Promise<string>;
+
 export function GetPolicyNews(arg1:string,arg2:number):Promise<any>;
 
 export function GetProfileLearnAiConfigId():Promise<number>;
@@ -682,6 +690,10 @@ export function ListKBDocumentsPaged(arg1:string,arg2:number,arg3:number):Promis
 
 export function ListKnowledgeBases():Promise<Array<agent.KnowledgeBaseInfo>>;
 
+export function ListOrderFlowDailyDatesWithStatus():Promise<Array<models.OrderFlowDateInfo>>;
+
+export function ListOrderFlowReportDates():Promise<Array<string>>;
+
 export function ListRecommendBacktest(arg1:number,arg2:number,arg3:number):Promise<agent.BacktestPageData>;
 
 export function ListRecommendBacktestByPrompt(arg1:number,arg2:number,arg3:string,arg4:string,arg5:number):Promise<agent.BacktestPageData>;
@@ -749,6 +761,10 @@ export function RevokeBinanceOrderEnv(arg1:boolean,arg2:string,arg3:string):Prom
 export function RevokeOKXOrder(arg1:string,arg2:string):Promise<futures.OKXPlaceOrderResult>;
 
 export function RevokeOKXOrderEnv(arg1:boolean,arg2:string,arg3:string):Promise<futures.OKXPlaceOrderResult>;
+
+export function RunOrderFlowDailyJob():Promise<string>;
+
+export function RunOrderFlowDailyJobForDate(arg1:string,arg2:Array<string>):Promise<string>;
 
 export function RunRecommendBacktest(arg1:number):Promise<string>;
 

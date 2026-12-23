@@ -294,6 +294,9 @@ func GetAllDataTools() []tool.BaseTool {
 		// 币安 USDT-M 永续合约（加密资产）：与 OpenAI 直连同名工具复用 data 层纯函数
 		tools = append(tools, GetBinanceFuturesTools()...)
 
+		// Bitget 美股永续合约（RWA）：与 OpenAI 直连同名工具复用 data 层 Markdown 函数
+		tools = append(tools, GetBitgetFuturesTools()...)
+
 		// OKX（欧易）交易：账户/持仓/订单 + 下单/撤单，需在设置页配置凭证
 		tools = append(tools, GetOKXTools()...)
 

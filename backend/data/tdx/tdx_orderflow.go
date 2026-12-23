@@ -1,6 +1,7 @@
 package tdx
 
 import (
+	"errors"
 	"fmt"
 	stockdata "go-stock/backend/data"
 	"go-stock/backend/db"
@@ -13,6 +14,10 @@ import (
 
 	"github.com/bensema/gotdx/types"
 )
+
+// ErrOrderFlowNoTransactions 该股该交易日确实无逐笔成交（停牌/未交易等合法空结果）；
+// 与接口/网络失败区分：调用方不应把此类跳过视为数据遗漏，也不应重试。
+var ErrOrderFlowNoTransactions = errors.New("未获取到逐笔成交数据")
 
 // 订单流聚合（K线弹窗「订单流」窗格）：
 // 复用 tdx_minute.go 现有逐笔成交 wrapper（当日 GetAllTransactionDataAuto / 历史 GetHistoryTransactionDataAuto），
@@ -90,9 +95,21 @@ func isAShareOrderFlowCode(stockCode string) bool {
 // stockCode 支持 600519 / 600519.SH / SH600519 等格式；tradeDate 为空取当日，
 // 历史日期格式 "YYYY-MM-DD"（如 "2026-12-17"），当日走 StockFullTransaction、
 // 历史走 StockHistoryFullTransactionWithTrans（均带买卖方向）。
-// 历史日期结果落盘缓存（data/orderflow/{code}_{date}.json）避免重复调用通达信历史逐笔接口；
+// 历史日期结果落数据库缓存（SQLite stock_order_flow_cache 1 天热存 + DuckDB
+// orderflow_minute_cache 永久冷存，双写）避免重复调用通达信历史逐笔接口；
 // 当日数据不缓存（盘中逐分钟变化，必须实时拉取）。
 func (t *TdxKLineApi) GetStockOrderFlow(stockCode string, tradeDate string) (*stockdata.StockOrderFlowResult, error) {
+	return t.getStockOrderFlow(stockCode, tradeDate, false)
+}
+
+// GetStockOrderFlowFresh 订单流采集直取模式：
+// 当日强制跳过 5 分钟逐笔缓存重新拉取（拿到最新逐笔），且不读写逐笔缓存、不落聚合缓存，
+// 避免全市场采集时数千只并发的逐笔缓存双写风暴拖死落库。
+func (t *TdxKLineApi) GetStockOrderFlowFresh(stockCode string, tradeDate string) (*stockdata.StockOrderFlowResult, error) {
+	return t.getStockOrderFlow(stockCode, tradeDate, true)
+}
+
+func (t *TdxKLineApi) getStockOrderFlow(stockCode string, tradeDate string, direct bool) (*stockdata.StockOrderFlowResult, error) {
 	if !isAShareOrderFlowCode(stockCode) {
 		return nil, fmt.Errorf("订单流仅支持A股代码（gb_/hk_/us_ 不支持）：%s", stockCode)
 	}
@@ -119,18 +136,29 @@ func (t *TdxKLineApi) GetStockOrderFlow(stockCode string, tradeDate string) (*st
 		result.TradeDate = time.Now().Format("2006-01-02")
 	}
 	var ticks *[]stockdata.TdxTransactionData
-	if isToday {
+	if direct {
+		// 采集直取：绕开逐笔缓存读写，避免缓存双写风暴拖死全市场采集
+		if isToday {
+			ticks = t.GetAllTransactionDataDirect(stockCode)
+		} else {
+			ticks = t.GetHistoryTransactionDataDirect(stockCode, result.TradeDate)
+		}
+	} else if isToday {
 		ticks = t.GetAllTransactionDataAuto(stockCode, false)
 	} else {
 		ticks = t.GetHistoryTransactionDataAuto(stockCode, result.TradeDate, false)
 	}
-	if ticks == nil || len(*ticks) == 0 {
-		// 历史日期空结果也落盘（负缓存，短时效）：越界/停牌日期不重复请求
-		if !isToday {
+	if ticks == nil {
+		// 接口/网络失败：不得当作“无成交”落负缓存，交由调用方重试
+		return nil, fmt.Errorf("拉取逐笔成交失败（接口异常）：%s %s", stockCode, result.TradeDate)
+	}
+	if len(*ticks) == 0 {
+		// 历史日期空结果落负缓存（短时效）：越界/停牌日期不重复请求（采集直取模式不写缓存层）
+		if !isToday && !direct {
 			saveOrderFlowCache(stockCode, result.TradeDate, &stockdata.StockOrderFlowResult{Code: stockCode, TradeDate: result.TradeDate})
 		}
 		logger.SugaredLogger.Warnf("TdxKLine GetStockOrderFlow: no transaction data: %s %s", stockCode, result.TradeDate)
-		return nil, fmt.Errorf("未获取到逐笔成交数据：%s %s", stockCode, result.TradeDate)
+		return nil, fmt.Errorf("%w：%s %s", ErrOrderFlowNoTransactions, stockCode, result.TradeDate)
 	}
 	// 动态大单阈值：该股此前 20 个缓存交易日平均单笔成交额 × 2（历史不足回退 50 万）。
 	// 按交易日之前的缓存统计，与拉取顺序无关，同一交易日的阈值恒定，缓存口径一致。
@@ -138,7 +166,7 @@ func (t *TdxKLineApi) GetStockOrderFlow(stockCode string, tradeDate string) (*st
 	bigAmount := orderFlowDynamicBigThreshold(codeKey, result.TradeDate)
 	aggregated := aggregateOrderFlow(stockCode, result.TradeDate, *ticks, bigAmount)
 	logger.SugaredLogger.Infof("TdxKLine GetStockOrderFlow: %s %s 大单阈值=%.0f元", stockCode, result.TradeDate, bigAmount)
-	if !isToday {
+	if !isToday && !direct {
 		saveOrderFlowCache(stockCode, result.TradeDate, aggregated)
 	}
 	return aggregated, nil

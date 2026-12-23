@@ -30,6 +30,13 @@ func NewTdxKLineApi() *TdxKLineApi {
 	return tdxApiInstance
 }
 
+// NewTdxKLineApiWorker 为全市场采集 worker 创建独立的客户端实例：
+// 单例内部的 mu 会把所有网络请求串行化（并发 4 实际退化为 1），
+// 每个 worker 独立连接才能真正并发拉取，显著缩短全市场补采耗时。
+func NewTdxKLineApiWorker() *TdxKLineApi {
+	return &TdxKLineApi{}
+}
+
 // tdxTimeoutSec 返回 TDX 客户端的连接与读写超时（秒）。
 // TDX 是 TCP 二进制行情协议，正常 RTT 亚秒级，8 秒已足够宽裕。
 // 注意：不能沿用 CrawlTimeOut（默认 60s，为 HTTP 爬虫设计）——

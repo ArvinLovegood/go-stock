@@ -1086,5 +1086,119 @@ func getMarketTools() []tool.BaseTool {
 		},
 	))
 
+	// GetMACMultiDayTickChart - MAC 多日分时摘要，复用数据层 MACMultiDayTickChartSection
+	tools = append(tools, NewDataToolWrapper(
+		"GetMACMultiDayTickChart",
+		"通过通达信MAC接口获取个股多日分时摘要：返回最近N个交易日的整体概览（昨收/今开/最高/最低/最新）与每日摘要（日期、昨收、首个/末个分时时间、分时点数、日内最高/最低、收盘价、涨跌幅）。用于快速对比近几日的盘中走势强弱与量价形态，无需逐日查询分时。",
+		map[string]*schema.ParameterInfo{
+			"stockCode": {Type: "string", Desc: "股票代码,如：600519.SH。多只时可用英文逗号分隔。", Required: true},
+			"days":      {Type: "integer", Desc: "可选，返回的交易日数，默认 2，最大 10。"},
+			"stockCodes": {
+				Type:     "array",
+				Desc:     "可选，多只股票代码列表",
+				Required: false,
+				ElemInfo: &schema.ParameterInfo{Type: "string"},
+			},
+		},
+		func(args string) (string, error) {
+			codes := parseStockCodesFromArgs(args, "stockCode")
+			if len(codes) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			days := int(gjson.Get(args, "days").Int())
+			sections := make([]string, 0, len(codes))
+			for _, code := range codes {
+				if code == "" {
+					continue
+				}
+				sections = append(sections, tdxapi.MACMultiDayTickChartSection(code, days))
+			}
+			if len(sections) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			return strings.Join(sections, "\n\n"), nil
+		},
+	))
+
+	// GetTopicList - ICFQS 主题（题材）分页列表，复用数据层 TopicListSection
+	tools = append(tools, NewDataToolWrapper(
+		"GetTopicList",
+		"通过通达信ICFQS接口分页获取主题（题材）列表，可按分类与市场编码筛选。用于浏览当前市场有哪些题材主题，获取主题代码后可配合 GetTopicDetail / GetTopicStocks / GetTopicKLine 深入分析。",
+		map[string]*schema.ParameterInfo{
+			"category": {Type: "string", Desc: "可选，主题分类文本，留空返回全部。"},
+			"setcode":  {Type: "string", Desc: "可选，市场/分类编码，留空返回全部。"},
+			"page":     {Type: "integer", Desc: "可选，页码，默认 1。"},
+		},
+		func(args string) (string, error) {
+			category := strings.TrimSpace(gjson.Get(args, "category").String())
+			setcode := strings.TrimSpace(gjson.Get(args, "setcode").String())
+			page := int(gjson.Get(args, "page").Int())
+			return tdxapi.TopicListSection(category, setcode, page), nil
+		},
+	))
+
+	// SearchTopic - ICFQS 主题关键词搜索，复用数据层 TopicSearchSection
+	tools = append(tools, NewDataToolWrapper(
+		"SearchTopic",
+		"通过通达信ICFQS接口按关键词搜索主题（题材），返回主题代码、名称等信息。用于把热点关键词（如 固态电池、低空经济）映射到主题代码，再配合 GetTopicDetail / GetTopicStocks 查看成分股。",
+		map[string]*schema.ParameterInfo{
+			"keyword": {Type: "string", Desc: "主题搜索关键词，如：固态电池、低空经济。", Required: true},
+		},
+		func(args string) (string, error) {
+			return tdxapi.TopicSearchSection(gjson.Get(args, "keyword").String()), nil
+		},
+	))
+
+	// GetTopicDetail - ICFQS 主题详情，复用数据层 TopicDetailSection
+	tools = append(tools, NewDataToolWrapper(
+		"GetTopicDetail",
+		"通过通达信ICFQS接口查询指定主题（题材）的详情信息。主题代码可先通过 SearchTopic / GetTopicList 获取。",
+		map[string]*schema.ParameterInfo{
+			"code":    {Type: "string", Desc: "主题代码，如 880904。", Required: true},
+			"setcode": {Type: "string", Desc: "可选，市场/分类编码，默认 2。"},
+		},
+		func(args string) (string, error) {
+			code := strings.TrimSpace(gjson.Get(args, "code").String())
+			setcode := strings.TrimSpace(gjson.Get(args, "setcode").String())
+			return tdxapi.TopicDetailSection(code, setcode), nil
+		},
+	))
+
+	// GetTopicEvents - ICFQS 题材事件列表，复用数据层 TopicEventsSection
+	tools = append(tools, NewDataToolWrapper(
+		"GetTopicEvents",
+		"通过通达信ICFQS接口获取题材事件列表（事件日期、主题、事件描述等），用于了解近期驱动题材的事件催化与时间线。",
+		map[string]*schema.ParameterInfo{
+			"limit": {Type: "integer", Desc: "可选，展示条数，默认 20，最大 200。"},
+		},
+		func(args string) (string, error) {
+			return tdxapi.TopicEventsSection(int(gjson.Get(args, "limit").Int())), nil
+		},
+	))
+
+	// GetTdxGoodsQuotesList - 通达信扩展市场商品现货行情，复用数据层 GoodsQuotesListSection
+	tools = append(tools, NewDataToolWrapper(
+		"GetTdxGoodsQuotesList",
+		"通过通达信扩展行情接口获取商品现货（贵金属/能源/外汇/国际期货等）排序行情列表：代码、最新价、涨跌幅、今开、最高、最低、昨收、成交量、成交额。用于查看黄金白银等贵金属、原油等大宗商品现货价格。常用 market 值：46=上海黄金（贵金属）、28/29/30=郑商所/大商所/上期所期货、16/17/18=COMEX/NYMEX/CBOT外盘期货、60=期货主力合约、10=基础外汇、12=国际指数。",
+		map[string]*schema.ParameterInfo{
+			"market":   {Type: "integer", Desc: "可选，扩展市场类别编号，默认 0（按库默认）。常用：46=上海黄金贵金属、28=郑商所、29=大商所、30=上期所、60=期货主力、16=COMEX、17=NYMEX、18=CBOT、10=基础外汇。"},
+			"start":    {Type: "integer", Desc: "可选，起始偏移条数（分页），默认 0。"},
+			"count":    {Type: "integer", Desc: "可选，返回条数，默认 20，最大 50。"},
+			"sortType": {Type: "integer", Desc: "可选，排序字段编号（服务端约定），默认 0。"},
+			"reverse":  {Type: "boolean", Desc: "可选，是否降序排列，默认 false（升序）。"},
+		},
+		func(args string) (string, error) {
+			market := int(gjson.Get(args, "market").Int())
+			start := int(gjson.Get(args, "start").Int())
+			count := int(gjson.Get(args, "count").Int())
+			sortType := int(gjson.Get(args, "sortType").Int())
+			reverse := gjson.Get(args, "reverse").Bool()
+			if market < 0 || market > 255 {
+				market = 0
+			}
+			return tdxapi.GoodsQuotesListSection(market, start, count, sortType, reverse), nil
+		},
+	))
+
 	return tools
 }

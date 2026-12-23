@@ -374,6 +374,10 @@ export function GenerateMorningStrategyNow(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['GenerateMorningStrategyNow'](arg1, arg2, arg3, arg4);
 }
 
+export function GenerateOrderFlowReport(arg1, arg2) {
+  return window['go']['main']['App']['GenerateOrderFlowReport'](arg1, arg2);
+}
+
 export function GetAIResponseResult(arg1) {
   return window['go']['main']['App']['GetAIResponseResult'](arg1);
 }
@@ -954,6 +958,18 @@ export function GetOkxInstruments() {
   return window['go']['main']['App']['GetOkxInstruments']();
 }
 
+export function GetOrderFlowDailyData(arg1) {
+  return window['go']['main']['App']['GetOrderFlowDailyData'](arg1);
+}
+
+export function GetOrderFlowDailyJobStatus() {
+  return window['go']['main']['App']['GetOrderFlowDailyJobStatus']();
+}
+
+export function GetOrderFlowReport(arg1) {
+  return window['go']['main']['App']['GetOrderFlowReport'](arg1);
+}
+
 export function GetPolicyNews(arg1, arg2) {
   return window['go']['main']['App']['GetPolicyNews'](arg1, arg2);
 }
@@ -1346,6 +1362,14 @@ export function ListKnowledgeBases() {
   return window['go']['main']['App']['ListKnowledgeBases']();
 }
 
+export function ListOrderFlowDailyDatesWithStatus() {
+  return window['go']['main']['App']['ListOrderFlowDailyDatesWithStatus']();
+}
+
+export function ListOrderFlowReportDates() {
+  return window['go']['main']['App']['ListOrderFlowReportDates']();
+}
+
 export function ListRecommendBacktest(arg1, arg2, arg3) {
   return window['go']['main']['App']['ListRecommendBacktest'](arg1, arg2, arg3);
 }
@@ -1480,6 +1504,14 @@ export function RevokeOKXOrder(arg1, arg2) {
 
 export function RevokeOKXOrderEnv(arg1, arg2, arg3) {
   return window['go']['main']['App']['RevokeOKXOrderEnv'](arg1, arg2, arg3);
+}
+
+export function RunOrderFlowDailyJob() {
+  return window['go']['main']['App']['RunOrderFlowDailyJob']();
+}
+
+export function RunOrderFlowDailyJobForDate(arg1, arg2) {
+  return window['go']['main']['App']['RunOrderFlowDailyJobForDate'](arg1, arg2);
 }
 
 export function RunRecommendBacktest(arg1) {

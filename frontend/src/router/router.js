@@ -24,6 +24,7 @@ const dailyReview = () => import("../components/DailyReview.vue");
 const morningStrategy = () => import("../components/MorningStrategy.vue");
 const promptBacktest = () => import("../components/PromptBacktest.vue");
 const recommendBacktestStats = () => import("../components/RecommendBacktestStats.vue");
+const orderFlowDaily = () => import("../components/OrderFlowDailyPanel.vue");
 
 const routes = [
     { path: '/', redirect: '/home'},
@@ -45,6 +46,7 @@ const routes = [
     { path: '/morning-strategy', component: morningStrategy,name: 'morningStrategy' },
     { path: '/prompt-backtest', component: promptBacktest,name: 'promptBacktest' },
     { path: '/recommend-backtest-stats', component: recommendBacktestStats,name: 'recommendBacktestStats' },
+    { path: '/orderflow-daily', component: orderFlowDaily,name: 'orderFlowDaily' },
 
 ]
 

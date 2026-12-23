@@ -7,6 +7,7 @@ import (
 	"go-stock/backend/data"
 	"go-stock/backend/data/assistant"
 	"go-stock/backend/logger"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -20,7 +21,9 @@ func (receiver StockAiAgent) ChatWithContext(ctx context.Context, req ChatReques
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				logger.SugaredLogger.Errorf("panic in ChatWithContext: %v", r)
+				// panic 值（如 "slice bounds out of range [:64] with capacity 60"）
+				// 不含出错位置，必须连同完整调用栈一起落日志才能定位具体切片点。
+				logger.SugaredLogger.Errorf("panic in ChatWithContext: %v\n%s", r, debug.Stack())
 				ch <- &schema.Message{
 					Role:    schema.Assistant,
 					Content: fmt.Sprintf("❌ 内部错误: %v", r),

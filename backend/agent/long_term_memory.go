@@ -65,6 +65,11 @@ const (
 	chunkMaxRunes = 1200
 	// vectorStoreDirName 向量库持久化目录名（位于 memory 目录下）
 	vectorStoreDirName = ".vectorstore"
+	// memoryRecallMinSimilarity 召回最低余弦相似度门槛。
+	// chromem-go 的 Query 总会返回 top-N 结果，哪怕与问题毫不相关（相似度可低至 0.1）；
+	// 不过滤就会把无关历史当"相关经验"注入系统提示词，纯属浪费 token 且误导模型。
+	// 门槛取经验值 0.35：主流 embedding 模型下无关文本通常 <0.3，弱相关 0.3~0.5。
+	memoryRecallMinSimilarity = 0.35
 )
 
 // normalizeText 标准化文本换行符，兼容 Windows/旧Mac/Linux 及 Unicode 换行符。
@@ -620,7 +625,22 @@ func searchRelevantFiltered(ctx context.Context, query string, topK int, where m
 	if len(dedup) > topK {
 		dedup = dedup[:topK]
 	}
-	return dedup
+	// 低相似度结果直接丢弃：不相关历史注入系统提示词只会误导模型、浪费 token。
+	return filterRecallsBySimilarity(dedup, memoryRecallMinSimilarity)
+}
+
+// filterRecallsBySimilarity 过滤掉相似度低于 minSim 的召回结果（纯函数，便于测试）。
+func filterRecallsBySimilarity(recalls []MemoryRecall, minSim float32) []MemoryRecall {
+	if minSim <= 0 {
+		return recalls
+	}
+	kept := make([]MemoryRecall, 0, len(recalls))
+	for _, r := range recalls {
+		if r.Similarity >= minSim {
+			kept = append(kept, r)
+		}
+	}
+	return kept
 }
 
 // FormatMemoryRecall 将检索结果格式化为系统提示词可注入的文本。

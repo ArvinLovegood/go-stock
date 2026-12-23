@@ -1322,5 +1322,22 @@ func getNewsResearchTools() []tool.BaseTool {
 		},
 	))
 
+	// GetICFQSDailyReview - ICFQS 每日复盘，复用数据层 ICFQSDailyReviewSection
+	tools = append(tools, NewDataToolWrapper(
+		"GetICFQSDailyReview",
+		"通过通达信ICFQS接口获取每日复盘数据表格（含涨停/跌停/连板、板块轮动、市场情绪等复盘内容，具体列以接口返回为准）。date 不传时自动取最新可用复盘日期。用于盘后复盘与次日预案制定。",
+		map[string]*schema.ParameterInfo{
+			"date":       {Type: "string", Desc: "可选，复盘日期，格式 YYYYMMDD 或 YYYY-MM-DD。留空时自动取最新可用日期。"},
+			"reviewType": {Type: "string", Desc: "可选，复盘类型编号文本（服务端约定，默认 jrpm=今日复盘）。"},
+			"limit":      {Type: "integer", Desc: "可选，返回条数，默认 10，最大 200。"},
+		},
+		func(args string) (string, error) {
+			date := strings.TrimSpace(gjson.Get(args, "date").String())
+			reviewType := strings.TrimSpace(gjson.Get(args, "reviewType").String())
+			limit := agentIntArg(args, "limit", 10, 200)
+			return tdxapi.ICFQSDailyReviewSection(date, reviewType, limit), nil
+		},
+	))
+
 	return tools
 }

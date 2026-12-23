@@ -585,6 +585,156 @@ func (t *TdxKLineApi) GetTdxGoodsQuotesList(market uint8, start uint16, count ui
 	return &rows
 }
 
+// ---------- 共享 Markdown 输出（数据层 OpenAI 工具与 agent 层 eino 工具共用） ----------
+//
+// 与 OrderFlowHeatmapMarkdown 同套路：格式化/参数钳制/无数据提示收敛在此，
+// 两条工具链路只做参数提取与结果转发，保证口径一致。
+
+// MACDeepQuoteSection 单只股票 MAC 深度盘口 Markdown 段落
+func MACDeepQuoteSection(stockCode string) string {
+	row := NewTdxKLineApi().GetMACDeepQuote(stockCode)
+	if row == nil {
+		return stockCode + "：获取MAC深度盘口失败或无数据"
+	}
+	return util.MarkdownTableWithTitle(stockCode+" MAC深度盘口（现价/指标提示/封板状态/资金/活跃度）", []MACDeepQuoteData{*row})
+}
+
+// TdxVolumeProfileSection 单只股票成交分布 Markdown 段落（概览 + 价位档明细）
+func TdxVolumeProfileSection(stockCode string) string {
+	data := NewTdxKLineApi().GetTdxVolumeProfile(stockCode)
+	if data == nil {
+		return stockCode + "：获取成交分布失败或无数据"
+	}
+	var sb strings.Builder
+	sb.WriteString(util.MarkdownTableWithTitle(stockCode+" 成交分布概览（通达信）", []TdxVolumeProfileData{*data}))
+	sb.WriteString(util.MarkdownTableWithTitle(fmt.Sprintf("%s 价位成交量分布（共%d档）", stockCode, data.LevelCount), data.Rows))
+	return sb.String()
+}
+
+// TdxAuctionDetailSection 单只股票集合竞价明细 Markdown 段落；count<=0 取 30，上限 500
+func TdxAuctionDetailSection(stockCode string, count int) string {
+	if count <= 0 {
+		count = 30
+	}
+	if count > 500 {
+		count = 500
+	}
+	rows := NewTdxKLineApi().GetTdxAuctionDetail(stockCode, uint32(count))
+	if rows == nil || len(*rows) == 0 {
+		return stockCode + "：获取集合竞价明细失败或无数据（可能为非竞价时段）"
+	}
+	return util.MarkdownTableWithTitle(fmt.Sprintf("%s 集合竞价明细（共%d条）", stockCode, len(*rows)), *rows)
+}
+
+// MACMultiDayTickChartSection 单只股票多日分时摘要 Markdown 段落；days<=0 取 2，上限 10
+func MACMultiDayTickChartSection(stockCode string, days int) string {
+	if days <= 0 {
+		days = 2
+	}
+	if days > 10 {
+		days = 10
+	}
+	data := NewTdxKLineApi().GetMACMultiDayTickChart(stockCode, days)
+	if data == nil {
+		return stockCode + "：获取多日分时失败或无数据"
+	}
+	var sb strings.Builder
+	sb.WriteString(util.MarkdownTableWithTitle(stockCode+" 多日分时概览（通达信MAC）", []MACMultiDayTickChartData{*data}))
+	sb.WriteString(util.MarkdownTableWithTitle(fmt.Sprintf("%s 近%d日分时摘要", stockCode, len(data.Days)), data.Days))
+	return sb.String()
+}
+
+// ICFQSDailyReviewSection 每日复盘 Markdown 段落；limit<=0 取 10，上限 200
+func ICFQSDailyReviewSection(date, reviewType string, limit int) string {
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	columns, rows, err := NewIcfqsApi().GetICFQSDailyReview(date, reviewType, limit)
+	if err != nil {
+		return "每日复盘数据获取失败：" + err.Error()
+	}
+	title := "每日复盘（ICFQS）"
+	if strings.TrimSpace(date) != "" {
+		title = "每日复盘 " + strings.TrimSpace(date) + "（ICFQS）"
+	}
+	return IcfqsMarkdown(title, columns, rows, nil, limit)
+}
+
+// TopicListSection 主题（题材）分页列表 Markdown 段落；page<=0 取 1
+func TopicListSection(category, setcode string, page int) string {
+	if page <= 0 {
+		page = 1
+	}
+	columns, rows, err := NewIcfqsApi().GetTopicList(category, setcode, page)
+	if err != nil {
+		return "主题列表获取失败：" + err.Error()
+	}
+	return IcfqsMarkdown(fmt.Sprintf("主题（题材）列表 第%d页（ICFQS）", page), columns, rows, nil, 50)
+}
+
+// TopicSearchSection 主题关键词搜索 Markdown 段落；keyword 为空时返回参数引导
+func TopicSearchSection(keyword string) string {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return "参数 keyword 不能为空，请传入主题搜索关键词（如 固态电池）。"
+	}
+	columns, rows, err := NewIcfqsApi().SearchTopic(keyword)
+	if err != nil {
+		return "主题搜索失败：" + err.Error()
+	}
+	return IcfqsMarkdown(fmt.Sprintf("主题搜索「%s」（ICFQS）", keyword), columns, rows, nil, 30)
+}
+
+// TopicDetailSection 主题详情 Markdown 段落；setcode 为空时默认 2
+func TopicDetailSection(code, setcode string) string {
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return "参数 code 不能为空，请传入主题代码（可先通过 SearchTopic / GetTopicList 获取）。"
+	}
+	setcode = strings.TrimSpace(setcode)
+	if setcode == "" {
+		setcode = "2"
+	}
+	columns, rows, err := NewIcfqsApi().GetTopicDetail(code, setcode)
+	if err != nil {
+		return "主题详情获取失败：" + err.Error()
+	}
+	return IcfqsMarkdown(fmt.Sprintf("主题 %s 详情（ICFQS）", code), columns, rows, nil, 0)
+}
+
+// TopicEventsSection 题材事件列表 Markdown 段落；limit<=0 取 20，上限 200
+func TopicEventsSection(limit int) string {
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	columns, rows, err := NewIcfqsApi().GetTopicEvents()
+	if err != nil {
+		return "题材事件获取失败：" + err.Error()
+	}
+	return IcfqsMarkdown("题材事件（ICFQS）", columns, rows, nil, limit)
+}
+
+// GoodsQuotesListSection 商品现货行情列表 Markdown 段落；count<=0 取 20，上限 50
+func GoodsQuotesListSection(market, start, count, sortType int, reverse bool) string {
+	if count <= 0 {
+		count = 20
+	}
+	if count > 50 {
+		count = 50
+	}
+	rows := NewTdxKLineApi().GetTdxGoodsQuotesList(uint8(market), uint16(start), uint16(count), uint16(sortType), reverse)
+	if rows == nil || len(*rows) == 0 {
+		return fmt.Sprintf("未获取到商品行情列表（market=%d），请确认市场类别是否有效（如 46=上海黄金贵金属、28/29/30=郑商所/大商所/上期所期货、60=期货主力合约）。", market)
+	}
+	return util.MarkdownTableWithTitle(fmt.Sprintf("商品现货行情列表（market=%d，共%d条，通达信扩展行情）", market, len(*rows)), *rows)
+}
+
 // ---------- 工具处理函数 ----------
 
 func init() {
@@ -608,13 +758,8 @@ func handleGetMACDeepQuote(o *stockdata.OpenAi, funcArguments string, ctx *toolk
 			"参数 stockCode 或 stockCodes 不能为空，请传入股票代码（多只可用英文逗号分隔）。")
 		return nil
 	}
-	api := NewTdxKLineApi()
 	md := stockdata.ParallelStockToolSections(codes, func(stockCode string) string {
-		row := api.GetMACDeepQuote(stockCode)
-		if row == nil {
-			return stockCode + "：获取MAC深度盘口失败或无数据"
-		}
-		return util.MarkdownTableWithTitle(stockCode+" MAC深度盘口（现价/指标提示/封板状态/资金/活跃度）", []MACDeepQuoteData{*row})
+		return MACDeepQuoteSection(stockCode)
 	})
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
@@ -628,16 +773,8 @@ func handleGetTdxVolumeProfile(o *stockdata.OpenAi, funcArguments string, ctx *t
 			"参数 stockCode 或 stockCodes 不能为空，请传入股票代码（多只可用英文逗号分隔）。")
 		return nil
 	}
-	api := NewTdxKLineApi()
 	md := stockdata.ParallelStockToolSections(codes, func(stockCode string) string {
-		data := api.GetTdxVolumeProfile(stockCode)
-		if data == nil {
-			return stockCode + "：获取成交分布失败或无数据"
-		}
-		var sb strings.Builder
-		sb.WriteString(util.MarkdownTableWithTitle(stockCode+" 成交分布概览（通达信）", []TdxVolumeProfileData{*data}))
-		sb.WriteString(util.MarkdownTableWithTitle(fmt.Sprintf("%s 价位成交量分布（共%d档）", stockCode, data.LevelCount), data.Rows))
-		return sb.String()
+		return TdxVolumeProfileSection(stockCode)
 	})
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
@@ -652,13 +789,8 @@ func handleGetTdxAuctionDetail(o *stockdata.OpenAi, funcArguments string, ctx *t
 		return nil
 	}
 	count := macIntArg(funcArguments, "count", 30, 500)
-	api := NewTdxKLineApi()
 	md := stockdata.ParallelStockToolSections(codes, func(stockCode string) string {
-		rows := api.GetTdxAuctionDetail(stockCode, uint32(count))
-		if rows == nil || len(*rows) == 0 {
-			return stockCode + "：获取集合竞价明细失败或无数据（可能为非竞价时段）"
-		}
-		return util.MarkdownTableWithTitle(fmt.Sprintf("%s 集合竞价明细（共%d条）", stockCode, len(*rows)), *rows)
+		return TdxAuctionDetailSection(stockCode, count)
 	})
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
@@ -673,16 +805,8 @@ func handleGetMACMultiDayTickChart(o *stockdata.OpenAi, funcArguments string, ct
 		return nil
 	}
 	days := macIntArg(funcArguments, "days", 2, 10)
-	api := NewTdxKLineApi()
 	md := stockdata.ParallelStockToolSections(codes, func(stockCode string) string {
-		data := api.GetMACMultiDayTickChart(stockCode, days)
-		if data == nil {
-			return stockCode + "：获取多日分时失败或无数据"
-		}
-		var sb strings.Builder
-		sb.WriteString(util.MarkdownTableWithTitle(stockCode+" 多日分时概览（通达信MAC）", []MACMultiDayTickChartData{*data}))
-		sb.WriteString(util.MarkdownTableWithTitle(fmt.Sprintf("%s 近%d日分时摘要", stockCode, len(data.Days)), data.Days))
-		return sb.String()
+		return MACMultiDayTickChartSection(stockCode, days)
 	})
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
@@ -694,17 +818,7 @@ func handleGetICFQSDailyReview(o *stockdata.OpenAi, funcArguments string, ctx *t
 	reviewType := strings.TrimSpace(gjson.Get(funcArguments, "reviewType").String())
 	limit := macIntArg(funcArguments, "limit", 10, 200)
 
-	columns, rows, err := NewIcfqsApi().GetICFQSDailyReview(date, reviewType, limit)
-	if err != nil {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			"每日复盘数据获取失败："+err.Error())
-		return nil
-	}
-	title := "每日复盘（ICFQS）"
-	if date != "" {
-		title = "每日复盘 " + date + "（ICFQS）"
-	}
-	md := IcfqsMarkdown(title, columns, rows, nil, limit)
+	md := ICFQSDailyReviewSection(date, reviewType, limit)
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
 }
@@ -715,13 +829,7 @@ func handleGetTopicList(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.
 	setcode := strings.TrimSpace(gjson.Get(funcArguments, "setcode").String())
 	page := macIntArg(funcArguments, "page", 1, 0)
 
-	columns, rows, err := NewIcfqsApi().GetTopicList(category, setcode, page)
-	if err != nil {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			"主题列表获取失败："+err.Error())
-		return nil
-	}
-	md := IcfqsMarkdown(fmt.Sprintf("主题（题材）列表 第%d页（ICFQS）", page), columns, rows, nil, 50)
+	md := TopicListSection(category, setcode, page)
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
 }
@@ -729,18 +837,8 @@ func handleGetTopicList(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.
 func handleSearchTopic(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.ToolContext) error {
 	stockdata.SendToolCallLog(ctx, "SearchTopic", funcArguments)
 	keyword := strings.TrimSpace(gjson.Get(funcArguments, "keyword").String())
-	if keyword == "" {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			"参数 keyword 不能为空，请传入主题搜索关键词（如 固态电池）。")
-		return nil
-	}
-	columns, rows, err := NewIcfqsApi().SearchTopic(keyword)
-	if err != nil {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			"主题搜索失败："+err.Error())
-		return nil
-	}
-	md := IcfqsMarkdown(fmt.Sprintf("主题搜索「%s」（ICFQS）", keyword), columns, rows, nil, 30)
+
+	md := TopicSearchSection(keyword)
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
 }
@@ -748,22 +846,9 @@ func handleSearchTopic(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.T
 func handleGetTopicDetail(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.ToolContext) error {
 	stockdata.SendToolCallLog(ctx, "GetTopicDetail", funcArguments)
 	code := strings.TrimSpace(gjson.Get(funcArguments, "code").String())
-	if code == "" {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			"参数 code 不能为空，请传入主题代码（可先通过 SearchTopic / GetTopicList 获取）。")
-		return nil
-	}
 	setcode := strings.TrimSpace(gjson.Get(funcArguments, "setcode").String())
-	if setcode == "" {
-		setcode = "2"
-	}
-	columns, rows, err := NewIcfqsApi().GetTopicDetail(code, setcode)
-	if err != nil {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			"主题详情获取失败："+err.Error())
-		return nil
-	}
-	md := IcfqsMarkdown(fmt.Sprintf("主题 %s 详情（ICFQS）", code), columns, rows, nil, 0)
+
+	md := TopicDetailSection(code, setcode)
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
 }
@@ -772,13 +857,7 @@ func handleGetTopicEvents(o *stockdata.OpenAi, funcArguments string, ctx *toolki
 	stockdata.SendToolCallLog(ctx, "GetTopicEvents", funcArguments)
 	limit := macIntArg(funcArguments, "limit", 20, 200)
 
-	columns, rows, err := NewIcfqsApi().GetTopicEvents()
-	if err != nil {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			"题材事件获取失败："+err.Error())
-		return nil
-	}
-	md := IcfqsMarkdown("题材事件（ICFQS）", columns, rows, nil, limit)
+	md := TopicEventsSection(limit)
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
 }
@@ -791,13 +870,7 @@ func handleGetTdxGoodsQuotesList(o *stockdata.OpenAi, funcArguments string, ctx 
 	sortType := macIntArg(funcArguments, "sortType", 0, 65535)
 	reverse := gjson.Get(funcArguments, "reverse").Bool()
 
-	rows := NewTdxKLineApi().GetTdxGoodsQuotesList(uint8(market), uint16(start), uint16(count), uint16(sortType), reverse)
-	if rows == nil || len(*rows) == 0 {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			fmt.Sprintf("未获取到商品行情列表（market=%d），请确认市场类别是否有效（如 46=上海黄金贵金属、28/29/30=郑商所/大商所/上期所期货、60=期货主力合约）。", market))
-		return nil
-	}
-	md := util.MarkdownTableWithTitle(fmt.Sprintf("商品现货行情列表（market=%d，共%d条，通达信扩展行情）", market, len(*rows)), *rows)
+	md := GoodsQuotesListSection(market, start, count, sortType, reverse)
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(), ctx.CurrentCallID, ctx.FuncName, funcArguments, md)
 	return nil
 }

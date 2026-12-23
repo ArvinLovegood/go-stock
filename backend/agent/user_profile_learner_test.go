@@ -2,6 +2,30 @@ package agent
 
 import "testing"
 
+// TestIsRealUserQuestion 验证画像输入端的真实提问过滤：
+// 技能模板（# 开头）与粘贴的数据块（超长）不算真实提问。
+func TestIsRealUserQuestion(t *testing.T) {
+	if !isRealUserQuestion("分析下星网锐捷") {
+		t.Fatal("普通提问应为真实提问")
+	}
+	if isRealUserQuestion("# 标的：章源钨业（002378.SZ） 分析周期：1分 最新K线：…") {
+		t.Fatal("技能模板（# 开头）不应算真实提问")
+	}
+	if isRealUserQuestion("# 任务：双链路独立提名 → 合并提名池") {
+		t.Fatal("任务模板（# 开头）不应算真实提问")
+	}
+	long := make([]rune, 201)
+	for i := range long {
+		long[i] = '数'
+	}
+	if isRealUserQuestion(string(long)) {
+		t.Fatal("超长粘贴内容不应算真实提问")
+	}
+	if isRealUserQuestion("   ") {
+		t.Fatal("空白消息不应算真实提问")
+	}
+}
+
 func TestValidateGeneratedProfileKeepsOnlyKnownFields(t *testing.T) {
 	got, err := validateGeneratedProfile("" +
 		"## 用户画像\n" +

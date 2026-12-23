@@ -8,6 +8,7 @@ import (
 	"go-stock/backend/logger"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -51,7 +52,7 @@ func NewStockAiAgentApi() *StockAiAgent {
 func (receiver StockAiAgent) newStockAiAgent(ctx *context.Context, aiConfigId int, thinkingMode bool, question string, agentMode string, sysPromptHint string) (agent *StockAiAgent, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			logger.SugaredLogger.Errorf("panic in newStockAiAgent: %v", r)
+			logger.SugaredLogger.Errorf("panic in newStockAiAgent: %v\n%s", r, debug.Stack())
 			agent = nil
 			err = fmt.Errorf("Agent 初始化异常(panic): %v", r)
 		}

@@ -348,8 +348,8 @@ func (u *UserProfileLearner) gatherProfileData() profileDataSnapshot {
 				continue
 			}
 			shown := names
-			if len(shown) > 80 {
-				shown = append(append([]string{}, shown[:80]...), fmt.Sprintf("…等共%d只", len(names)))
+			if len(shown) > 20 {
+				shown = append(append([]string{}, shown[:20]...), fmt.Sprintf("…等共%d只", len(names)))
 			}
 			sb.WriteString(fmt.Sprintf("- %s: %s\n", m, strings.Join(shown, "、")))
 		}
@@ -376,7 +376,9 @@ func (u *UserProfileLearner) gatherProfileData() profileDataSnapshot {
 	if err := db.Dao.Model(&data.TradingRecord{}).Order("trading_time desc").Limit(100).Find(&records).Error; err == nil && len(records) > 0 {
 		sb.WriteString("\n【最近交易记录】\n")
 		buyCount, sellCount, stopSet, tpSet := 0, 0, 0, 0
-		for _, r := range records {
+		// 明细只输出最近 50 条（风格推断足够），统计概览仍覆盖全部拉取的 100 条
+		detailLimit := 50
+		for i, r := range records {
 			if r.Direction == "买入" {
 				buyCount++
 				if r.StopLossPrice > 0 {
@@ -387,6 +389,9 @@ func (u *UserProfileLearner) gatherProfileData() profileDataSnapshot {
 				}
 			} else if r.Direction == "卖出" {
 				sellCount++
+			}
+			if i >= detailLimit {
+				continue
 			}
 			sb.WriteString(fmt.Sprintf("- %s %s %s 价格=%.2f 量=%d",
 				r.TradingTime.Format("01-02"), r.Direction, r.StockName, r.Price, r.Volume))
@@ -433,15 +438,20 @@ func (u *UserProfileLearner) gatherProfileData() profileDataSnapshot {
 		Where("role = ?", "user").
 		Order("created_at desc").Limit(500).Find(&userMessages).Error; err == nil {
 		for _, m := range userMessages {
-			if q := strings.TrimSpace(m.Content); q != "" {
-				chatQuestions = append(chatQuestions, q)
-			}
+			q := strings.TrimSpace(m.Content)
+			// 活跃时段/提问量统计用全部用户消息
 			hourCount[m.CreatedAt.Hour()]++
 			if m.CreatedAt.After(cutoff7d) {
 				recent7d++
 			}
 			if m.CreatedAt.After(cutoff30d) {
 				recent30d++
+			}
+			// 画像的"提问模式/高频提问/最近提问"只用真实提问：
+			// 技能模板与粘贴的数据块（如整段 K 线快照）不是用户的提问表达，
+			// 混入会污染频次统计与最近提问列表，让"提问模式"字段失真。
+			if q != "" && isRealUserQuestion(q) {
+				chatQuestions = append(chatQuestions, q)
 			}
 		}
 	}
@@ -558,6 +568,20 @@ func (u *UserProfileLearner) gatherProfileData() profileDataSnapshot {
 	}
 
 	return profileDataSnapshot{text: sb.String(), feedbackIDs: feedbackIDs}
+}
+
+// isRealUserQuestion 判断一条用户消息是否为真实提问（用于画像"提问模式"统计）。
+// 排除两类噪声：粘贴的数据块/文章（超长）与技能模板（markdown 标题开头，如
+// "# 标的：xxx" "# 任务：xxx"——定时任务/技能把整段数据当 question 发送）。
+func isRealUserQuestion(q string) bool {
+	q = strings.TrimSpace(q)
+	if q == "" {
+		return false
+	}
+	if len([]rune(q)) > 200 {
+		return false
+	}
+	return !strings.HasPrefix(q, "#")
 }
 
 // gatherArchivedReportQuestions 从 memory/<YYYY-MM-DD>/*.md 分析报告归档中

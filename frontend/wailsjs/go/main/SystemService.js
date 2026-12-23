@@ -26,6 +26,10 @@ export function ExportTableToXLSX(arg1, arg2) {
   return window['go']['main']['SystemService']['ExportTableToXLSX'](arg1, arg2);
 }
 
+export function GenerateOrderFlowReport(arg1, arg2) {
+  return window['go']['main']['SystemService']['GenerateOrderFlowReport'](arg1, arg2);
+}
+
 export function GetConfig() {
   return window['go']['main']['SystemService']['GetConfig']();
 }
@@ -36,6 +40,18 @@ export function GetEffectiveSponsorVip() {
 
 export function GetMachineId() {
   return window['go']['main']['SystemService']['GetMachineId']();
+}
+
+export function GetOrderFlowDailyData(arg1) {
+  return window['go']['main']['SystemService']['GetOrderFlowDailyData'](arg1);
+}
+
+export function GetOrderFlowDailyJobStatus() {
+  return window['go']['main']['SystemService']['GetOrderFlowDailyJobStatus']();
+}
+
+export function GetOrderFlowReport(arg1) {
+  return window['go']['main']['SystemService']['GetOrderFlowReport'](arg1);
 }
 
 export function GetSponsorInfo() {
@@ -62,6 +78,14 @@ export function HideToTray() {
   return window['go']['main']['SystemService']['HideToTray']();
 }
 
+export function ListOrderFlowDailyDatesWithStatus() {
+  return window['go']['main']['SystemService']['ListOrderFlowDailyDatesWithStatus']();
+}
+
+export function ListOrderFlowReportDates() {
+  return window['go']['main']['SystemService']['ListOrderFlowReportDates']();
+}
+
 export function OpenURL(arg1) {
   return window['go']['main']['SystemService']['OpenURL'](arg1);
 }
@@ -76,6 +100,14 @@ export function RestartApp() {
 
 export function RestartAsAdmin() {
   return window['go']['main']['SystemService']['RestartAsAdmin']();
+}
+
+export function RunOrderFlowDailyJob() {
+  return window['go']['main']['SystemService']['RunOrderFlowDailyJob']();
+}
+
+export function RunOrderFlowDailyJobForDate(arg1, arg2) {
+  return window['go']['main']['SystemService']['RunOrderFlowDailyJobForDate'](arg1, arg2);
 }
 
 export function SaveAsMarkdown(arg1, arg2) {

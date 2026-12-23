@@ -15,11 +15,19 @@ export function ExportConfig():Promise<string>;
 
 export function ExportTableToXLSX(arg1:string,arg2:data.ExportTableData):Promise<string>;
 
+export function GenerateOrderFlowReport(arg1:string,arg2:Array<string>):Promise<models.OrderFlowDailyReport>;
+
 export function GetConfig():Promise<data.SettingConfig>;
 
 export function GetEffectiveSponsorVip():Promise<Record<string, any>>;
 
 export function GetMachineId():Promise<string>;
+
+export function GetOrderFlowDailyData(arg1:string):Promise<Array<models.OrderFlowMarketDaily>>;
+
+export function GetOrderFlowDailyJobStatus():Promise<models.OrderFlowJobStatus>;
+
+export function GetOrderFlowReport(arg1:string):Promise<string>;
 
 export function GetSponsorInfo():Promise<Record<string, any>>;
 
@@ -33,6 +41,10 @@ export function Greet(arg1:string):Promise<data.StockInfo>;
 
 export function HideToTray():Promise<void>;
 
+export function ListOrderFlowDailyDatesWithStatus():Promise<Array<models.OrderFlowDateInfo>>;
+
+export function ListOrderFlowReportDates():Promise<Array<string>>;
+
 export function OpenURL(arg1:string):Promise<void>;
 
 export function QuitApp():Promise<void>;
@@ -40,6 +52,10 @@ export function QuitApp():Promise<void>;
 export function RestartApp():Promise<void>;
 
 export function RestartAsAdmin():Promise<void>;
+
+export function RunOrderFlowDailyJob():Promise<string>;
+
+export function RunOrderFlowDailyJobForDate(arg1:string,arg2:Array<string>):Promise<string>;
 
 export function SaveAsMarkdown(arg1:string,arg2:string):Promise<string>;
 

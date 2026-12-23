@@ -971,6 +971,29 @@ func appendStockDataTools(tools []toolkit.Tool) []toolkit.Tool {
 	tools = append(tools, toolkit.Tool{
 		Type: "function",
 		Function: toolkit.ToolFunction{
+			Name:        "GetStockOrderFlowReport",
+			Description: "获取个股指定交易日的订单流分析报告（A股）：汇总主动买量/卖量、净主动量(Delta)、主动买占比、总成交额、成交笔数、大单买入额/卖出额/净买额、吸筹强度（大单净买额/成交额）、大单买卖笔数；按关键时段（集合竞价、开盘30分钟、上午中段、上午尾段、午后开盘、午后中段、尾盘30分钟）拆分净主动量、大单净买与成交额；并给出累计Delta峰值/谷值、大单净流入/流出最集中分钟及规则引擎信号解读。支持多只股票（stockCode 英文逗号分隔或 stockCodes 数组）。不传 date 默认当日（盘中为实时逐笔）；历史日期优先使用本地订单流缓存/历史逐笔。",
+			Parameters: &toolkit.FunctionParameters{
+				Type: "object",
+				Properties: map[string]any{
+					"stockCode": map[string]any{
+						"type":        "string",
+						"description": "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+					},
+					"stockCodes": toolSchemaStockCodes,
+					"date": map[string]any{
+						"type":        "string",
+						"description": "可选，交易日，格式 YYYY-MM-DD；不传默认当日。",
+					},
+				},
+				Required: []string{"stockCode"},
+			},
+		},
+	})
+
+	tools = append(tools, toolkit.Tool{
+		Type: "function",
+		Function: toolkit.ToolFunction{
 			Name:        "GetTdxAuctionDetail",
 			Description: "通过通达信接口获取个股集合竞价逐笔明细：时间、价格、已成交量、未成交量、买卖方向。A股走标准协议，港美股走MAC协议。集合竞价发生在开盘前（A股9:15-9:25）和收盘前（A股14:57-15:00），用于观察竞价期间的抢筹/抛压。非竞价时段可能无数据。",
 			Parameters: &toolkit.FunctionParameters{

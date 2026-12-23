@@ -145,11 +145,20 @@ func matchTemplateIDByContent(prompt, promptType string, minLen int) int {
 				}
 			}
 		} else {
-			sc := string([]rune(s)[:models.PromptSnapshotMaxLen])
-			cc := string([]rune(c)[:models.PromptSnapshotMaxLen])
-			matched = strings.HasPrefix(sc, cc)
+			// 快照已达 PromptSnapshotMaxLen：两侧都钳到同一 rune 窗口再比较。
+			// 注意模板内容本身可能短于该窗口（历史短模板），切片前必须按各自长度钳制。
+			sc := []rune(s)
+			if len(sc) > models.PromptSnapshotMaxLen {
+				sc = sc[:models.PromptSnapshotMaxLen]
+			}
+			cc := []rune(c)
+			if len(cc) > models.PromptSnapshotMaxLen {
+				cc = cc[:models.PromptSnapshotMaxLen]
+			}
+			sWin, cWin := string(sc), string(cc)
+			matched = strings.HasPrefix(sWin, cWin)
 			if !matched && promptType == promptTemplateTypeUser {
-				if i := strings.Index(sc, cc); i > 0 && unicode.IsSpace(rune(sc[i-1])) {
+				if i := strings.Index(sWin, cWin); i > 0 && unicode.IsSpace(rune(sWin[i-1])) {
 					matched = true
 				}
 			}

@@ -201,6 +201,17 @@ async function refreshEffectiveVip() {
   }
 }
 
+// 订单流日报菜单仅对 VIP2 及以上有效赞助用户可见
+function syncOrderFlowMenuVisibility() {
+  const visible = vipLevel.value >= 2
+  menuOptions.value.forEach((item) => {
+    if (item.key === 'orderFlowDaily') {
+      item.show = visible
+    }
+  })
+}
+watch(vipLevel, syncOrderFlowMenuVisibility)
+
 /**
  * VIP 过期提醒：本地赞助码已到期时弹应用内通知。
  * 仅对「已到期」提醒（未配置赞助码/校验失败等场景不打扰）；同一次过期只提醒一次，
@@ -751,6 +762,22 @@ const menuOptions = ref([
         ),
     key: 'klineAnalysis',
     icon: renderIcon(StatsChartOutline),
+  },
+  {
+    label: () =>
+        h(
+            RouterLink,
+            {
+              to: {name: 'orderFlowDaily'},
+              onClick: () => {
+                activeKey.value = 'orderFlowDaily'
+              },
+            },
+            {default: () => '订单流日报'}
+        ),
+    key: 'orderFlowDaily',
+    show: false,
+    icon: renderIcon(DocumentTextOutline),
   },
   {
     label: () =>
@@ -1517,6 +1544,7 @@ setTimeout(() => {
 
 onBeforeUnmount(() => {
   marketStatusTimer.stop()
+  window.removeEventListener('go-stock-vip-updated', refreshEffectiveVip)
   if (vipExpiryTimer) clearInterval(vipExpiryTimer)
   EventsOff("realtime_profit")
   EventsOff("loadingMsg")
@@ -1602,6 +1630,9 @@ onBeforeMount(() => {
 onMounted(() => {
   // 启动时异步同步一次赞助码到广场服务端（静默执行，不阻塞界面）
   syncSponsorOnStartup()
+  // 启动即校验 VIP 状态，控制「订单流日报」菜单可见性
+  refreshEffectiveVip()
+  window.addEventListener('go-stock-vip-updated', refreshEffectiveVip)
   updateMarketStatus()
   marketStatusTimer.start()
   GetConfig().then((res) => {

@@ -161,7 +161,7 @@ func runDeepAgents(ctx context.Context, stockAiAgent *StockAiAgent, messages []*
 		go autoSaveRecommendRecords(ctx, question, final)
 		SendFinancialFactCheck(ctx, ch, final)
 		archiveAnalysisReport(question, final, DeepAgents)
-		triggerPostTaskReflection(question, final, DeepAgents, deepAgentRootDir())
+		triggerPostTaskReflection(question, final, DeepAgents, deepAgentRootDir(), AgentTurnTraceFromContext(ctx).SuccessfulToolCallCount())
 		triggerPositiveReflection(question, final, DeepAgents, deepAgentRootDir())
 		if memoryService != nil {
 			if err := memoryService.AddUserMessage(question); err != nil {
@@ -368,7 +368,7 @@ func tryPlanExecute(ctx context.Context, stockAiAgent *StockAiAgent, messages []
 		go autoSaveRecommendRecords(ctx, question, final)
 		SendFinancialFactCheck(ctx, ch, final)
 		archiveAnalysisReport(question, final, PlanExecute)
-		triggerPostTaskReflection(question, final, PlanExecute, deepAgentRootDir())
+		triggerPostTaskReflection(question, final, PlanExecute, deepAgentRootDir(), AgentTurnTraceFromContext(ctx).SuccessfulToolCallCount())
 		triggerPositiveReflection(question, final, PlanExecute, deepAgentRootDir())
 		if memoryService != nil {
 			if err := memoryService.AddUserMessage(question); err != nil {

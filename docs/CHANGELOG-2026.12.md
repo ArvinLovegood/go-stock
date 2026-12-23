@@ -1,5 +1,20 @@
 # 文档更新变更日志（2026.12）
 
+## 2026.12.23 订单流日报与 v2026.12.23.1-release 文档更新
+
+- **涉及文件**：
+  - [README.md](../README.md)（更新 2026 年 12 月更新摘要；重大功能开发计划表新增「订单流日报与机会挖掘」）
+  - [docs/changelog/2026-12.md](./changelog/2026-12.md)（顶部新增 2026.12.23 版本条目）
+  - [docs/2026.12新功能介绍与使用说明.md](./2026.12新功能介绍与使用说明.md)（更新适用版本/日期；总览表新增订单流日报功能区；新增「订单流日报（VIP2 专属）」章节并顺延升级须知编号）
+  - [build-prod.bat](../build-prod.bat)（默认版本号更新为 `v2026.12.23.1-release`）
+- **覆盖的代码变更**（工作区未提交改动）：
+  - **订单流日报**：`app_orderflow_service.go`、`backend/agent/orderflow_daily_job.go`、`backend/models/models_orderflow_market.go`、`backend/db/orderflow_duck.go`、`backend/db/orderflow_shared.go`、`backend/data/tdx/tdx_orderflow.go`、`tdx_minute.go`、`tdx_client.go`、`frontend/src/components/OrderFlowDailyPanel.vue`、`frontend/src/router/router.js`、`app_system_service.go` 定时任务注册、相关 wailsjs 绑定
+  - **Agent 工具与 AI 能力**：`backend/agent/tools/*`（订单流日报/个股订单流、市场与资讯扩展、Bitget 合约工具、工具分组）、`backend/data/tdx/tdx_orderflow_agent_tool.go`、`tdx_agent_tools_v2.go`、`backend/data/tools/*`、`backend/agent/agent_self_evolution.go`、`user_profile_learner.go`、`long_term_memory.go`、`template_backtest.go` 等
+  - **VIP 菜单权限**：`frontend/src/App.vue`、`frontend/src/components/settings.vue`（订单流日报菜单仅 VIP2 及以上有效赞助可见）
+- **核对依据**：git 工作区实际 diff、`docs/changelog/2026-12.md` 与 `docs/2026.12新功能介绍与使用说明.md` 结构
+
+---
+
 ## 2026.12.17 README 瘦身：更新日志按月拆分
 
 - README 更新日志区块（约 350 行）整体拆分至 [docs/changelog/](./changelog/) 目录，按月一个文件（2025.01 - 2026.12 共 23 个月度文件），README 原位替换为月度索引表；README 从约 660 行减至约 338 行

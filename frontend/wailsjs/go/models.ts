@@ -7881,6 +7881,217 @@ export namespace models {
 		    return a;
 		}
 	}
+	export class OrderFlowDailyReportColumn {
+	    title: string;
+	    align: string;
+	    signed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OrderFlowDailyReportColumn(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.align = source["align"];
+	        this.signed = source["signed"];
+	    }
+	}
+	export class OrderFlowDailyReportTable {
+	    columns: OrderFlowDailyReportColumn[];
+	    rows: string[][];
+	
+	    static createFrom(source: any = {}) {
+	        return new OrderFlowDailyReportTable(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.columns = this.convertValues(source["columns"], OrderFlowDailyReportColumn);
+	        this.rows = source["rows"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class OrderFlowDailyReportSection {
+	    key: string;
+	    title: string;
+	    lines?: string[];
+	    table?: OrderFlowDailyReportTable;
+	
+	    static createFrom(source: any = {}) {
+	        return new OrderFlowDailyReportSection(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.title = source["title"];
+	        this.lines = source["lines"];
+	        this.table = this.convertValues(source["table"], OrderFlowDailyReportTable);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class OrderFlowDailyReport {
+	    tradeDate: string;
+	    title: string;
+	    boardLabel: string;
+	    complete: boolean;
+	    error?: string;
+	    notes: string[];
+	    sections: OrderFlowDailyReportSection[];
+	    footer: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OrderFlowDailyReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tradeDate = source["tradeDate"];
+	        this.title = source["title"];
+	        this.boardLabel = source["boardLabel"];
+	        this.complete = source["complete"];
+	        this.error = source["error"];
+	        this.notes = source["notes"];
+	        this.sections = this.convertValues(source["sections"], OrderFlowDailyReportSection);
+	        this.footer = source["footer"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	
+	export class OrderFlowDateInfo {
+	    date: string;
+	    complete: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OrderFlowDateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.date = source["date"];
+	        this.complete = source["complete"];
+	    }
+	}
+	export class OrderFlowJobStatus {
+	    running: boolean;
+	    phase: string;
+	    tradeDate: string;
+	    total: number;
+	    collected: number;
+	    skipped: number;
+	    saved: number;
+	    message: string;
+	    elapsedSec: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new OrderFlowJobStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.running = source["running"];
+	        this.phase = source["phase"];
+	        this.tradeDate = source["tradeDate"];
+	        this.total = source["total"];
+	        this.collected = source["collected"];
+	        this.skipped = source["skipped"];
+	        this.saved = source["saved"];
+	        this.message = source["message"];
+	        this.elapsedSec = source["elapsedSec"];
+	    }
+	}
+	export class OrderFlowMarketDaily {
+	    tradeDate: string;
+	    stockCode: string;
+	    stockName: string;
+	    buyVol: number;
+	    sellVol: number;
+	    deltaVol: number;
+	    totalAmount: number;
+	    bigBuyAmount: number;
+	    bigSellAmount: number;
+	    bigNetAmount: number;
+	    bigNetRatio: number;
+	    bigBuyCount: number;
+	    bigSellCount: number;
+	    tickCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new OrderFlowMarketDaily(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tradeDate = source["tradeDate"];
+	        this.stockCode = source["stockCode"];
+	        this.stockName = source["stockName"];
+	        this.buyVol = source["buyVol"];
+	        this.sellVol = source["sellVol"];
+	        this.deltaVol = source["deltaVol"];
+	        this.totalAmount = source["totalAmount"];
+	        this.bigBuyAmount = source["bigBuyAmount"];
+	        this.bigSellAmount = source["bigSellAmount"];
+	        this.bigNetAmount = source["bigNetAmount"];
+	        this.bigNetRatio = source["bigNetRatio"];
+	        this.bigBuyCount = source["bigBuyCount"];
+	        this.bigSellCount = source["bigSellCount"];
+	        this.tickCount = source["tickCount"];
+	    }
+	}
 	export class Prompt {
 	    ID: number;
 	    name: string;

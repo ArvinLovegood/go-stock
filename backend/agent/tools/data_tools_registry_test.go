@@ -16,11 +16,11 @@ import (
 // （或有人新增工具忘了归位）。有意增删工具时请同步更新这里的数字。
 var expectedGroupCounts = map[string]int{
 	"base":           13,
-	"stock_analysis": 31,
-	"market":         26,
+	"stock_analysis": 37,
+	"market":         32,
 	"screening":      16, // 含 5 个常驻白名单入口工具（FilterStocks 等）
 	"money_flow":     9,
-	"news_research":  30,
+	"news_research":  31,
 	"ai_analysis":    5,
 	"operations":     30,
 	"f10":            12,

@@ -20,8 +20,14 @@ import (
 	stockapi "go-stock/backend/data/stock"
 	tdxapi "go-stock/backend/data/tdx"
 	toolsapi "go-stock/backend/data/tools"
+	"go-stock/backend/db"
+	"go-stock/backend/models"
 	"go-stock/backend/util"
 )
+
+// OrderFlowDailyReportProvider 由 agent 包在 init 时注入订单流日报实时计算函数
+// （agent 依赖 tools，反向 import 会形成循环依赖，因此采用回调注入）。
+var OrderFlowDailyReportProvider func(tradeDate string, boards []string) *models.OrderFlowDailyReport
 
 // getStockAnalysisTools 返回个股分析组：实时行情、K 线与分时、竞价、财务、股东、两融、概念。
 //
@@ -1120,6 +1126,333 @@ func getStockAnalysisTools() []tool.BaseTool {
 				return fmt.Sprintf("%s：获取所属板块信息失败或无数据", stockCode), nil
 			}
 			return util.MarkdownTableWithTitle(stockCode+" 所属板块（通达信MAC）", *items), nil
+		},
+	))
+
+	// GetOrderFlowHeatmap - 订单流时段热力图统计（本地缓存，零行情请求）：
+	// 与 K 线弹窗「订单流时段热力图」同口径，复用数据层 OrderFlowHeatmapMarkdown。
+	tools = append(tools, NewDataToolWrapper(
+		"GetOrderFlowHeatmap",
+		"获取个股订单流时段热力图统计（本地缓存，零行情请求，毫秒级返回）：最近N个交易日的「30分钟时段 × 净Delta」矩阵。连续竞价列=该时段主动买量−主动卖量（手），正值净买入、负值净卖出，用于识别主力习惯出没时段（开盘30分钟攻防、午后发力、尾盘偷袭等）；09:25开盘与15:00收盘两列为集合竞价撮合成交额（无主动方向）；另含当日净量与当日大单净额。数据来自本地持久化缓存，若该股无缓存请提示用户先在K线图弹窗展开「订单流」窗格加载。",
+		map[string]*schema.ParameterInfo{
+			"stockCode": {
+				Type:     "string",
+				Desc:     "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+				Required: true,
+			},
+			"days": {
+				Type:     "integer",
+				Desc:     "可选，返回的交易日数，默认 10，最大 30。",
+				Required: false,
+			},
+			"stockCodes": {
+				Type:     "array",
+				Desc:     "可选，多只股票代码列表",
+				Required: false,
+				ElemInfo: &schema.ParameterInfo{Type: "string"},
+			},
+		},
+		func(args string) (string, error) {
+			codes := parseStockCodesFromArgs(args, "stockCode")
+			if len(codes) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			days := int(gjson.Get(args, "days").Int())
+			var results []string
+			for _, code := range codes {
+				if code == "" {
+					continue
+				}
+				results = append(results, tdxapi.OrderFlowHeatmapMarkdown(code, days))
+			}
+			if len(results) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			return strings.Join(results, "\n\n"), nil
+		},
+	))
+
+	// GetOrderFlowDailyReport - 全市场订单流日报（机会挖掘报告）：
+	// 与前端「订单流日报 → 机会挖掘报告」同口径，直接复用 agent.BuildOrderFlowDailyReportForDate 实时计算。
+	tools = append(tools, NewDataToolWrapper(
+		"GetOrderFlowDailyReport",
+		"获取A股全市场订单流日报（机会挖掘报告，基于本地 DuckDB 逐笔聚合数据实时计算）：包含整体大单情绪（大单净买合计、净买方/净卖方家数、净买占比）、板块资金排行（主板/创业板/科创板/北交所横截面：净买额、净买占比、大单净买/成交额、成交额）、主力大单净买 TOP20、隐蔽吸筹强度 TOP15（大单净买额/成交额占比 ≥8% 且当日成交额 ≥3000万）、对倒嫌疑标记（大单双向活跃但净买额接近0，含大单参与度/双向均衡度，并在主要榜单中标注）、连续 3/5 日大单净买为正（趋势吸筹，已积累≥5日时展示连续5日，否则回退连续3日并提示）、主力大单净卖 TOP10（出货预警）、资金信号变化（首次由负转正/连续吸筹中断）、大单与主动盘方向背离检测，以及 TOP20 榜单日环比（较昨日排名、新进/掉出）与信号延续率。数据口径为通达信逐笔主动买卖聚合，大单阈值按个股近 20 个交易日平均单笔成交额×2 动态计算。支持指定交易日和板块过滤；不传 date 时默认返回最近一个有数据的交易日。注意：若报告提示「数据尚未完整落库」，说明该日采集仍在进行或曾中断，结果仅基于库内已有数据。",
+		map[string]*schema.ParameterInfo{
+			"date": {
+				Type:     "string",
+				Desc:     "可选，交易日，格式 YYYY-MM-DD；不传默认最近一个有数据的交易日。",
+				Required: false,
+			},
+			"boards": {
+				Type:     "array",
+				Desc:     "可选，板块过滤：主板 / 创业板 / 科创板 / 北交所；不传或传全部表示全市场。",
+				Required: false,
+				ElemInfo: &schema.ParameterInfo{Type: "string"},
+			},
+			"board": {
+				Type:     "string",
+				Desc:     "可选，单个板块名或逗号分隔的多个板块名（主板/创业板/科创板/北交所），与 boards 二选一。",
+				Required: false,
+			},
+		},
+		func(args string) (string, error) {
+			if OrderFlowDailyReportProvider == nil {
+				return "订单流日报能力尚未初始化，请确认后端已启动最新版本", nil
+			}
+			tradeDate := strings.TrimSpace(gjson.Get(args, "date").String())
+			if tradeDate == "" {
+				if dates, err := db.ListOrderFlowDataDates(); err == nil && len(dates) > 0 {
+					tradeDate = dates[0]
+				} else {
+					tradeDate = time.Now().Format("2006-01-02")
+				}
+			}
+			if _, err := time.Parse("2006-01-02", tradeDate); err != nil {
+				return fmt.Sprintf("日期格式非法：%q（期望 YYYY-MM-DD）", tradeDate), nil
+			}
+			validBoards := map[string]bool{"主板": true, "创业板": true, "科创板": true, "北交所": true}
+			var boards []string
+			addBoard := func(s string) error {
+				s = strings.TrimSpace(s)
+				if s == "" {
+					return nil
+				}
+				for _, part := range strings.FieldsFunc(s, func(r rune) bool {
+					return r == ',' || r == '，' || r == '、' || r == ' ' || r == ';' || r == '；'
+				}) {
+					part = strings.TrimSpace(part)
+					if part == "" {
+						continue
+					}
+					if !validBoards[part] {
+						return fmt.Errorf("不支持的板块 %q，可选：主板/创业板/科创板/北交所", part)
+					}
+					boards = append(boards, part)
+				}
+				return nil
+			}
+			for _, v := range gjson.Get(args, "boards").Array() {
+				if err := addBoard(v.String()); err != nil {
+					return err.Error(), nil
+				}
+			}
+			if err := addBoard(gjson.Get(args, "board").String()); err != nil {
+				return err.Error(), nil
+			}
+			report := OrderFlowDailyReportProvider(tradeDate, boards)
+			if report == nil {
+				return fmt.Sprintf("%s 暂无订单流日报数据：该交易日尚未采集，或采集尚未落库任何数据。可先等待盘后采集/盘中滚动采集完成，或换其它日期查询。", tradeDate), nil
+			}
+			if report.Error != "" {
+				return fmt.Sprintf("订单流日报计算失败（%s）：%s", tradeDate, report.Error), nil
+			}
+			var sb strings.Builder
+			sb.WriteString("# " + report.Title + "\n\n")
+			if !report.Complete {
+				sb.WriteString("> 注意：该交易日数据尚未完整落库，以下结果基于库内已有数据实时计算，仅供参考。\n\n")
+			}
+			for _, n := range report.Notes {
+				sb.WriteString("> " + n + "\n")
+			}
+			if len(report.Notes) > 0 {
+				sb.WriteString("\n")
+			}
+			for _, sec := range report.Sections {
+				sb.WriteString("## " + sec.Title + "\n\n")
+				for _, line := range sec.Lines {
+					sb.WriteString("- " + line + "\n")
+				}
+				if len(sec.Lines) > 0 {
+					sb.WriteString("\n")
+				}
+				if sec.Table != nil && len(sec.Table.Columns) > 0 {
+					headers := make([]string, 0, len(sec.Table.Columns))
+					aligns := make([]string, 0, len(sec.Table.Columns))
+					for _, c := range sec.Table.Columns {
+						headers = append(headers, strings.ReplaceAll(c.Title, "|", "\\|"))
+						if c.Align == "right" {
+							aligns = append(aligns, "---:")
+						} else {
+							aligns = append(aligns, "---")
+						}
+					}
+					sb.WriteString("| " + strings.Join(headers, " | ") + " |\n")
+					sb.WriteString("| " + strings.Join(aligns, " | ") + " |\n")
+					for _, row := range sec.Table.Rows {
+						cells := make([]string, 0, len(row))
+						for _, cell := range row {
+							cells = append(cells, strings.ReplaceAll(cell, "|", "\\|"))
+						}
+						sb.WriteString("| " + strings.Join(cells, " | ") + " |\n")
+					}
+					sb.WriteString("\n")
+				}
+			}
+			if report.Footer != "" {
+				sb.WriteString("---\n\n" + report.Footer + "\n")
+			}
+			return sb.String(), nil
+		},
+	))
+
+	// GetStockOrderFlowReport - 个股订单流报告（单股指定交易日资金流细粒度分析）
+	tools = append(tools, NewDataToolWrapper(
+		"GetStockOrderFlowReport",
+		"获取个股指定交易日的订单流分析报告（A股）：汇总当日主动买量/卖量、净主动量(Delta)、主动买占比、总成交额、成交笔数、大单买入额/卖出额/净买额、吸筹强度（大单净买额/成交额）、大单买卖笔数；按关键时段（集合竞价、开盘30分钟、上午中段、上午尾段、午后开盘、午后中段、尾盘30分钟）拆分净主动量、大单净买与成交额；并给出累计Delta峰值/谷值、大单净流入/流出最集中分钟及规则引擎信号解读。支持多只股票（stockCode 英文逗号分隔或 stockCodes 数组）。不传 date 默认当日（盘中为实时逐笔）；历史日期优先使用本地订单流缓存/历史逐笔。适合对个股主力资金流做细粒度分析，与全市场 GetOrderFlowDailyReport 互补。",
+		map[string]*schema.ParameterInfo{
+			"stockCode": {
+				Type:     "string",
+				Desc:     "股票代码，如：600519.SH。多只时可用英文逗号分隔。",
+				Required: true,
+			},
+			"stockCodes": {
+				Type:     "array",
+				Desc:     "可选，多只股票代码列表",
+				Required: false,
+				ElemInfo: &schema.ParameterInfo{Type: "string"},
+			},
+			"date": {
+				Type:     "string",
+				Desc:     "可选，交易日，格式 YYYY-MM-DD；不传默认当日（盘中为实时逐笔聚合）。",
+				Required: false,
+			},
+		},
+		func(args string) (string, error) {
+			codes := parseStockCodesFromArgs(args, "stockCode")
+			if len(codes) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空，请传入股票代码（如 600519.SH）。", nil
+			}
+			date := strings.TrimSpace(gjson.Get(args, "date").String())
+			if date != "" {
+				if _, err := time.Parse("2006-01-02", date); err != nil {
+					return fmt.Sprintf("日期格式非法：%q（期望 YYYY-MM-DD）", date), nil
+				}
+			}
+			results := make([]string, 0, len(codes))
+			for _, code := range codes {
+				if strings.TrimSpace(code) == "" {
+					continue
+				}
+				results = append(results, tdxapi.StockOrderFlowReportMarkdown(code, date))
+			}
+			if len(results) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空，请传入股票代码（如 600519.SH）。", nil
+			}
+			return strings.Join(results, "\n\n---\n\n"), nil
+		},
+	))
+
+	// GetMACDeepQuote - MAC 深度盘口/资金/指标摘要，复用数据层 MACDeepQuoteSection
+	tools = append(tools, NewDataToolWrapper(
+		"GetMACDeepQuote",
+		"通过通达信MAC接口获取个股深度盘口与资金指标摘要：现价、涨跌幅、近日指标提示（MACD/KDJ金叉死叉、多头/空头排列、放量上攻、价量齐升等中文信号，多头✅空头⚠️标注）、封板状态（一字板/T字板/炸板/回封板等）、DDX/DDY/DDZ大单动向、5分钟/3日/5日/10日主力净额与主买净额、活跃度、连续上涨天数、年内涨停天数、量涨速、亮点数、股息率。用于盘中快速判断个股资金面与近期信号强度。字段缺失时显示'无数据'。支持一次查询多只。",
+		map[string]*schema.ParameterInfo{
+			"stockCode": {
+				Type:     "string",
+				Desc:     "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+				Required: true,
+			},
+			"stockCodes": {
+				Type:     "array",
+				Desc:     "可选，多只股票代码列表",
+				Required: false,
+				ElemInfo: &schema.ParameterInfo{Type: "string"},
+			},
+		},
+		func(args string) (string, error) {
+			codes := parseStockCodesFromArgs(args, "stockCode")
+			if len(codes) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			var results []string
+			for _, code := range codes {
+				if code == "" {
+					continue
+				}
+				results = append(results, tdxapi.MACDeepQuoteSection(code))
+			}
+			if len(results) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			return strings.Join(results, "\n\n"), nil
+		},
+	))
+
+	// GetTdxVolumeProfile - 价位成交量分布（筹码/成本密集区），复用数据层 TdxVolumeProfileSection
+	tools = append(tools, NewDataToolWrapper(
+		"GetTdxVolumeProfile",
+		"通过通达信接口获取个股成交分布（价位成交量分布）：各价位档位的总成交量、主买量、主卖量与占比，并标注最大量密集价位（筹码/成本密集区），同时返回最新价、今开、最高、最低、昨收等盘口快照。用于判断支撑位、压力位与主力成本区。支持一次查询多只。",
+		map[string]*schema.ParameterInfo{
+			"stockCode": {
+				Type:     "string",
+				Desc:     "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+				Required: true,
+			},
+			"stockCodes": {
+				Type:     "array",
+				Desc:     "可选，多只股票代码列表",
+				Required: false,
+				ElemInfo: &schema.ParameterInfo{Type: "string"},
+			},
+		},
+		func(args string) (string, error) {
+			codes := parseStockCodesFromArgs(args, "stockCode")
+			if len(codes) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			var results []string
+			for _, code := range codes {
+				if code == "" {
+					continue
+				}
+				results = append(results, tdxapi.TdxVolumeProfileSection(code))
+			}
+			if len(results) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			return strings.Join(results, "\n\n"), nil
+		},
+	))
+
+	// GetTdxAuctionDetail - 集合竞价逐笔明细（A股标准协议/港美股MAC协议），复用数据层 TdxAuctionDetailSection
+	tools = append(tools, NewDataToolWrapper(
+		"GetTdxAuctionDetail",
+		"通过通达信接口获取个股集合竞价逐笔明细：时间、价格、已成交量、未成交量、买卖方向。A股走标准协议，港美股走MAC协议。集合竞价发生在开盘前（A股9:15-9:25）和收盘前（A股14:57-15:00），用于观察竞价期间的抢筹/抛压。非竞价时段可能无数据。",
+		map[string]*schema.ParameterInfo{
+			"stockCode": {
+				Type:     "string",
+				Desc:     "股票代码,如：600519.SH。多只时可用英文逗号分隔。",
+				Required: true,
+			},
+			"count": {
+				Type:     "integer",
+				Desc:     "可选，返回的竞价明细条数，默认 30，最大 500。",
+				Required: false,
+			},
+			"stockCodes": {
+				Type:     "array",
+				Desc:     "可选，多只股票代码列表",
+				Required: false,
+				ElemInfo: &schema.ParameterInfo{Type: "string"},
+			},
+		},
+		func(args string) (string, error) {
+			codes := parseStockCodesFromArgs(args, "stockCode")
+			if len(codes) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			count := int(gjson.Get(args, "count").Int())
+			var results []string
+			for _, code := range codes {
+				if code == "" {
+					continue
+				}
+				results = append(results, tdxapi.TdxAuctionDetailSection(code, count))
+			}
+			if len(results) == 0 {
+				return "参数 stockCode 或 stockCodes 不能为空", nil
+			}
+			return strings.Join(results, "\n\n"), nil
 		},
 	))
 

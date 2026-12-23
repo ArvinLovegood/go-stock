@@ -16,9 +16,9 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-// Bitget 美股永续合约的 AI 工具 handler。
-// 复用 tool_kline.go / tool_binance_futures.go 的通用写法：
-// gjson 解析参数 → ctx.Ch 推进度 → JSONToMarkdownTable 组装 → AppendToolMessages。
+// Bitget 美股永续合约的 AI 工具。
+// 三个导出 Markdown 函数供数据层 OpenAI 工具与 agent 层 eino 工具共用同一份口径
+// （参数钳制/符号解析/无数据提示），handler 与 agent 包装只做参数转发。
 
 func bitgetToolProgress(ctx *toolkit.ToolContext, funcArguments string, tip string) {
 	ctx.Ch <- map[string]any{
@@ -40,26 +40,22 @@ func bitgetItemToMarkdown(items []map[string]any) (string, error) {
 	return stockdata.JSONToMarkdownTable(jsonData)
 }
 
-// bitgetResolveOrError 解析合约标识，失败时直接回写错误信息。ok=false 表示已处理完毕。
-func bitgetResolveOrError(ctx *toolkit.ToolContext, funcArguments string, symbol string) (string, bool) {
+// bitgetResolveSymbol 解析合约标识；symbol 为空或未命中时返回引导/提示文本，ok=false。
+func bitgetResolveSymbol(symbol string) (string, string, bool) {
 	if strings.TrimSpace(symbol) == "" {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-			ctx.CurrentCallID, ctx.FuncName, funcArguments, "参数 symbol 不能为空，请传入合约标识（如 aapl、苹果、aapl/usdt、bt:aaplusdt）。")
-		return "", false
+		return "", "参数 symbol 不能为空，请传入合约标识（如 aapl、苹果、aapl/usdt、bt:aaplusdt）。", false
 	}
 	resolved, ok := ResolveBitgetSymbol(symbol)
 	if !ok {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-			ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			fmt.Sprintf("%s：未在 Bitget 美股永续合约中找到该品种，请确认标的是美股（如 aapl、tsla、nvda）。注意 Bitget 美股永续不含加密币与贵金属代币。", symbol))
-		return "", false
+		return "", fmt.Sprintf("%s：未在 Bitget 美股永续合约中找到该品种，请确认标的是美股（如 aapl、tsla、nvda）。注意 Bitget 美股永续不含加密币与贵金属代币。", symbol), false
 	}
-	return resolved, true
+	return resolved, "", true
 }
 
 // ===== GetBitgetFuturesMarket =====
 
-func handleGetBitgetFuturesMarket(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.ToolContext) error {
+// BitgetFuturesMarketMarkdown 美股永续合约行情榜单 Markdown；sort/limit/symbols 从 args 提取。
+func BitgetFuturesMarketMarkdown(funcArguments string) string {
 	sortBy := strings.ToLower(strings.TrimSpace(gjson.Get(funcArguments, "sort").String()))
 	if sortBy == "" {
 		sortBy = "percent"
@@ -72,8 +68,6 @@ func handleGetBitgetFuturesMarket(o *stockdata.OpenAi, funcArguments string, ctx
 		limit = 100
 	}
 	symbols := strings.TrimSpace(gjson.Get(funcArguments, "symbols").String())
-
-	bitgetToolProgress(ctx, funcArguments, "获取 Bitget 美股永续合约行情")
 
 	api := NewBitgetFuturesApi()
 
@@ -95,10 +89,7 @@ func handleGetBitgetFuturesMarket(o *stockdata.OpenAi, funcArguments string, ctx
 	}
 
 	if len(rows) == 0 {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-			ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			"未获取到美股永续合约行情数据。若在国内网络环境，请检查设置中的「合约代理」配置。")
-		return nil
+		return "未获取到美股永续合约行情数据。若在国内网络环境，请检查设置中的「合约代理」配置。"
 	}
 
 	items := make([]map[string]any, 0, len(rows))
@@ -117,9 +108,7 @@ func handleGetBitgetFuturesMarket(o *stockdata.OpenAi, funcArguments string, ctx
 
 	table, err := bitgetItemToMarkdown(items)
 	if err != nil {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-			ctx.CurrentCallID, ctx.FuncName, funcArguments, "行情数据格式化失败："+err.Error())
-		return nil
+		return "行情数据格式化失败：" + err.Error()
 	}
 
 	title := "Bitget 美股永续合约行情"
@@ -131,10 +120,7 @@ func handleGetBitgetFuturesMarket(o *stockdata.OpenAi, funcArguments string, ctx
 	default:
 		title += "（按24h涨跌幅）"
 	}
-	res := fmt.Sprintf("\r\n ### %s（共 %d 条）：\r\n%s\r\n", title, len(items), table)
-	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-		ctx.CurrentCallID, ctx.FuncName, funcArguments, res)
-	return nil
+	return fmt.Sprintf("\r\n ### %s（共 %d 条）：\r\n%s\r\n", title, len(items), table)
 }
 
 func bitgetSortTickers(list []stockdata.BitgetTicker, sortBy string, limit int) []stockdata.BitgetTicker {
@@ -162,11 +148,11 @@ func bitgetSortTickers(list []stockdata.BitgetTicker, sortBy string, limit int) 
 
 // ===== GetBitgetFuturesKLine =====
 
-func handleGetBitgetFuturesKLine(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.ToolContext) error {
-	symbol := gjson.Get(funcArguments, "symbol").String()
-	resolved, ok := bitgetResolveOrError(ctx, funcArguments, symbol)
+// BitgetFuturesKLineMarkdown 美股永续合约 K 线 Markdown；symbol/interval/limit 从 args 提取。
+func BitgetFuturesKLineMarkdown(funcArguments string) string {
+	resolved, errMsg, ok := bitgetResolveSymbol(gjson.Get(funcArguments, "symbol").String())
 	if !ok {
-		return nil
+		return errMsg
 	}
 	kLineType := gjson.Get(funcArguments, "interval").String()
 	if strings.TrimSpace(kLineType) == "" {
@@ -180,16 +166,11 @@ func handleGetBitgetFuturesKLine(o *stockdata.OpenAi, funcArguments string, ctx 
 		limit = 1000
 	}
 
-	bitgetToolProgress(ctx, funcArguments, "获取 Bitget 美股永续合约K线")
-
 	kType := toolsapi.NormalizeKLineType(kLineType)
 	interval := bitgetIntervalFromKlt(kType)
 	data := NewBitgetFuturesApi().GetKLine(resolved, kType, limit, "")
 	if data == nil || len(*data) == 0 {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-			ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			BitgetSymbolName(resolved)+"：未获取到 K 线数据。若在国内网络环境，请检查设置中的「合约代理」配置。")
-		return nil
+		return BitgetSymbolName(resolved) + "：未获取到 K 线数据。若在国内网络环境，请检查设置中的「合约代理」配置。"
 	}
 
 	items := make([]map[string]any, 0, len(*data))
@@ -208,36 +189,26 @@ func handleGetBitgetFuturesKLine(o *stockdata.OpenAi, funcArguments string, ctx 
 
 	table, err := bitgetItemToMarkdown(items)
 	if err != nil {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-			ctx.CurrentCallID, ctx.FuncName, funcArguments, "K 线数据格式化失败："+err.Error())
-		return nil
+		return "K 线数据格式化失败：" + err.Error()
 	}
 
 	axisNote := "（时间轴为 UTC+8，Bitget 日K以 UTC 00:00 为界）"
 	title := fmt.Sprintf("%s %s [%s] K线数据%s", BitgetSymbolName(resolved), convertor.ToString(len(items)), interval, axisNote)
-	res := fmt.Sprintf("\r\n ### %s：\r\n%s\r\n", title, table)
-	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-		ctx.CurrentCallID, ctx.FuncName, funcArguments, res)
-	return nil
+	return fmt.Sprintf("\r\n ### %s：\r\n%s\r\n", title, table)
 }
 
 // ===== GetBitgetFuturesDerivatives =====
 
-func handleGetBitgetFuturesDerivatives(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.ToolContext) error {
-	symbol := gjson.Get(funcArguments, "symbol").String()
-	resolved, ok := bitgetResolveOrError(ctx, funcArguments, symbol)
+// BitgetFuturesDerivativesMarkdown 美股永续合约衍生指标 Markdown；symbol 从 args 提取。
+func BitgetFuturesDerivativesMarkdown(funcArguments string) string {
+	resolved, errMsg, ok := bitgetResolveSymbol(gjson.Get(funcArguments, "symbol").String())
 	if !ok {
-		return nil
+		return errMsg
 	}
-
-	bitgetToolProgress(ctx, funcArguments, "获取 Bitget 美股永续合约衍生指标")
 
 	bundle := NewBitgetFuturesApi().GetDerivatives(resolved)
 	if bundle == nil {
-		toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-			ctx.CurrentCallID, ctx.FuncName, funcArguments,
-			BitgetSymbolName(resolved)+"：未获取到衍生指标数据。若在国内网络环境，请检查设置中的「合约代理」配置。")
-		return nil
+		return BitgetSymbolName(resolved) + "：未获取到衍生指标数据。若在国内网络环境，请检查设置中的「合约代理」配置。"
 	}
 
 	var sb strings.Builder
@@ -273,8 +244,34 @@ func handleGetBitgetFuturesDerivatives(o *stockdata.OpenAi, funcArguments string
 	sb.WriteString(fmt.Sprintf("- 当前 OI：%s（名义价值约 %s USDT）\r\n",
 		convertor.ToString(bundle.OpenInterest), convertor.ToString(round2(bundle.OpenInterestUSD))))
 	sb.WriteString("- 说明：Bitget 未提供 OI 历史端点，只能取当前值；亦不提供多空持仓比。\r\n")
+	return sb.String()
+}
 
+// ===== 数据层 OpenAI 工具 handler（复用上方 Markdown 函数） =====
+
+func handleGetBitgetFuturesMarket(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.ToolContext) error {
+	stockdata.SendToolCallLog(ctx, "GetBitgetFuturesMarket", funcArguments)
+	bitgetToolProgress(ctx, funcArguments, "获取 Bitget 美股永续合约行情")
+	res := BitgetFuturesMarketMarkdown(funcArguments)
 	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
-		ctx.CurrentCallID, ctx.FuncName, funcArguments, sb.String())
+		ctx.CurrentCallID, ctx.FuncName, funcArguments, res)
+	return nil
+}
+
+func handleGetBitgetFuturesKLine(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.ToolContext) error {
+	stockdata.SendToolCallLog(ctx, "GetBitgetFuturesKLine", funcArguments)
+	bitgetToolProgress(ctx, funcArguments, "获取 Bitget 美股永续合约K线")
+	res := BitgetFuturesKLineMarkdown(funcArguments)
+	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
+		ctx.CurrentCallID, ctx.FuncName, funcArguments, res)
+	return nil
+}
+
+func handleGetBitgetFuturesDerivatives(o *stockdata.OpenAi, funcArguments string, ctx *toolkit.ToolContext) error {
+	stockdata.SendToolCallLog(ctx, "GetBitgetFuturesDerivatives", funcArguments)
+	bitgetToolProgress(ctx, funcArguments, "获取 Bitget 美股永续合约衍生指标")
+	res := BitgetFuturesDerivativesMarkdown(funcArguments)
+	toolkit.AppendToolMessages(ctx.Messages, ctx.CurrentAIContent.String(), ctx.ReasoningContentText.String(),
+		ctx.CurrentCallID, ctx.FuncName, funcArguments, res)
 	return nil
 }

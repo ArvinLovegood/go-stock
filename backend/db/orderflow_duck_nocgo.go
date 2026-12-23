@@ -32,6 +32,11 @@ func DeleteOrderFlowTransactionCache(stockCode, tradeDate string) error {
 	return errDuckDBUnavailable
 }
 
+// GetOrderFlowMarketDailyByStock 存根平台无 DuckDB 日报数据。
+func GetOrderFlowMarketDailyByStock(tradeDate, stockCode string) (*models.OrderFlowMarketDaily, error) {
+	return nil, nil
+}
+
 // HasOrderFlowTransactionCache 存根平台永远返回 false：历史日期缓存命中判断
 // 直接走 SQLite meta / 网络重拉，行为与引入 DuckDB 之前一致。
 func HasOrderFlowTransactionCache(stockCode, tradeDate string) bool {
@@ -56,6 +61,68 @@ func SaveOrderFlowPriceDistCache(stockCode, tradeDate string, items []models.Sto
 
 func GetOrderFlowPriceDistCache(stockCode, tradeDate string) ([]models.StockOrderFlowPriceDist, *models.StockOrderFlowPriceDistMeta, error) {
 	return nil, nil, nil
+}
+
+// ===== 全市场订单流日报存根（nocgo 平台无 DuckDB，盘后任务自动降级）=====
+
+func SaveOrderFlowMarketDaily(tradeDate string, rows []models.OrderFlowMarketDaily) error {
+	return errDuckDBUnavailable
+}
+
+func StartOrderFlowDailyWrite(tradeDate string) error {
+	return errDuckDBUnavailable
+}
+
+func LoadOrderFlowDailyStockCodes(tradeDate string) (map[string]struct{}, error) {
+	return nil, errDuckDBUnavailable
+}
+
+func AppendOrderFlowDailyRows(tradeDate string, rows []models.OrderFlowMarketDaily, stage string) error {
+	return errDuckDBUnavailable
+}
+
+func CompleteOrderFlowDailyWrite(tradeDate string, rowCount int, scope string) error {
+	return errDuckDBUnavailable
+}
+
+func HasOrderFlowMarketDailyComplete(tradeDate string) bool {
+	return false
+}
+
+func HasOrderFlowMarketDailyCompleteForBoards(tradeDate string, boards []string) bool {
+	return false
+}
+
+func GetOrderFlowDailySaveProgress() int64 {
+	return 0
+}
+
+func LoadOrderFlowMarketDaily(tradeDate string) ([]models.OrderFlowMarketDaily, error) {
+	return nil, errDuckDBUnavailable
+}
+
+func ListOrderFlowDataDatesWithStatus() ([]models.OrderFlowDateInfo, error) {
+	return nil, errDuckDBUnavailable
+}
+
+func QueryOrderFlowBigNetTop(tradeDate string, minAmount float64, limit int) ([]models.OrderFlowMarketDaily, error) {
+	return nil, errDuckDBUnavailable
+}
+
+func QueryOrderFlowAbsorbTop(tradeDate string, minAmount float64, minRatio float64, limit int) ([]models.OrderFlowMarketDaily, error) {
+	return nil, errDuckDBUnavailable
+}
+
+func QueryOrderFlowConsecutiveNetBuy(beforeDate string, days int, minDailyAmount float64, limit int) ([]models.ConsecutiveNetBuyRow, error) {
+	return nil, errDuckDBUnavailable
+}
+
+func QueryOrderFlowMarketSentiment(tradeDate string) (float64, int, int, int, error) {
+	return 0, 0, 0, 0, errDuckDBUnavailable
+}
+
+func ListOrderFlowDataDates() ([]string, error) {
+	return nil, errDuckDBUnavailable
 }
 
 // ClearExpiredOrderFlowTransactionCache/CheckpointOrderFlowDB 返回 nil：

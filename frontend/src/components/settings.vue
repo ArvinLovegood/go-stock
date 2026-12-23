@@ -934,6 +934,8 @@ async function saveConfig() {
   }
   message.success(res)
   EventsEmit("updateSettings", config)
+  // 通知主界面刷新 VIP 状态（控制订单流日报等 VIP 专属菜单可见性）
+  window.dispatchEvent(new CustomEvent('go-stock-vip-updated'))
 
   if (!config.sponsorCode?.trim()) return
   try {

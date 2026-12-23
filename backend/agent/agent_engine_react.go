@@ -219,7 +219,7 @@ func runReact(ctx context.Context, stockAiAgent *StockAiAgent, messages []*schem
 			go autoSaveRecommendRecords(ctx, question, final)
 			SendFinancialFactCheck(ctx, ch, final)
 			archiveAnalysisReport(question, final, React)
-			triggerPostTaskReflection(question, final, React, deepAgentRootDir())
+			triggerPostTaskReflection(question, final, React, deepAgentRootDir(), AgentTurnTraceFromContext(ctx).SuccessfulToolCallCount())
 			triggerPositiveReflection(question, final, React, deepAgentRootDir())
 			if memoryService != nil {
 				if err := memoryService.AddUserMessage(question); err != nil {
