@@ -25,7 +25,7 @@ import { GetStockKLineWithFallback } from '../../../wailsjs/go/main/StockService
 import { IsHKTradingTime, IsTradingTime, IsUSTradingTime } from '../../../wailsjs/go/main/MarketService'
 import { GetOKXPositionListEnv } from '../../../wailsjs/go/main/TradeService'
 import { ClearSignalRecords, GetSignalRecordPage, GetSignalStats, GetSignalScanInterval, SetSignalScanInterval, NotifySignal, SaveSignalRecords } from '../../../wailsjs/go/main/MonitorService'
-import { buySellPointsValues, temaTurnPointsValues, hullTurnPointsValues, BUY_SELL_MAX_SCORE, BUY_SELL_ROUTES } from './calc'
+import { buySellPointsValues, smaValues, temaTurnPointsValues, hullTurnPointsValues, BUY_SELL_MAX_SCORE, BUY_SELL_ROUTES } from './calc'
 import { runOkxTrendScan, scanOneTrend } from './okxTrendScanner'
 import { extractOHLCV } from './bars'
 import { BUY_SELL_SCORE_OPTIONS, CN_TZ, DAILY_LIKE_KLT, DEFAULT_ADJUST, INTERVALS } from './constants'
@@ -973,9 +973,7 @@ export function createSignalMonitor(opts: MonitorOptions) {
       // 注意 baseline 照常更新（传原始 time），只拦截 out.push：否则基线卡 null 会吞掉后续所有新信号。
       const trendBlocked = (item) => {
         if (!opts.trendFilter || item.i == null || item.i + 1 < 144) return false
-        let sum = 0
-        for (let k = item.i - 143; k <= item.i; k++) sum += closes[k]
-        const ma144 = sum / 144
+        const ma144 = smaValues(closes.slice(item.i - 143, item.i + 1), 144)[143]
         if (!(ma144 > 0)) return false
         const px = closes[item.i]
         return item.kind === 'buy' ? px < ma144 : px > ma144

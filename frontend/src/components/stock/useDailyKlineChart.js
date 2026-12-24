@@ -1,5 +1,6 @@
 import * as echarts from "../../echartsSetup";
 import { GetStockKLine } from '../../../wailsjs/go/main/StockService'
+import { smaValues } from '../kline/calc/core'
 
 const upColor = '#ec0000';
 const downColor = '#00da3c';
@@ -7,19 +8,8 @@ const downColor = '#00da3c';
 // 日K线图（echarts candlestick + MA5/10/20/30 + 成交量副图）
 export function useDailyKlineChart({ data, kLineChartRef }) {
   function calculateMA(dayCount, values) {
-    var result = [];
-    for (var i = 0, len = values.length; i < len; i++) {
-      if (i < dayCount) {
-        result.push('-');
-        continue;
-      }
-      var sum = 0;
-      for (var j = 0; j < dayCount; j++) {
-        sum += +values[i - j][1];
-      }
-      result.push((sum / dayCount).toFixed(2));
-    }
-    return result;
+    return smaValues(values.map(v => +v[1]), dayCount)
+      .map((v, i) => (i < dayCount || v == null ? '-' : v.toFixed(2)));
   }
 
   function handleKLine() {

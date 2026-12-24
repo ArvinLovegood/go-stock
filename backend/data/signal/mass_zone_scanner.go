@@ -48,7 +48,7 @@ func massKlt(klt string) string {
 	return massScanKltDefault
 }
 
-// massScanLimit 取数根数（各周期统一）：MI 预热（EMA9 两层+比值EMA9+25期求和约 50 根）
+// massScanLimit 取数根数（各周期统一）：MI 预热（EMA9 两层+25期求和约 41 根）
 // + 自适应阈值样本（MassMinSamples=120 有效 MI）+ MA60/ADX 预热，300 根足够
 const massScanLimit = 300
 

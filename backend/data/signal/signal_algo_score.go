@@ -4,9 +4,11 @@ import (
 	"math"
 	"sort"
 	"time"
+
+	toolkit "go-stock/backend/data/toolkit"
 )
 
-// 扩展评分维度（与前端 biasValues / candlePatternsValues / profitRatioSeries / mtfScoreBundle 同口径）（从 signal_algo.go 拆分，同包，函数体逐字保留）
+// 扩展评分维度（与前端 biasValues / candlePatternsValues / profitRatioSeries / mtfScoreBundle 同口径）（从 signal_algo.go 拆分，同包）
 
 // ---- 扩展评分维度（与前端 biasValues / candlePatternsValues / profitRatioSeries / mtfScoreBundle 同口径） ----
 
@@ -24,13 +26,9 @@ func biasValues(closes []float64, period int) []float64 {
 
 // rocValues ROC(period) 变动率
 func rocValues(closes []float64, period int) []float64 {
-	out := nanSlice(len(closes))
-	for i := period; i < len(closes); i++ {
-		if closes[i-period] != 0 {
-			out[i] = (closes[i] - closes[i-period]) / closes[i-period] * 100
-		}
-	}
-	return out
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.ROC(0, len(closes)-1, closes, period, out)
+	return toolkit.AlignTA(r, out)
 }
 
 // candlePattern 单个K线形态命中

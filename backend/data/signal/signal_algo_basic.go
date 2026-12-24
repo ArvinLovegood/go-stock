@@ -3,9 +3,13 @@ package signal
 import (
 	"math"
 	"sort"
+
+	toolkit "go-stock/backend/data/toolkit"
+
+	talib "ta-lib.github.io/go"
 )
 
-// 基础指标（与 calc.ts 同名函数同口径）（从 signal_algo.go 拆分，同包，函数体逐字保留）
+// 基础指标（与 calc.ts 同名函数同口径，两侧都由 TA-Lib 计算）（从 signal_algo.go 拆分，同包）
 
 // ---- 基础指标（与 calc.ts 同名函数同口径） ----
 
@@ -19,420 +23,172 @@ func nanSlice(n int) []float64 {
 	return out
 }
 
+// noFlat 窗口内没有任何变动（最高等于最低）的根置为 NaN：TA-Lib 在这里给固定值，会被误判为穿越阈值
+func noFlat(out, highs, lows []float64, period int) []float64 {
+	upper, lower := donchianChannel(highs, lows, period)
+	for i := range out {
+		if toolkit.SamePrice(lower[i], upper[i]) {
+			out[i] = math.NaN()
+		}
+	}
+	return out
+}
+
+// typPrice 典型价 (高+低+收)/3
+func typPrice(highs, lows, closes []float64) []float64 {
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.TYPPRICE(0, len(closes)-1, highs, lows, closes, out)
+	return toolkit.AlignTA(r, out)
+}
+
 // smaValues 简单均线（前 period-1 根为 NaN）
 func smaValues(values []float64, period int) []float64 {
-	out := nanSlice(len(values))
-	for i := period - 1; i < len(values); i++ {
-		s := 0.0
-		for j := 0; j < period; j++ {
-			s += values[i-j]
-		}
-		out[i] = s / float64(period)
-	}
-	return out
-}
-
-// emaFinite EMA：输入为 NaN 的根输出 NaN；首个有效 EMA = 前 period 根的 SMA（对应 emaFinite）
-func emaFinite(values []float64, period int) []float64 {
-	out := nanSlice(len(values))
-	k := 2.0 / float64(period+1)
-	var ema float64 = math.NaN()
-	for i, v := range values {
-		if isNaN(v) {
-			continue
-		}
-		if isNaN(ema) {
-			if i < period-1 {
-				continue
-			}
-			s := 0.0
-			ok := true
-			for j := i - period + 1; j <= i; j++ {
-				if isNaN(values[j]) {
-					ok = false
-					break
-				}
-				s += values[j]
-			}
-			if !ok {
-				continue
-			}
-			ema = s / float64(period)
-			out[i] = ema
-		} else {
-			ema = v*k + ema*(1-k)
-			out[i] = ema
-		}
-	}
-	return out
-}
-
-// emaLeadingNull EMA：跳过 NaN 输入、累计满 period 个有效值才起步（对应 emaLeadingNull）
-func emaLeadingNull(values []float64, period int) []float64 {
-	out := nanSlice(len(values))
-	k := 2.0 / float64(period+1)
-	var ema float64 = math.NaN()
-	sum, cnt := 0.0, 0
-	for i, v := range values {
-		if isNaN(v) {
-			continue
-		}
-		if isNaN(ema) {
-			sum += v
-			cnt++
-			if cnt < period {
-				continue
-			}
-			if cnt == period {
-				ema = sum / float64(period)
-				out[i] = ema
-			}
-		} else {
-			ema = v*k + ema*(1-k)
-			out[i] = ema
-		}
-	}
-	return out
+	return toolkit.SMA(values, period)
 }
 
 // macdBundle MACD(12,26,9)：返回 dif/dea
 func macdBundle(closes []float64) (dif, dea []float64) {
-	ema12 := emaFinite(closes, 12)
-	ema26 := emaFinite(closes, 26)
-	dif = nanSlice(len(closes))
-	for i := range closes {
-		if !isNaN(ema12[i]) && !isNaN(ema26[i]) {
-			dif[i] = ema12[i] - ema26[i]
-		}
-	}
-	dea = emaLeadingNull(dif, 9)
-	return
+	n := len(closes)
+	dif, dea = make([]float64, n), make([]float64, n)
+	r, _ := toolkit.TA.MACD(0, n-1, closes, 12, 26, 9, dif, dea, make([]float64, n))
+	return toolkit.AlignTA(r, dif), toolkit.AlignTA(r, dea)
 }
 
-// kdjBundle KDJ(9)：RSV 平滑，窗口不足的根保持 NaN
+// kdjBundle KDJ(n,3,3)：窗口不足的根为 NaN。
+// 窗口内价格没动的根不参与平滑、沿用前值，否则封板或停牌后 K、D 从 0 起步，误报低位金叉
 func kdjBundle(highs, lows, closes []float64, n int) (kk, dd []float64) {
-	length := len(closes)
-	rsv := nanSlice(length)
-	for i := n - 1; i < length; i++ {
-		hn, ln := math.Inf(-1), math.Inf(1)
-		for j := 0; j < n; j++ {
-			hn = math.Max(hn, highs[i-j])
-			ln = math.Min(ln, lows[i-j])
-		}
-		c := closes[i]
-		if hn == ln {
-			rsv[i] = 50
-		} else {
-			rsv[i] = (c - ln) / (hn - ln) * 100
+	upper, lower := donchianChannel(highs, lows, n)
+	var moved []int
+	var h, l, c []float64
+	for i := range closes {
+		if !toolkit.SamePrice(lower[i], upper[i]) {
+			moved = append(moved, i)
+			h, l, c = append(h, highs[i]), append(l, lows[i]), append(c, closes[i])
 		}
 	}
-	kk, dd = nanSlice(length), nanSlice(length)
-	pk, pd := 50.0, 50.0
-	for i := 0; i < length; i++ {
-		r := rsv[i]
-		if isNaN(r) {
-			continue
-		}
-		pk = (2*pk + r) / 3
-		pd = (2*pd + pk) / 3
-		kk[i] = pk
-		dd[i] = pd
+	m := len(moved)
+	k, d := make([]float64, m), make([]float64, m)
+	r, _ := toolkit.TA.KDJ(0, m-1, h, l, c, n, 3, talib.MATypeRMA, 3, talib.MATypeRMA, k, d, make([]float64, m))
+	toolkit.AlignTA(r, k)
+	toolkit.AlignTA(r, d)
+	kk, dd = nanSlice(len(closes)), nanSlice(len(closes))
+	for j, i := range moved {
+		kk[i], dd[i] = k[j], d[j]
 	}
-	return
+	for i := 1; i < len(kk); i++ {
+		if isNaN(kk[i]) {
+			kk[i], dd[i] = kk[i-1], dd[i-1]
+		}
+	}
+	return kk, dd
 }
 
-// rsiValues RSI(14)（简单求和口径）
+// rsiValues RSI(14)（Wilder 平滑）
 func rsiValues(closes []float64, period int) []float64 {
-	out := nanSlice(len(closes))
-	for i := period; i < len(closes); i++ {
-		gain, loss := 0.0, 0.0
-		for j := 0; j < period; j++ {
-			ch := closes[i-j] - closes[i-j-1]
-			if ch >= 0 {
-				gain += ch
-			} else {
-				loss -= ch
-			}
-		}
-		ag := gain / float64(period)
-		al := loss / float64(period)
-		if al == 0 {
-			out[i] = 100
-		} else {
-			out[i] = 100 - 100/(1+ag/al)
-		}
-	}
-	return out
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.RSI(0, len(closes)-1, closes, period, out)
+	return toolkit.AlignTA(r, out)
 }
 
-// atrValues ATR(14)（Wilder 递推）
+// atrValues ATR(14)（Wilder 平滑）
 func atrValues(highs, lows, closes []float64, period int) []float64 {
-	length := len(closes)
-	out := nanSlice(length)
-	if length < 2 {
-		return out
-	}
-	tr := make([]float64, length)
-	tr[0] = highs[0] - lows[0]
-	for i := 1; i < length; i++ {
-		tr[i] = math.Max(highs[i]-lows[i], math.Max(math.Abs(highs[i]-closes[i-1]), math.Abs(lows[i]-closes[i-1])))
-	}
-	if length < period {
-		return out
-	}
-	sum := 0.0
-	for i := 0; i < period; i++ {
-		sum += tr[i]
-	}
-	out[period-1] = sum / float64(period)
-	for i := period; i < length; i++ {
-		out[i] = (out[i-1]*float64(period-1) + tr[i]) / float64(period)
-	}
-	return out
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.ATR(0, len(closes)-1, highs, lows, closes, period, out)
+	return toolkit.AlignTA(r, out)
 }
 
-// vwapValues 滚动 20 根 VWAP（日K类周期用）
+// vwapValues 滚动 20 根 VWAP（日K类周期用）；窗口内没有成交时为 NaN
 func vwapValues(highs, lows, closes, vols []float64, period int) []float64 {
-	out := nanSlice(len(closes))
-	for i := period - 1; i < len(closes); i++ {
-		sumPV, sumV := 0.0, 0.0
-		for j := 0; j < period; j++ {
-			tp := (highs[i-j] + lows[i-j] + closes[i-j]) / 3
-			sumPV += tp * vols[i-j]
-			sumV += vols[i-j]
-		}
-		if sumV > 0 {
-			out[i] = sumPV / sumV
-		}
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.VWMA(0, len(closes)-1, typPrice(highs, lows, closes), vols, period, out)
+	toolkit.AlignTA(r, out)
+	for i, c := range closes {
+		out[i] = toolkit.OnPrice(out[i], c)
 	}
 	return out
 }
 
 // cumulativeVwapByDay 当日累计均价线（分时本义），前 warmup 根不输出（对应 calc.ts cumulativeVwapByDay）
 func cumulativeVwapByDay(highs, lows, closes, vols []float64, dayKeys []string, warmup int) []float64 {
-	out := nanSlice(len(closes))
-	curDay := ""
-	cumPV, cumV := 0.0, 0.0
-	cnt := 0
-	for i := 0; i < len(closes); i++ {
-		if i >= len(dayKeys) || dayKeys[i] != curDay {
-			curDay = dayKeys[i]
-			cumPV, cumV, cnt = 0, 0, 0
+	out := make([]float64, len(closes))
+	for start, end := 0, 0; start < len(closes); start = end {
+		for end < len(closes) && dayKeys[end] == dayKeys[start] {
+			end++
 		}
-		tp := (highs[i] + lows[i] + closes[i]) / 3
-		cumPV += tp * vols[i]
-		cumV += vols[i]
-		cnt++
-		if cnt >= warmup && cumV > 0 {
-			out[i] = cumPV / cumV
+		day := out[start:end]
+		_, _ = toolkit.TA.VWAP(0, len(day)-1, highs[start:end], lows[start:end], closes[start:end], vols[start:end], day)
+		for i, v := range day {
+			// 当日尚无成交时 TA-Lib 给 0
+			if i < warmup-1 || v == 0 {
+				day[i] = math.NaN()
+			} else {
+				day[i] = toolkit.OnPrice(v, closes[start+i])
+			}
 		}
 	}
 	return out
 }
 
-// mfiValues MFI(14)（量加权 RSI）
+// mfiValues MFI(14)（量加权 RSI）；窗口内没有资金流（典型价没动或没有成交）时为 NaN
 func mfiValues(highs, lows, closes, vols []float64, period int) []float64 {
-	length := len(closes)
-	out := nanSlice(length)
-	if length < 2 {
-		return out
-	}
-	tp := make([]float64, length)
-	mf := make([]float64, length)
-	for i := 0; i < length; i++ {
-		tp[i] = (highs[i] + lows[i] + closes[i]) / 3
-		mf[i] = tp[i] * vols[i]
-	}
-	for i := period; i < length; i++ {
-		posMF, negMF := 0.0, 0.0
-		for j := 0; j < period; j++ {
-			idx := i - j
-			if tp[idx] > tp[idx-1] {
-				posMF += mf[idx]
-			} else if tp[idx] < tp[idx-1] {
-				negMF += mf[idx]
-			}
-		}
-		if negMF == 0 {
-			out[i] = 100
-		} else {
-			out[i] = 100 - 100/(1+posMF/negMF)
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.MFI(0, len(closes)-1, highs, lows, closes, vols, period, out)
+	tp := typPrice(highs, lows, closes)
+	flow := make([]float64, len(closes))
+	for i := 1; i < len(closes); i++ {
+		if !toolkit.SamePrice(tp[i-1], tp[i]) {
+			flow[i] = vols[i]
 		}
 	}
-	return out
+	return noFlat(toolkit.AlignTA(r, out), flow, make([]float64, len(closes)), period)
 }
 
-// cmfValues CMF(20)（CLV 资金流向）
+// cmfValues CMF(20)（CLV 资金流向）；窗口内没有资金流（一字板或没有成交）时为 NaN，否则滑动求和的残差会反复穿越 0 轴
 func cmfValues(highs, lows, closes, vols []float64, period int) []float64 {
-	out := nanSlice(len(closes))
-	for i := period - 1; i < len(closes); i++ {
-		sumMFV, sumVol := 0.0, 0.0
-		for j := 0; j < period; j++ {
-			idx := i - j
-			rng := highs[idx] - lows[idx]
-			mfv := 0.0
-			if rng > 0 {
-				mfv = ((closes[idx] - lows[idx]) - (highs[idx] - closes[idx])) / rng * vols[idx]
-			}
-			sumMFV += mfv
-			sumVol += vols[idx]
-		}
-		if sumVol > 0 {
-			out[i] = sumMFV / sumVol
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.CMF(0, len(closes)-1, highs, lows, closes, vols, period, out)
+	flow := make([]float64, len(closes))
+	for i := range flow {
+		if highs[i] > lows[i] {
+			flow[i] = vols[i]
 		}
 	}
-	return out
+	return noFlat(toolkit.AlignTA(r, out), flow, make([]float64, len(closes)), period)
 }
 
-// cciValues CCI(20)
+// cciValues CCI(20)；窗口内典型价没动时为 NaN
 func cciValues(highs, lows, closes []float64, period int) []float64 {
-	length := len(closes)
-	out := nanSlice(length)
-	tp := make([]float64, length)
-	for i := 0; i < length; i++ {
-		tp[i] = (highs[i] + lows[i] + closes[i]) / 3
-	}
-	for i := period - 1; i < length; i++ {
-		sum := 0.0
-		for j := 0; j < period; j++ {
-			sum += tp[i-j]
-		}
-		mean := sum / float64(period)
-		meanDev := 0.0
-		for j := 0; j < period; j++ {
-			meanDev += math.Abs(tp[i-j] - mean)
-		}
-		meanDev /= float64(period)
-		if meanDev > 0 {
-			out[i] = (tp[i] - mean) / (0.015 * meanDev)
-		}
-	}
-	return out
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.CCI(0, len(closes)-1, highs, lows, closes, period, out)
+	tp := typPrice(highs, lows, closes)
+	return noFlat(toolkit.AlignTA(r, out), tp, tp, period)
 }
 
 // donchianChannel 唐奇安通道（返回 upper/lower）
 func donchianChannel(highs, lows []float64, period int) (upper, lower []float64) {
-	length := len(highs)
-	upper, lower = nanSlice(length), nanSlice(length)
-	for i := period - 1; i < length; i++ {
-		hi, lo := math.Inf(-1), math.Inf(1)
-		for j := 0; j < period; j++ {
-			hi = math.Max(hi, highs[i-j])
-			lo = math.Min(lo, lows[i-j])
-		}
-		upper[i] = hi
-		lower[i] = lo
-	}
-	return
+	n := len(highs)
+	upper, lower = make([]float64, n), make([]float64, n)
+	r, _ := toolkit.TA.DONCHIAN(0, n-1, highs, lows, period, upper, make([]float64, n), lower)
+	return toolkit.AlignTA(r, upper), toolkit.AlignTA(r, lower)
 }
 
 // adxBundle ADX(14) + DI（Wilder 平滑）
 func adxBundle(highs, lows, closes []float64, period int) (adx, diP, diM []float64) {
-	length := len(closes)
-	adx, diP, diM = nanSlice(length), nanSlice(length), nanSlice(length)
-	if length < 2 {
-		return
-	}
-	tr := make([]float64, length)
-	plusDM := make([]float64, length)
-	minusDM := make([]float64, length)
-	tr[0] = highs[0] - lows[0]
-	for i := 1; i < length; i++ {
-		tr[i] = math.Max(highs[i]-lows[i], math.Max(math.Abs(highs[i]-closes[i-1]), math.Abs(lows[i]-closes[i-1])))
-		upMove := highs[i] - highs[i-1]
-		downMove := lows[i-1] - lows[i]
-		if upMove > downMove && upMove > 0 {
-			plusDM[i] = upMove
-		}
-		if downMove > upMove && downMove > 0 {
-			minusDM[i] = downMove
-		}
-	}
-	smoothTR, smoothPDM, smoothMDM := nanSlice(length), nanSlice(length), nanSlice(length)
-	sTR, sPDM, sMDM := 0.0, 0.0, 0.0
-	for i := 0; i < period && i < length; i++ {
-		sTR += tr[i]
-		sPDM += plusDM[i]
-		sMDM += minusDM[i]
-	}
-	if length < period {
-		return
-	}
-	smoothTR[period-1], smoothPDM[period-1], smoothMDM[period-1] = sTR, sPDM, sMDM
-	for i := period; i < length; i++ {
-		smoothTR[i] = smoothTR[i-1] - smoothTR[i-1]/float64(period) + tr[i]
-		smoothPDM[i] = smoothPDM[i-1] - smoothPDM[i-1]/float64(period) + plusDM[i]
-		smoothMDM[i] = smoothMDM[i-1] - smoothMDM[i-1]/float64(period) + minusDM[i]
-	}
-	dx := nanSlice(length)
-	for i := 0; i < length; i++ {
-		if !isNaN(smoothTR[i]) && smoothTR[i] > 0 {
-			diP[i] = 100 * smoothPDM[i] / smoothTR[i]
-			diM[i] = 100 * smoothMDM[i] / smoothTR[i]
-			sum := diP[i] + diM[i]
-			if sum > 0 {
-				dx[i] = 100 * math.Abs(diP[i]-diM[i]) / sum
-			} else {
-				dx[i] = 0
-			}
-		}
-	}
-	if length >= period*2-1 {
-		sumDx := 0.0
-		for i := period - 1; i < period*2-1 && i < length; i++ {
-			sumDx += dxOrZero(dx[i])
-		}
-		adx[period*2-2] = sumDx / float64(period)
-		for i := period*2 - 1; i < length; i++ {
-			adx[i] = (adx[i-1]*float64(period-1) + dxOrZero(dx[i])) / float64(period)
-		}
-	}
-	return
-}
-
-func dxOrZero(v float64) float64 {
-	if isNaN(v) {
-		return 0
-	}
-	return v
+	n := len(closes)
+	adx, diP, diM = make([]float64, n), make([]float64, n), make([]float64, n)
+	r, _ := toolkit.TA.ADX(0, n-1, highs, lows, closes, period, adx)
+	rp, _ := toolkit.TA.PLUS_DI(0, n-1, highs, lows, closes, period, diP)
+	rm, _ := toolkit.TA.MINUS_DI(0, n-1, highs, lows, closes, period, diM)
+	return toolkit.AlignTA(r, adx), toolkit.AlignTA(rp, diP), toolkit.AlignTA(rm, diM)
 }
 
 // supertrendDirection Supertrend(10,3) 方向序列（0=ATR 未就绪）
 func supertrendDirection(highs, lows, closes []float64, atrPeriod int, multiplier float64) []int {
-	length := len(closes)
-	direction := make([]int, length)
-	atr := atrValues(highs, lows, closes, atrPeriod)
-	var prevUpper, prevLower float64 = math.NaN(), math.NaN()
-	prevDir := 0
-	for i := 0; i < length; i++ {
-		if isNaN(atr[i]) {
-			continue
-		}
-		hl2 := (highs[i] + lows[i]) / 2
-		rawUpper := hl2 + multiplier*atr[i]
-		rawLower := hl2 - multiplier*atr[i]
-		if !isNaN(prevUpper) && rawUpper >= prevUpper && closes[i-1] <= prevUpper {
-			rawUpper = prevUpper
-		}
-		if !isNaN(prevLower) && rawLower <= prevLower && closes[i-1] >= prevLower {
-			rawLower = prevLower
-		}
-		var dir int
-		if prevDir == 0 {
-			dir = 1
-		} else if prevDir == 1 {
-			dir = -1
-			if closes[i] >= rawLower {
-				dir = 1
-			}
-		} else {
-			dir = -1
-			if closes[i] > rawUpper {
-				dir = 1
-			}
-		}
-		direction[i] = dir
-		prevUpper, prevLower, prevDir = rawUpper, rawLower, dir
+	n := len(closes)
+	direction, trend := make([]int, n), make([]int32, n)
+	r, _ := toolkit.TA.SUPERTREND(0, n-1, highs, lows, closes, atrPeriod, multiplier, make([]float64, n), trend)
+	for k, dir := range trend[:r.NBElement] {
+		direction[r.BegIdx+k] = int(dir)
 	}
 	return direction
 }
@@ -446,30 +202,19 @@ func bbiValues(closes []float64) []float64 {
 	out := nanSlice(len(closes))
 	for i := range closes {
 		if !isNaN(m1[i]) && !isNaN(m2[i]) && !isNaN(m3[i]) && !isNaN(m4[i]) {
-			out[i] = (m1[i] + m2[i] + m3[i] + m4[i]) / 4
+			out[i] = toolkit.OnPrice((m1[i]+m2[i]+m3[i]+m4[i])/4, closes[i])
 		}
 	}
 	return out
 }
 
 // smiValues SMI(kPeriod=14, dPeriod=3, emaPeriod=3)：随机动量指标 + Signal 线（对应 calc.ts smiValues）
-// smi = EMA(3)(200 * (C - (H14+L14)/2) / (H14-L14))，signal = EMA(3)(smi)
+// smi 对分子、分母各做两次 EMA(emaPeriod) 再相除，signal = EMA(dPeriod)(smi)；窗口内价格没动的根为 NaN
 func smiValues(highs, lows, closes []float64, kPeriod, dPeriod, emaPeriod int) (smi, signal []float64) {
-	length := len(closes)
-	raw := nanSlice(length)
-	for i := kPeriod - 1; i < length; i++ {
-		hi, lo := math.Inf(-1), math.Inf(1)
-		for j := 0; j < kPeriod; j++ {
-			hi = math.Max(hi, highs[i-j])
-			lo = math.Min(lo, lows[i-j])
-		}
-		if hi != lo {
-			raw[i] = 200 * ((closes[i] - (hi+lo)/2) / (hi - lo))
-		}
-	}
-	smi = emaFinite(raw, emaPeriod)
-	signal = emaFinite(smi, dPeriod)
-	return
+	n := len(closes)
+	smi, signal = make([]float64, n), make([]float64, n)
+	r, _ := toolkit.TA.SMI(0, n-1, highs, lows, closes, kPeriod, emaPeriod, emaPeriod, dPeriod, smi, signal)
+	return noFlat(toolkit.AlignTA(r, smi), highs, lows, kPeriod), noFlat(toolkit.AlignTA(r, signal), highs, lows, kPeriod)
 }
 
 const (
@@ -568,110 +313,41 @@ func computeSmiSignals(smi, signal, bottoms, tops []float64, confirmBars int) (b
 	return
 }
 
-// trixSlopeValues TRIX(15) 一阶差分
+// trixSlopeValues TRIX(15) 一阶差分（TA-Lib 的 TRIX 为百分比，×100 得万分比）
 func trixSlopeValues(closes []float64, period int) []float64 {
-	ema1 := emaFinite(closes, period)
-	ema2 := emaFinite(ema1, period)
-	ema3 := emaFinite(ema2, period)
-	trix := nanSlice(len(closes))
-	for i := 1; i < len(closes); i++ {
-		if !isNaN(ema3[i]) && !isNaN(ema3[i-1]) && ema3[i-1] != 0 {
-			trix[i] = (ema3[i] - ema3[i-1]) / ema3[i-1] * 10000
-		}
-	}
+	trix := make([]float64, len(closes))
+	r, _ := toolkit.TA.TRIX(0, len(closes)-1, closes, period, trix)
+	toolkit.AlignTA(r, trix)
 	slope := nanSlice(len(closes))
 	for i := 1; i < len(closes); i++ {
-		if !isNaN(trix[i]) && !isNaN(trix[i-1]) {
-			slope[i] = trix[i] - trix[i-1]
-		}
+		slope[i] = (trix[i] - trix[i-1]) * 100
 	}
 	return slope
 }
 
-// chopValues CHOP(14) 状态指标
+// chopValues CHOP(14) 状态指标；窗口内价格没动时为 NaN
 func chopValues(highs, lows, closes []float64, period int) []float64 {
-	length := len(closes)
-	chop := nanSlice(length)
-	for i := period - 1; i < length; i++ {
-		atrSum := 0.0
-		ok := true
-		for j := 0; j < period; j++ {
-			idx := i - j
-			var tr float64
-			if idx-1 >= 0 {
-				tr = math.Max(highs[idx]-lows[idx], math.Max(math.Abs(highs[idx]-closes[idx-1]), math.Abs(lows[idx]-closes[idx-1])))
-			} else {
-				tr = highs[idx] - lows[idx]
-			}
-			if math.IsInf(tr, 0) || isNaN(tr) {
-				ok = false
-				break
-			}
-			atrSum += tr
-		}
-		if !ok {
-			continue
-		}
-		loIdx := i - period + 1
-		hi, lo := math.Inf(-1), math.Inf(1)
-		for j := loIdx; j <= i; j++ {
-			hi = math.Max(hi, highs[j])
-			lo = math.Min(lo, lows[j])
-		}
-		trueRange := hi - lo
-		if trueRange <= 0 {
-			continue
-		}
-		chop[i] = 100 * math.Log(atrSum/trueRange) / math.Log(float64(period))
-	}
-	return chop
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.CHOP(0, len(closes)-1, highs, lows, closes, period, out)
+	return noFlat(toolkit.AlignTA(r, out), highs, lows, period)
 }
 
 // temaValues TEMA(21)
 func temaValues(closes []float64, period int) []float64 {
-	ema1 := emaFinite(closes, period)
-	ema2 := emaFinite(ema1, period)
-	ema3 := emaFinite(ema2, period)
-	out := nanSlice(len(closes))
-	for i := range closes {
-		if !isNaN(ema1[i]) && !isNaN(ema2[i]) && !isNaN(ema3[i]) {
-			out[i] = ema1[i] + (ema1[i] - ema2[i]) + ((ema1[i] - ema2[i]) - (ema2[i] - ema3[i]))
-		}
-	}
-	return out
+	out := make([]float64, len(closes))
+	r, _ := toolkit.TA.TEMA(0, len(closes)-1, closes, period, out)
+	return toolkit.AlignTA(r, out)
 }
 
-// linregSlope 最小二乘回归斜率（窗口 period 根）
+// linregSlope 最小二乘回归斜率（窗口 period 根），从 values 的首个有效值起算
 func linregSlope(values []float64, period int) []float64 {
-	n := period
-	if n < 2 {
-		n = 2
+	first := 0
+	for first < len(values) && isNaN(values[first]) {
+		first++
 	}
-	out := nanSlice(len(values))
-	if len(values) < n {
-		return out
-	}
-	sumX := float64(n*(n-1)) / 2
-	sumXX := float64(n*(n-1)*(2*n-1)) / 6
-	denom := float64(n)*sumXX - sumX*sumX
-	for i := n - 1; i < len(values); i++ {
-		sy, sxy := 0.0, 0.0
-		ok := true
-		for j := 0; j < n; j++ {
-			v := values[i-n+1+j]
-			if isNaN(v) {
-				ok = false
-				break
-			}
-			sy += v
-			sxy += v * float64(j)
-		}
-		if !ok {
-			continue
-		}
-		out[i] = (float64(n)*sxy - sumX*sy) / denom
-	}
-	return out
+	out := make([]float64, len(values))
+	r, _ := toolkit.TA.LINEARREG_SLOPE(first+period-1, len(values)-1, values, period, out)
+	return toolkit.AlignTA(r, out)
 }
 
 // temaVelocity TEMA 速度（回归斜率 / ATR 标准化）
