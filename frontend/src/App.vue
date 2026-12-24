@@ -1428,7 +1428,7 @@ const menuOptions = ref([
     label: () => h("a", {
       href: '#',
       onClick: Hide,
-    }, {default: () => '隐藏至托盘区'}),
+    }, {default: () => '隐藏'}),
     key: 'hide',
     icon: renderIcon(SlideHide24Filled),
   },
@@ -1436,7 +1436,7 @@ const menuOptions = ref([
     label: () => h("a", {
       href: '#',
       onClick: Quit,
-    }, {default: () => '退出程序'}),
+    }, {default: () => '退出'}),
     key: 'exit',
     icon: renderIcon(PowerOutline),
   },

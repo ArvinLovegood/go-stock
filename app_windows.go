@@ -15,57 +15,16 @@ import (
 
 	"github.com/duke-git/lancet/v2/convertor"
 	"github.com/duke-git/lancet/v2/strutil"
-	"github.com/getlantern/systray"
 	"github.com/go-toast/toast"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
-
-var systrayInitialized bool
 
 const (
 	monitorDefaultToPrimary = 1
 	mdtEffectiveDpi         = 0
 	logicalDpi              = 96
 )
-
-func InitSystray(a *App) {
-	go func() {
-		defer PanicHandler()
-
-		systray.Run(func() {
-			systray.SetIcon(icon2)
-			systray.SetTitle("go-stock")
-			systray.SetTooltip("go-stock：AI赋能股票分析")
-
-			mShow := systray.AddMenuItem("显示窗口", "显示主窗口")
-			mQuit := systray.AddMenuItem("退出程序", "退出应用程序")
-
-			go func() {
-				for {
-					select {
-					case <-mShow.ClickedCh:
-						runtime.WindowShow(a.ctx)
-						runtime.WindowUnminimise(a.ctx)
-						runtime.WindowShow(a.ctx)
-					case <-mQuit.ClickedCh:
-						systray.Quit()
-						runtime.Quit(a.ctx)
-					}
-				}
-			}()
-		}, func() {
-			// cleanup
-		})
-	}()
-	systrayInitialized = true
-}
-
-func UpdateSystrayTooltip(text string) {
-	if systrayInitialized {
-		systray.SetTooltip(text)
-	}
-}
 
 // startup is called at application startup
 func (a *App) startup(ctx context.Context) {
@@ -77,9 +36,9 @@ func (a *App) startup(ctx context.Context) {
 		logger.SugaredLogger.Errorf("Frontend error: %v\n", optionalData)
 	})
 
-	InitSystray(a)
-
 	a.ctx = ctx
+
+	InitSystray(a)
 
 	// 设置全局 Wails 上下文，供 AI 工具修改分组/概念后向前端推送刷新事件
 	data.SetAppCtx(ctx)
