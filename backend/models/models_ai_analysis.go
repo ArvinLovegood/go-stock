@@ -381,8 +381,8 @@ type PromptBacktestPick struct {
 	Rating         string    `json:"rating" gorm:"size:50"`
 	Reason         string    `json:"reason" gorm:"type:text"`
 	RawOutput      string    `json:"rawOutput" gorm:"type:text"` // 该次调用原始输出（排障用，取首 2000 字符）
-	RecommendPrice float64   `json:"recommendPrice"`             // 选股日收盘价
-	EndPrice       float64   `json:"endPrice"`                   // N 日后收盘价
+	RecommendPrice float64   `json:"recommendPrice"`             // T+1 开盘买入价
+	EndPrice       float64   `json:"endPrice"`                   // 卖出日收盘价（选股日后第 N 个交易日收盘）
 	ReturnPct      float64   `json:"returnPct"`                  // 区间收益率（%）
 	BenchmarkPct   float64   `json:"benchmarkPct"`               // 沪深300 同期收益率（%）
 	ExcessPct      float64   `json:"excessPct"`                  // 超额收益（%）

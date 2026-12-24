@@ -12,7 +12,7 @@
               style="width: 160px"
               size="small"
               :loading="datesLoading"
-              @update:value="onDateChange"
+              @update:value="onUserDateChange"
           />
           <n-select
               v-model:value="selectedBoards"
@@ -232,6 +232,7 @@ import {
 } from '../../wailsjs/go/main/SystemService'
 import {GetStockList, GetStockOrderFlow} from '../../wailsjs/go/main/StockService'
 import {GetOrderFlowDailyJobStatus} from '../../wailsjs/go/main/SystemService'
+import {IsTradingDay} from '../../wailsjs/go/main/MarketService'
 
 const message = useMessage()
 
@@ -240,6 +241,8 @@ const datesLoading = ref(false)
 // 已落库日期（含完成标记：complete=true 已完整落库 / false 部分数据）
 const dateInfoList = ref([])
 const selectedDate = ref('')
+// 用户是否手动切换过日期：手动切到历史日期后，盘中新一轮采集不再自动跳回最新日期
+const manuallyPickedDate = ref(false)
 const reportLoading = ref(false)
 const reportData = ref(null)
 const reportError = ref('')
@@ -343,19 +346,44 @@ const tablePagination = computed(() => ({
 }))
 
 // —— 行为 ——
+function latestKnownDate() {
+  const all = new Set([...dateInfoList.value.map((it) => it.date), ...recentDates])
+  return [...all].sort().reverse()[0] || ''
+}
+
+// 当天是否已开盘（交易日且已过 9:30 开盘）：开盘后默认展示当天最新数据（含午休/盘后），
+// 开盘前（含次日开盘前）仍展示上一个交易日的数据
+async function isTradingDayOpened() {
+  const now = new Date()
+  // A 股 9:30 开盘
+  if (now.getHours() * 60 + now.getMinutes() < 9 * 60 + 30) return false
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return IsTradingDay(today).catch(() => false)
+}
+
 async function refreshDates() {
   datesLoading.value = true
   try {
     dateInfoList.value = (await ListOrderFlowDailyDatesWithStatus()) || []
     if (!selectedDate.value) {
-      // 优先选最近已完整落库日期，其次最近有部分数据的日期；库里暂无数据时默认最近一个工作日
-      const complete = dateInfoList.value.find((it) => it.complete)
-      selectedDate.value = (complete || dateInfoList.value[0])?.date || recentDates[0] || ''
+      if (await isTradingDayOpened()) {
+        // 交易日已开盘：默认跟随当天最新数据；开盘前则走下方上一个交易日逻辑
+        selectedDate.value = latestKnownDate()
+      } else {
+        // 非交易时段优先选最近已完整落库日期，其次最近有部分数据的日期；库里暂无数据时默认最近一个工作日
+        const complete = dateInfoList.value.find((it) => it.complete)
+        selectedDate.value = (complete || dateInfoList.value[0])?.date || recentDates[0] || ''
+      }
       if (selectedDate.value) await onDateChange(selectedDate.value)
     }
   } finally {
     datesLoading.value = false
   }
+}
+
+function onUserDateChange(date) {
+  manuallyPickedDate.value = true
+  onDateChange(date)
 }
 
 let dateLoadSeq = 0
@@ -538,6 +566,12 @@ async function pollJobStatus() {
     jobStatus.value = st || jobStatus.value
     if (st?.running) {
       jobRunning.value = true
+      // 盘中/盘后任务开始采集新交易日时，默认切到最新日期跟随实时报告；
+      // 用户手动选过历史日期则不打扰
+      if (!manuallyPickedDate.value && st.tradeDate && selectedDate.value && st.tradeDate > selectedDate.value) {
+        selectedDate.value = st.tradeDate
+        onDateChange(st.tradeDate)
+      }
       // 自愈：任务运行中就恢复轮询——切换页面回来/重新进入面板都能接上进度条
       startPoll()
       // 采集/落库阶段实时读库：采集期间增量分批写入的数据边写边可见，报告随进度重算
@@ -625,8 +659,20 @@ onMounted(() => {
   }, 15000)
 })
 
-// keep-alive 场景兜底：页面被缓存时切回也会重新拉取任务状态
+// keep-alive 场景兜底：页面被缓存时切回也会重新拉取任务状态；
+// 交易日已开盘时切回页面若仍停在旧日期且用户未手动选过，默认跟随当天最新日期
 onActivated(() => {
+  if (!manuallyPickedDate.value && selectedDate.value) {
+    const latest = latestKnownDate()
+    if (latest && latest > selectedDate.value) {
+      isTradingDayOpened().then((opened) => {
+        if (opened && !manuallyPickedDate.value && latest > selectedDate.value) {
+          selectedDate.value = latest
+          onDateChange(latest)
+        }
+      }).catch(() => {})
+    }
+  }
   pollJobStatus()
 })
 

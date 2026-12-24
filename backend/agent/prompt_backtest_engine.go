@@ -11,7 +11,8 @@ package agent
 //   被动回测指标口径一致（template_backtest.go）。
 //
 // 防未来数据：素材全部按日期查询历史快照（指数K线过滤 ≤ 当日、市场统计/龙虎榜/
-// 板块资金流/涨停梯队按日期取当日数据）；仅入选股日后 N 日收益用于评估。
+// 板块资金流/涨停梯队按日期取当日数据）；收益按选股日 D 后首个交易日（T+1）开盘价
+// 买入、持有 N 个交易日后收盘卖出计算（避免按 D 收盘价/涨停价买入的前视偏差）。
 // 注意：ChatWithContext 内部注入的实时时间上下文与"今天是 D"存在冲突，
 // 通过提问中的强锚定声明缓解（与每日复盘同一链路，实测可用）。
 
@@ -507,7 +508,84 @@ func parseTemplateIds(s string) []int {
 	return ids
 }
 
-// computePromptBacktestPicks 计算任务内全部选股的后 N 交易日收益（vs 沪深300）。
+// promptBacktestRange 返回提示词回测的买入/卖出 K 线下标：
+// 信号日 D 盘后选股，D 必须有对应 K 线；D 后首个交易日（T+1）开盘买入，
+// 持有 periodDays 个交易日，在买入后的第 periodDays 个交易日收盘卖出
+// （即 D 后第 periodDays 个交易日收盘，periodDays=1 为 T+1 当日收盘）。
+// 数据不足或信号日无 K 线时返回 (-1,-1)。
+func promptBacktestRange(bars []data.KLineData, recDate time.Time, periodDays int) (buyIdx, sellIdx int) {
+	buyIdx, sellIdx = -1, -1
+	if periodDays <= 0 {
+		return
+	}
+	targetDay := recDate.Format("2006-01-02")
+	sigIdx := -1
+	for i := range bars {
+		if normalizeKLineDay(bars[i].Day) == targetDay {
+			sigIdx = i
+			break
+		}
+	}
+	if sigIdx < 0 {
+		return
+	}
+	buyIdx = sigIdx + 1
+	sellIdx = buyIdx + periodDays - 1
+	if buyIdx >= len(bars) || sellIdx >= len(bars) {
+		return -1, -1
+	}
+	return
+}
+
+// calcPromptBacktestPick 计算单条提示词回测选股的买入价/卖出价与收益率：
+// 选股日 D 收盘后决策 → D 后首个交易日（T+1）开盘价买入 → 持有 periodDays 个交易日收盘卖出。
+func calcPromptBacktestPick(bars []data.KLineData, recDate time.Time, periodDays int) (buyPrice, sellPrice, returnPct float64, buyDate, sellDate string, ok bool) {
+	bi, ei := promptBacktestRange(bars, recDate, periodDays)
+	if bi < 0 || ei < 0 {
+		return
+	}
+	buyPrice, err1 := parsePrice(bars[bi].Open)
+	sellPrice, err2 := parsePrice(bars[ei].Close)
+	if err1 != nil || err2 != nil || buyPrice <= 0 || sellPrice <= 0 {
+		return
+	}
+	buyDate = normalizeKLineDay(bars[bi].Day)
+	sellDate = normalizeKLineDay(bars[ei].Day)
+	returnPct = (sellPrice - buyPrice) / buyPrice * 100
+	return buyPrice, sellPrice, returnPct, buyDate, sellDate, true
+}
+
+// promptBacktestBenchmarkPct 按与个股相同的买入日/卖出日计算沪深300 基准收益：
+// 买入日开盘价 → 卖出日收盘价；日期或价格缺失时返回 0（与原降级口径一致）。
+func promptBacktestBenchmarkPct(bars []data.KLineData, buyDate, sellDate string) float64 {
+	if len(bars) == 0 || buyDate == "" || sellDate == "" {
+		return 0
+	}
+	bi, ei := -1, -1
+	for i := range bars {
+		d := normalizeKLineDay(bars[i].Day)
+		if d == buyDate {
+			bi = i
+		}
+		if d == sellDate {
+			ei = i
+		}
+		if bi >= 0 && ei >= 0 {
+			break
+		}
+	}
+	if bi < 0 || ei < 0 {
+		return 0
+	}
+	buy, err1 := parsePrice(bars[bi].Open)
+	sell, err2 := parsePrice(bars[ei].Close)
+	if err1 != nil || err2 != nil || buy <= 0 || sell <= 0 {
+		return 0
+	}
+	return (sell - buy) / buy * 100
+}
+
+// computePromptBacktestPicks 计算任务内全部选股的 T+1 开盘买入、持有 N 交易日收益（vs 沪深300）。
 // 个股 K 线按代码缓存，基准 K 线一次拉取。
 func computePromptBacktestPicks(taskId uint, periodDays int) (computed, skipped int, err error) {
 	var picks []models.PromptBacktestPick
@@ -538,6 +616,7 @@ func computePromptBacktestPicks(taskId uint, periodDays int) (computed, skipped 
 			res := klineapi.FetchKLineWithFallback(p.StockCode, p.StockName, "101", 300, "")
 			if res == nil || res.Data == nil || len(*res.Data) == 0 {
 				stockCache[p.StockCode] = &stockMeta{name: p.StockName}
+				skipped++
 				continue
 			}
 			meta = &stockMeta{name: p.StockName, bars: *res.Data}
@@ -552,30 +631,15 @@ func computePromptBacktestPicks(taskId uint, periodDays int) (computed, skipped 
 			skipped++
 			continue
 		}
-		bi, ei := findBacktestRange(meta.bars, recDate, periodDays)
-		if bi < 0 || ei < 0 {
+		buyPrice, sellPrice, returnPct, buyDate, sellDate, ok := calcPromptBacktestPick(meta.bars, recDate, periodDays)
+		if !ok {
 			skipped++
 			continue
 		}
-		baseClose, e1 := parsePrice(meta.bars[bi].Close)
-		endClose, e2 := parsePrice(meta.bars[ei].Close)
-		if e1 != nil || e2 != nil || baseClose <= 0 {
-			skipped++
-			continue
-		}
-		p.RecommendPrice = round2(baseClose)
-		p.EndPrice = round2(endClose)
-		p.ReturnPct = round2((endClose - baseClose) / baseClose * 100)
-		p.BenchmarkPct = 0
-		if len(benchBars) > 0 {
-			if bbi, bei := findBacktestRange(benchBars, recDate, periodDays); bbi >= 0 && bei >= 0 {
-				if b, e := parsePrice(benchBars[bbi].Close); e == nil && b > 0 {
-					if bv, e2 := parsePrice(benchBars[bei].Close); e2 == nil && bv > 0 {
-						p.BenchmarkPct = round2((bv - b) / b * 100)
-					}
-				}
-			}
-		}
+		p.RecommendPrice = round2(buyPrice)
+		p.EndPrice = round2(sellPrice)
+		p.ReturnPct = round2(returnPct)
+		p.BenchmarkPct = round2(promptBacktestBenchmarkPct(benchBars, buyDate, sellDate))
 		p.ExcessPct = round2(p.ReturnPct - p.BenchmarkPct)
 		db.Dao.Save(p)
 		computed++

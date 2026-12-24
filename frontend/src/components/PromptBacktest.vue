@@ -4,7 +4,8 @@
     <n-card title="新建提示词回测任务" size="small" style="margin-bottom: 16px;text-align: left;">
       <n-alert type="info" :show-icon="true" style="margin-bottom: 12px;">
         批量重放历史交易日：对每个交易日拼装当日可见的市场素材（指数行情/涨停梯队/龙虎榜/板块资金流，防未来数据），
-        用所选模板作为系统提示词让 AI 选股，再计算后 N 交易日实际收益，对比各模板的胜率/收益/波动率/稳定性。
+        用所选模板作为系统提示词让 AI 选股；收益按选股日次一交易日（T+1）开盘价买入、持有 N 交易日至收盘价卖出计算，
+        基准沪深300 采用同一买入/卖出区间，对比各模板的胜率/收益/波动率/稳定性。
         调用次数 = 模板数 × 采样交易日数 × 重复次数，注意 AI 配额成本。
       </n-alert>
       <n-space align="center" :wrap="true" :size="[8, 12]">
@@ -100,7 +101,7 @@
           </n-divider>
           <n-table :bordered="false" :single-line="false" size="small">
             <thead>
-              <tr><th>日期</th><th>股票</th><th>评级</th><th>理由</th><th>买入价</th><th>期末价</th><th>收益</th><th>超额</th><th>次</th></tr>
+              <tr><th>日期</th><th>股票</th><th>评级</th><th>理由</th><th>买入价(T+1开)</th><th>期末价</th><th>收益</th><th>超额</th><th>次</th></tr>
             </thead>
             <tbody>
               <tr v-for="p in picks" :key="p.id">
