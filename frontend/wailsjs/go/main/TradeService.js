@@ -194,6 +194,22 @@ export function SubmitOKXOrderEnv(arg1, arg2) {
   return window['go']['main']['TradeService']['SubmitOKXOrderEnv'](arg1, arg2);
 }
 
+export function SubscribeOKXMarket(arg1, arg2) {
+  return window['go']['main']['TradeService']['SubscribeOKXMarket'](arg1, arg2);
+}
+
+export function SubscribeOKXPrivate(arg1) {
+  return window['go']['main']['TradeService']['SubscribeOKXPrivate'](arg1);
+}
+
+export function UnsubscribeOKXMarket(arg1, arg2) {
+  return window['go']['main']['TradeService']['UnsubscribeOKXMarket'](arg1, arg2);
+}
+
+export function UnsubscribeOKXPrivate(arg1) {
+  return window['go']['main']['TradeService']['UnsubscribeOKXPrivate'](arg1);
+}
+
 export function UpdateTradingRecord(arg1) {
   return window['go']['main']['TradeService']['UpdateTradingRecord'](arg1);
 }

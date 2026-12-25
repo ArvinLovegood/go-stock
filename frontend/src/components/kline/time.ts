@@ -25,6 +25,11 @@ export function eastMoneyKlineFieldToUnixSeconds(s) {
     const ms = Date.parse(`${dm[1]}T12:00:00+08:00`)
     return Number.isFinite(ms) ? Math.floor(ms / 1000) : null
   }
+  const c8 = t.match(/^(\d{4})(\d{2})(\d{2})$/)
+  if (c8) {
+    const ms = Date.parse(`${c8[1]}-${c8[2]}-${c8[3]}T12:00:00+08:00`)
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : null
+  }
   const c14 = t.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/)
   if (c14) {
     const ms = Date.parse(
@@ -149,7 +154,8 @@ export function mergeRefreshWithLatest(existingSorted, latestChunk) {
 }
 
 export function extractYmdDatePart(s) {
-  const t = String(s || '').trim()
+  // 与 sortKey / toChartTime 口径一致：斜杠日期统一成 '-'
+  const t = String(s || '').trim().replace(/\//g, '-')
   const mDash = t.match(/^(\d{4}-\d{2}-\d{2})/)
   if (mDash) return mDash[1]
   const m8 = t.match(/^(\d{4})(\d{2})(\d{2})/)

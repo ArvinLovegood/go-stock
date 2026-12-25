@@ -129,6 +129,18 @@ func (s *TradeService) GetOKXInstTicker(instId string) *futures.OKXTicker {
 	return &futures.OKXTicker{}
 }
 
+// SubscribeOKXMarket 订阅 OKX 公共 WebSocket 行情频道（定制版桩：空操作）。
+func (s *TradeService) SubscribeOKXMarket(channel, instId string) {}
+
+// UnsubscribeOKXMarket 取消订阅 OKX 公共 WebSocket 行情频道（定制版桩：空操作）。
+func (s *TradeService) UnsubscribeOKXMarket(channel, instId string) {}
+
+// SubscribeOKXPrivate 订阅 OKX 私有交易频道（定制版桩：空操作）。
+func (s *TradeService) SubscribeOKXPrivate(simulated bool) {}
+
+// UnsubscribeOKXPrivate 取消订阅 OKX 私有交易频道（定制版桩：空操作）。
+func (s *TradeService) UnsubscribeOKXPrivate(simulated bool) {}
+
 // GetOKXRankings OKX USDT 永续行情榜单（定制版桩：返回空表）。
 // 拆分自 app_okx_custom.go（方法体逐字保留，接收者 a 换成 s）
 func (s *TradeService) GetOKXRankings(kind string, limit int) []futures.OKXRankItem {

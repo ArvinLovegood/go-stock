@@ -11,6 +11,7 @@ import { emaFinite, trixValues, emaLeadingNull } from './kline/calc'
 import { priceDecimalsFor } from './kline/format'
 import { GetConfig } from '../../wailsjs/go/main/SystemService'
 import { GetOKXTradingOverviewEnv, GetOKXCandleList, GetOKXInstTicker, GetOKXWalletEnv, GetOKXAccountConfigVMEnv, GetOKXPositionListEnv, GetOKXPositionTPSLEnv, GetOKXOpenOrdersEnv, GetOKXFillsHistoryEnv, GetOKXHistoryOrdersEnv, SubmitOKXOrderEnv, RevokeOKXOrderEnv, CloseOKXPositionEnv, SetOKXLeverageEnv } from '../../wailsjs/go/main/TradeService'
+import { onOKXMarketPush, subscribeOKXMarket, unsubscribeOKXMarket, onOKXPrivatePush, subscribeOKXPrivate, unsubscribeOKXPrivate } from './kline/okxMarketWS'
 import { GetSignalRecordPage } from '../../wailsjs/go/main/MonitorService'
 import { BUY_SELL_SCORE_OPTIONS } from './kline/constants'
 import { AUTO_TREND_INTERVAL_OPTIONS, canUseSignalMonitor, okxMonitor, okxLiveMonitor, SIGNAL_INTERVAL_OPTIONS, SIGNAL_POOL_LIMIT } from './kline/signalMonitor'
@@ -575,8 +576,23 @@ const ordPnlMap = computed(() => {
   return m
 })
 
-/** 各合约当前杠杆倍数（来自持仓表 lever 字段）：fills-history 不带成交时点杠杆，
- * 以账户当前设置近似；已平仓且当前无持仓的合约查不到，按 1 倍（名义口径）处理 */
+/** 订单维度已实现盈亏：优先用 fills-history 聚合（含逐笔手续费）；超出其条数上限时
+ * 回退订单历史自带的 pnl + fee（orders-history 的 pnl 仅平仓订单有值，开仓订单为 0） */
+function orderPnlOf(o: any): { pnl: number; notional: number } | null {
+  const e = ordPnlMap.value.get(String(o.ordId))
+  if (e && e.notional > 0) return e
+  const pnl = Number(o.pnl) || 0
+  if (pnl === 0) return null
+  const px = Number(o.avgPx) || 0
+  const sz = Number(o.accFillSz) || Number(o.sz) || 0
+  const inst = instMap.value[String(o.instId || '')]
+  const mult = inst?.instType === 'SWAP' ? (Number(inst.ctVal) || 1) : 1
+  const notional = px * sz * mult
+  if (notional <= 0) return null
+  return { pnl: pnl + (Number(o.fee) || 0), notional }
+}
+
+/** 各合约当前杠杆倍数（来自持仓表 lever 字段）：仅作订单历史缺 lever 时的回退 */
 const leverMap = computed(() => {
   const m: Record<string, number> = {}
   for (const p of positions.value) {
@@ -588,8 +604,11 @@ const leverMap = computed(() => {
   return m
 })
 
-function orderLever(instId: string): number {
-  return leverMap.value[instId] || 1
+/** 订单实际杠杆：优先订单历史返回的 lever（下单时点杠杆），缺失时回退当前持仓设置，再回退 1 倍 */
+function orderLever(o: any): number {
+  const l = Number(o.lever)
+  if (Number.isFinite(l) && l > 0) return l
+  return leverMap.value[o.instId] || 1
 }
 
 /** 整体统计：只统计有盈亏明细的已成交订单（名义价值 > 0），与历史委托列表对齐；
@@ -597,9 +616,9 @@ function orderLever(instId: string): number {
 const tradeStats = computed(() => {
   let pnl = 0, margin = 0, wins = 0, losses = 0, rateSum = 0, n = 0
   for (const o of historyOrders.value) {
-    const e = ordPnlMap.value.get(String(o.ordId))
-    if (!e || e.notional <= 0) continue
-    const m = e.notional / orderLever(o.instId) // 名义价值折算保证金（杠杆放大收益率）
+    const e = orderPnlOf(o)
+    if (!e) continue
+    const m = e.notional / orderLever(o) // 名义价值折算保证金（杠杆放大收益率）
     n++
     pnl += e.pnl
     margin += m
@@ -857,8 +876,8 @@ const orderColumns = (history: boolean) => [
         {
           title: '盈亏', key: 'pnl', width: 105,
           render: (r: any) => {
-            const e = ordPnlMap.value.get(String(r.ordId))
-            if (!e || e.notional <= 0) return '--'
+            const e = orderPnlOf(r)
+            if (!e) return '--'
             return h('span', { style: { color: pnlColor(e.pnl), fontWeight: 600 } },
               `${e.pnl >= 0 ? '+' : ''}${e.pnl.toFixed(4)}`)
           },
@@ -866,11 +885,12 @@ const orderColumns = (history: boolean) => [
         {
           title: '收益率', key: 'pnlRate', width: 90,
           render: (r: any) => {
-            const e = ordPnlMap.value.get(String(r.ordId))
-            if (!e || e.notional <= 0) return '--'
+            const e = orderPnlOf(r)
+            if (!e) return '--'
             // 保证金口径：净盈亏 / (名义价值/杠杆)，杠杆放大收益率
-            const rate = (e.pnl * orderLever(r.instId) / e.notional) * 100
-            return h('span', { style: { color: pnlColor(rate) } },
+            const lever = orderLever(r)
+            const rate = (e.pnl * lever / e.notional) * 100
+            return h('span', { style: { color: pnlColor(rate) }, title: `杠杆 ${lever}x · 收益率 = 净盈亏 / (名义价值/杠杆)` },
               `${rate >= 0 ? '+' : ''}${rate.toFixed(2)}%`)
           },
         },
@@ -1408,6 +1428,134 @@ function updateIndicatorTails(fromIdx: number) {
   }
 }
 
+// ===== OKX WebSocket 实时行情（tickers + 当前周期 candle）与私有交易频道（账户/持仓/订单） =====
+// 仅页签激活时订阅，REST 轮询继续兜底对账
+let offOKXMarketPush: (() => void) | null = null
+let offOKXPrivatePush: (() => void) | null = null
+let wsTickerKey = ''
+let wsCandleKey = ''
+let wsPrivateOn = false
+let privateRefreshTimer: any = null
+
+function syncOKXWS() {
+  // 私有交易频道：账户/持仓/订单变动即时通知（只有激活页签订阅，模拟盘/实盘各自独立连接）
+  const wantPrivate = !!props.active
+  if (wantPrivate !== wsPrivateOn) {
+    wsPrivateOn = wantPrivate
+    if (wantPrivate) subscribeOKXPrivate(!!props.simulated)
+    else unsubscribeOKXPrivate(!!props.simulated)
+  }
+  const active = props.active && !!selectedInst.value
+  const tickerKey = active ? `tickers|${selectedInst.value}` : ''
+  if (tickerKey !== wsTickerKey) {
+    if (wsTickerKey) {
+      const [ch, id] = wsTickerKey.split('|')
+      unsubscribeOKXMarket(ch, id)
+    }
+    wsTickerKey = tickerKey
+    if (tickerKey) {
+      const [ch, id] = tickerKey.split('|')
+      subscribeOKXMarket(ch, id)
+    }
+  }
+  const candleKey = active && klineBar.value ? `candle${klineBar.value}|${selectedInst.value}` : ''
+  if (candleKey !== wsCandleKey) {
+    if (wsCandleKey) {
+      const [ch, id] = wsCandleKey.split('|')
+      unsubscribeOKXMarket(ch, id)
+    }
+    wsCandleKey = candleKey
+    if (candleKey) {
+      const [ch, id] = candleKey.split('|')
+      subscribeOKXMarket(ch, id)
+    }
+  }
+}
+
+function stopOKXWS() {
+  if (privateRefreshTimer) {
+    clearTimeout(privateRefreshTimer)
+    privateRefreshTimer = null
+  }
+  if (wsPrivateOn) {
+    wsPrivateOn = false
+    unsubscribeOKXPrivate(!!props.simulated)
+  }
+  if (wsTickerKey) {
+    const [ch, id] = wsTickerKey.split('|')
+    wsTickerKey = ''
+    unsubscribeOKXMarket(ch, id)
+  }
+  if (wsCandleKey) {
+    const [ch, id] = wsCandleKey.split('|')
+    wsCandleKey = ''
+    unsubscribeOKXMarket(ch, id)
+  }
+}
+
+/** 把 WS 推送的进行中/新收线 K 线合并进本地缓存并增量更新图表 */
+function applyOKXCandlePush(c: any) {
+  if (!candleSeries || !c || !(c.ts > 0) || !candleCache.length) return
+  const time = Math.floor(c.ts / 1000)
+  const lastT = candleCache[candleCache.length - 1].time
+  if (time < lastT) return // 过期/乱序推送
+  const bar = { time, open: c.open, high: c.high, low: c.low, close: c.close }
+  const vol = {
+    time,
+    value: c.volCcy > 0 ? c.volCcy : c.vol,
+    color: c.close >= c.open ? upVolColor.value : downVolColor.value,
+  }
+  const prevLen = candleCache.length
+  const res = mergeCandles([bar], [vol])
+  if (res === 'none') return
+  lastTimes = candleCache.map((b: any) => b.time)
+  lastCloses = candleCache.map((b: any) => b.close)
+  syncOkxPricePrecision(candleCache)
+  if (res === 'tail') {
+    const fromIdx = Math.max(0, prevLen - 1)
+    const count = candleCache.length - fromIdx
+    if (count <= MAX_TAIL_UPDATE_BARS) {
+      for (let i = fromIdx; i < candleCache.length; i++) {
+        candleSeries.update(candleCache[i])
+        volumeSeries.update(volumeCache[i])
+      }
+      updateIndicatorTails(fromIdx)
+      return
+    }
+  }
+  candleSeries.setData(candleCache)
+  volumeSeries.setData(volumeCache)
+  applyIndicators()
+}
+
+function handleOKXMarketPush(msg: any) {
+  if (!msg || !props.active) return
+  if (msg.ticker && msg.channel === 'tickers') {
+    if (msg.instId !== selectedInst.value) return
+    curTicker.value = msg.ticker
+    return
+  }
+  if (msg.candle && msg.channel === `candle${klineBar.value}`) {
+    if (msg.instId !== selectedInst.value) return
+    applyOKXCandlePush(msg.candle)
+  }
+}
+
+/** 私有频道（account/positions/orders）变动：250ms 防抖后刷新账户/持仓/委托，替代等 15 秒轮询 */
+function handleOKXPrivatePush(msg: any) {
+  if (!msg || !props.active) return
+  const env = props.simulated ? 'sim' : 'live'
+  if (msg.env !== env) return
+  if (privateRefreshTimer) clearTimeout(privateRefreshTimer)
+  privateRefreshTimer = setTimeout(() => {
+    privateRefreshTimer = null
+    if (props.active) refreshAll()
+  }, 250)
+}
+
+// 页签激活/品种/周期变化时同步订阅（未激活页签不占连接）
+watch(() => [props.active, selectedInst.value, klineBar.value], syncOKXWS, { immediate: true })
+
 function onBarChange(b: string) {
   if (klineBar.value === b) return
   klineBarManual = true // 手动选择后不再跟随监控周期
@@ -1418,7 +1566,7 @@ function onBarChange(b: string) {
 // 生命周期
 // ===== 轮询定时器：页签非激活时暂停，激活时恢复，避免模拟盘/实盘两个面板实例同时轮询翻倍请求 =====
 /** 数据刷新基准间隔（秒）：行情=基准，账户/持仓/委托=基准×3，K线=基准×6；默认 5s 对应原固定 5/15/30s */
-const REFRESH_BASE_OPTIONS = [3, 5, 10, 15, 30, 60].map((s) => ({ label: `${s}秒`, value: s }))
+const REFRESH_BASE_OPTIONS = [1, 3, 5, 10, 15, 30, 60].map((s) => ({ label: `${s}秒`, value: s }))
 const refreshBase = ref(5)
 try {
   const saved = Number(localStorage.getItem(`okx-panel-refresh-base-${props.simulated ? 'sim' : 'live'}`))
@@ -1466,6 +1614,10 @@ onMounted(() => {
   loadAutoTradeMeta()
   // 另一环境面板切换涨跌色习惯时同步本面板
   window.addEventListener(COLORChangeEvent, syncColorMode)
+  // OKX WebSocket 行情推送监听（tickers + K线）
+  offOKXMarketPush = onOKXMarketPush(handleOKXMarketPush)
+  // OKX 私有交易频道推送监听（账户/持仓/订单变动）
+  offOKXPrivatePush = onOKXPrivatePush(handleOKXPrivatePush)
   if (props.active) startTimers()
   nextTick(() => {
     initChart()
@@ -1476,6 +1628,15 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener(COLORChangeEvent, syncColorMode)
+  if (offOKXMarketPush) {
+    offOKXMarketPush()
+    offOKXMarketPush = null
+  }
+  if (offOKXPrivatePush) {
+    offOKXPrivatePush()
+    offOKXPrivatePush = null
+  }
+  stopOKXWS()
   if (tickerTimer) clearInterval(tickerTimer)
   if (dataTimer) clearInterval(dataTimer)
   if (chartTimer) clearInterval(chartTimer)
@@ -1769,7 +1930,7 @@ onBeforeUnmount(() => {
               <i class="wl">{{ tradeStats.wins }}胜 / {{ tradeStats.losses }}负</i>
             </span>
             <span>成交 <b>{{ tradeStats.n }}</b> 笔</span>
-            <i class="hint">收益率按保证金口径折算杠杆：净盈亏 / (名义价值/杠杆)，杠杆取持仓当前设置</i>
+            <i class="hint">收益率按保证金口径折算杠杆：净盈亏 / (名义价值/杠杆)，杠杆取订单历史实际杠杆（缺失时回退当前持仓设置）</i>
           </div>
 
           <div class="kline-block" :style="narrow ? {} : { flexBasis: splitPct + '%' }">

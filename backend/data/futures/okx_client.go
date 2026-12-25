@@ -43,6 +43,8 @@ const (
 	okxProxyTimeout   = 12 * time.Second
 	okxProxyCooldown  = 5 * time.Minute
 	okxMaxConcurrency = 4
+	// okxRealtimeTTL 最新 K 线 / 行情缓存的 TTL：前端秒级（1s）轮询时保证每次拿到新数据
+	okxRealtimeTTL = 500 * time.Millisecond
 )
 
 // okxISO8601 OKX 签名时间戳格式（UTC，毫秒精度，字面 Z）。

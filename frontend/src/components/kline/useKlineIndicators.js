@@ -156,7 +156,7 @@ export function useKlineIndicators(deps) {
   }
 
 
-  function syncSubPaneIndicators(times, closes, highs, lows, vols, days) {
+  function syncSubPaneIndicators(times, closes, highs, lows, vols, days, rows) {
     if (!getChart()) return
     tearDownAllSubPanes()
 
@@ -205,8 +205,8 @@ export function useKlineIndicators(deps) {
 
     let paneIdx = 1
     for (const key of subs) {
-      dispatchSubPaneA(key, paneIdx, times, closes, highs, lows, vols, days)
-      dispatchSubPaneB(key, paneIdx, times, closes, highs, lows, vols, days)
+      dispatchSubPaneA(key, paneIdx, times, closes, highs, lows, vols, days, rows)
+      dispatchSubPaneB(key, paneIdx, times, closes, highs, lows, vols, days, rows)
       paneIdx++
     }
 

@@ -17,10 +17,10 @@
  */
 import { smaValues, macdBundle, rsiBundle, kdjBundle, rocValues } from './calc'
 
-/** 提取 'YYYY-MM-DD'（兼容 '2026/11/14 15:00' 与 '2026-11-14' 两种格式） */
+/** 提取 'YYYY-MM-DD'（兼容 '2026/11/14 15:00'、'2026-11-14' 与紧凑格式 '20261114...'） */
 function ymdOf(day) {
-  const s = String(day || '')
-  const m = s.match(/(\d{4})[-/](\d{2})[-/](\d{2})/)
+  const s = String(day || '').trim()
+  const m = s.match(/(\d{4})[-/](\d{2})[-/](\d{2})/) || s.match(/^(\d{4})(\d{2})(\d{2})/)
   if (!m) return null
   return `${m[1]}-${m[2]}-${m[3]}`
 }

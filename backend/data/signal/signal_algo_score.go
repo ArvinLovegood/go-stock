@@ -39,7 +39,7 @@ type candlePattern struct {
 
 // candlePatternsValues K线形态识别（全部只用截至当根的数据，无未来函数）。
 // 看涨：启明星/红三兵/看涨吞没/锤头/倒锤头；看跌：黄昏星/三只乌鸦/看跌吞没/上吊线/流星。
-// 优先级：星形态 > 吞没 > 红三兵/三只乌鸦 > 锤头/流星，每根K线每侧最多一个；
+// 优先级（按代码判定顺序）：星形态 > 红三兵/三只乌鸦 > 吞没 > 锤头/流星，每根K线每侧最多一个；
 // 锤头/上吊线/流星/倒锤头的趋势上下文：close[i] < close[i-5] 视为跌势，反之为涨势。
 func candlePatternsValues(opens, highs, lows, closes []float64) (bullish, bearish []candlePattern) {
 	bullish, bearish = []candlePattern{}, []candlePattern{}

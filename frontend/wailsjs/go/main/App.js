@@ -1762,6 +1762,14 @@ export function SubmitOKXOrderEnv(arg1, arg2) {
   return window['go']['main']['App']['SubmitOKXOrderEnv'](arg1, arg2);
 }
 
+export function SubscribeOKXMarket(arg1, arg2) {
+  return window['go']['main']['App']['SubscribeOKXMarket'](arg1, arg2);
+}
+
+export function SubscribeOKXPrivate(arg1) {
+  return window['go']['main']['App']['SubscribeOKXPrivate'](arg1);
+}
+
 export function SummaryStockNews(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
   return window['go']['main']['App']['SummaryStockNews'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
 }
@@ -1784,6 +1792,14 @@ export function UnFollow(arg1) {
 
 export function UnFollowFund(arg1) {
   return window['go']['main']['App']['UnFollowFund'](arg1);
+}
+
+export function UnsubscribeOKXMarket(arg1, arg2) {
+  return window['go']['main']['App']['UnsubscribeOKXMarket'](arg1, arg2);
+}
+
+export function UnsubscribeOKXPrivate(arg1) {
+  return window['go']['main']['App']['UnsubscribeOKXPrivate'](arg1);
 }
 
 export function UpdateAiConfigs(arg1) {

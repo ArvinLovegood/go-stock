@@ -97,6 +97,28 @@ func (s *TradeService) GetOKXInstTicker(instId string) *futures.OKXTicker {
 	return futures.GetOKXTicker(instId)
 }
 
+// SubscribeOKXMarket 订阅 OKX 公共 WebSocket 行情频道（candle1m/candle1H/.../tickers）。
+// 推送经 Wails 事件 okxMarketPush 下发前端；同一频道多次订阅按引用计数去重。
+func (s *TradeService) SubscribeOKXMarket(channel, instId string) {
+	futures.SubscribeOKXMarket(channel, instId)
+}
+
+// UnsubscribeOKXMarket 取消订阅 OKX 公共 WebSocket 行情频道（引用计数归零后向交易所退订）。
+func (s *TradeService) UnsubscribeOKXMarket(channel, instId string) {
+	futures.UnsubscribeOKXMarket(channel, instId)
+}
+
+// SubscribeOKXPrivate 订阅 OKX 私有交易频道（账户/持仓/订单变动即时推送，事件 okxPrivatePush）。
+// simulated 为 true 时连接模拟盘私有频道。
+func (s *TradeService) SubscribeOKXPrivate(simulated bool) {
+	futures.SubscribeOKXPrivate(simulated)
+}
+
+// UnsubscribeOKXPrivate 取消订阅 OKX 私有交易频道。
+func (s *TradeService) UnsubscribeOKXPrivate(simulated bool) {
+	futures.UnsubscribeOKXPrivate(simulated)
+}
+
 // GetOKXRankings OKX USDT 永续行情榜单（公共数据，模拟盘/实盘面板共用）。
 // kind: gainers 涨幅榜 / losers 跌幅榜 / volume 成交额榜 / funding 资金费率榜 / longshort 多空持仓人数比榜；
 // limit: 条数（1~50，默认 15）。funding/longshort 覆盖成交额头部合约（60/30）。

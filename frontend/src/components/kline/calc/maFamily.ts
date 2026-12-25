@@ -93,8 +93,10 @@ export function vwapBandsValues(highs, lows, closes, vols, period = 20, mult = 2
     for (let j = start; j <= i; j++) {
       const tp = (highs[j] + lows[j] + closes[j]) / 3
       const diff = tp - vwap[i]
-      sumSq += diff * diff * (vols[j] || 1)
-      cnt += (vols[j] || 1)
+      // 与 vwap 同口径：无成交的 K 线权重为 0，不能补权重 1
+      const w = Number.isFinite(vols[j]) && vols[j] > 0 ? vols[j] : 0
+      sumSq += diff * diff * w
+      cnt += w
     }
     if (cnt > 0) {
       const std = Math.sqrt(sumSq / cnt)

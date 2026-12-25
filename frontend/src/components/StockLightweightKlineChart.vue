@@ -47,6 +47,10 @@ import { createDrawingHost, DRAWING_TOOLS } from './kline/drawingManagerHost'
 import { extractOHLCV } from './kline/bars'
 import { resolveStockName } from './kline/stockName'
 import {
+  onOKXMarketPush, subscribeOKXMarket, unsubscribeOKXMarket,
+  okxInstIdFromCode, okxKltCandleChannel, OKX_KLT_TO_BAR,
+} from './kline/okxMarketWS'
+import {
   alertAudioState, primeAlertAudio, playBuySellAlertTone, playTemaConfirmAlertTone, claimAlertToneOnce,
 } from './kline/alertSound'
 import {
@@ -1389,11 +1393,17 @@ function toggleSidebar() {
 
 /** 通达信MAC 数据源（本地行情服务器）的实时轮询间隔：比默认 60 秒更密，用于短线盯盘 */
 const MAC_POLL_INTERVAL_MS = 10000
-/** 永续合约（币安 bn: / Bitget bt: / OKX ok:）K 线轮询间隔：7×24 交易、波动快，固定 5 秒 */
+/** 永续合约（币安 bn: / Bitget bt:）K 线轮询间隔：7×24 交易、波动快，固定 5 秒 */
 const CONTRACT_POLL_INTERVAL_MS = 5000
-/** 实际生效的轮询间隔：合约 5 秒，MAC 数据源 10 秒，其余沿用父组件传入值 */
+/** OKX 合约 K 线由 WebSocket 实时推送（candle 频道，最快 1 秒/次）主导；
+ *  REST 轮询 5 秒仅作兜底对账（WS 断线/漏推时补漏） */
+const OKX_POLL_INTERVAL_MS = 5000
+/** OKX 兜底轮询只拉最近一段做增量合并，避免拉全量 K 线 */
+const OKX_POLL_LIMIT = 30
+/** 实际生效的轮询间隔：合约 5 秒（OKX 另有 WS 实时推送），MAC 数据源 10 秒，其余沿用父组件传入值 */
 const pollIntervalMs = computed(() => {
-  if (isBinanceCode.value || isBitgetCode.value || isOKXCode.value) return CONTRACT_POLL_INTERVAL_MS
+  if (isOKXCode.value) return OKX_POLL_INTERVAL_MS
+  if (isBinanceCode.value || isBitgetCode.value) return CONTRACT_POLL_INTERVAL_MS
   return activeDataSource.value === 'tdx-mac' ? MAC_POLL_INTERVAL_MS : props.realtimeIntervalMs
 })
 
@@ -1595,19 +1605,13 @@ const crosshairPanel = computed(() => {
   const titleDay = formatPanelTitleDay(r)
   const curDay = String(r.day || '').replace(/\//g, '-')
   const curIdx = mergedRawRows.findIndex(x => String(x.day || '').replace(/\//g, '-') === curDay)
-  const amps = []
-  for (let i = 0; i <= curIdx; i++) {
-    const row = mergedRawRows[i]
-    const rawAmp = parseNumStr(row.amplitude)
-    const o = Number(row.open), h = Number(row.high), l = Number(row.low)
-    if (Number.isFinite(rawAmp)) {
-      amps.push(rawAmp)
-    } else if (Number.isFinite(o) && o > 0 && Number.isFinite(h) && Number.isFinite(l)) {
-      amps.push((h - l) / o * 100)
-    } else {
-      amps.push(NaN)
-    }
-  }
+  // 均幅统一走 extractOHLCV 的振幅口径（缺省按昨收计算），与副图「均幅5/10/20」保持同一来源
+  const prefixBars = curIdx >= 0 ? extractOHLCV(mergedRawRows.slice(0, curIdx + 1)) : null
+  const amps = prefixBars ? prefixBars.amplitudes : []
+  // 振幅取本根：extractOHLCV 会丢弃非法价行，索引需按已采纳序列取末位（并校验确为本行）
+  const lastAccepted = prefixBars && prefixBars.rows.length ? prefixBars.rows[prefixBars.rows.length - 1] : null
+  const curAmp = lastAccepted && String(lastAccepted.day || '') === String(r.day || '')
+    ? prefixBars.amplitudes[prefixBars.amplitudes.length - 1] : NaN
   let amp5 = '--', amp10 = '--', amp20 = '--'
   if (curIdx >= 0) {
     const a5 = avgAmplitude(amps, 5)
@@ -1629,7 +1633,7 @@ const crosshairPanel = computed(() => {
     changeValue: formatSigned2(r.changeValue),
     volume: formatVolumeCn(r.volume),
     amount: formatAmountCn(r.amount),
-    amplitude: formatPctField(r.amplitude),
+    amplitude: Number.isFinite(curAmp) ? curAmp.toFixed(2) + '%' : formatPctField(r.amplitude),
     avgAmp5: amp5,
     avgAmp10: amp10,
     avgAmp20: amp20,
@@ -1651,7 +1655,7 @@ function evaluateIndicatorSignals(endIdx) {
   const sliced = endIdx != null && endIdx >= 0 && endIdx < rows.length - 1
     ? rows.slice(0, endIdx + 1)
     : rows
-  const { times, opens, closes, highs, lows, vols, days } = extractOHLCV(sliced)
+  const { times, opens, closes, highs, lows, vols, days, rows: acceptedRows } = extractOHLCV(sliced)
   const n = times.length
   if (n < 2) return []
 
@@ -1795,11 +1799,9 @@ function evaluateIndicatorSignals(endIdx) {
   {
     const { supertrend: stVal, direction } = supertrendValues(highs, lows, closes, 10, 3)
     const d = last(direction)
-    if (d != null) {
-      if (d === 1) signals.push({ name: 'SuperTrend', signal: 'bullish' })
-      else if (d === -1) signals.push({ name: 'SuperTrend', signal: 'bearish' })
-      else signals.push({ name: 'SuperTrend', signal: 'neutral' })
-    }
+    // direction=0 表示 ATR 预热不足、方向尚未形成，不能当成中性信号
+    if (d === 1) signals.push({ name: 'SuperTrend', signal: 'bullish' })
+    else if (d === -1) signals.push({ name: 'SuperTrend', signal: 'bearish' })
   }
 
   // Ichimoku
@@ -1820,11 +1822,8 @@ function evaluateIndicatorSignals(endIdx) {
   {
     const { sar, direction } = sarValues(highs, lows, closes, 0.02, 0.2)
     const d = last(direction)
-    if (d != null) {
-      if (d === 1) signals.push({ name: 'SAR', signal: 'bullish' })
-      else if (d === -1) signals.push({ name: 'SAR', signal: 'bearish' })
-      else signals.push({ name: 'SAR', signal: 'neutral' })
-    }
+    if (d === 1) signals.push({ name: 'SAR', signal: 'bullish' })
+    else if (d === -1) signals.push({ name: 'SAR', signal: 'bearish' })
   }
 
   // Donchian
@@ -1865,16 +1864,13 @@ function evaluateIndicatorSignals(endIdx) {
   {
     const { direction } = satsValues(highs, lows, closes, vols)
     const d = last(direction)
-    if (d != null) {
-      if (d === 1) signals.push({ name: 'SATS', signal: 'bullish' })
-      else if (d === -1) signals.push({ name: 'SATS', signal: 'bearish' })
-      else signals.push({ name: 'SATS', signal: 'neutral' })
-    }
+    if (d === 1) signals.push({ name: 'SATS', signal: 'bullish' })
+    else if (d === -1) signals.push({ name: 'SATS', signal: 'bearish' })
   }
 
   // Pivot
   {
-    const { pp, s1, r1 } = pivotPointsValues(highs, lows, closes)
+    const { pp, s1, r1 } = pivotPointsValues(highs, lows, closes, days)
     const vPP = last(pp), vS1 = last(s1), vR1 = last(r1), c = closes[n - 1]
     if (vPP != null && vR1 != null && vS1 != null) {
       if (c > vR1) signals.push({ name: 'Pivot', signal: 'bullish' })
@@ -1902,10 +1898,10 @@ function evaluateIndicatorSignals(endIdx) {
     const { dif, dea, hist } = macdBundle(closes)
     const vDif = last(dif), vDea = last(dea), vHist = last(hist), pHist = prev(hist)
     if (vDif != null && vDea != null && vHist != null) {
-      if (vDif > vDea && vHist > 0) signals.push({ name: 'MACD', signal: 'bullish' })
-      else if (vDif < vDea && vHist < 0) signals.push({ name: 'MACD', signal: 'bearish' })
-      else if (vDif > 0 && vHist < 0) signals.push({ name: 'MACD', signal: 'oscillating' })
-      else if (vDif < 0 && vHist > 0) signals.push({ name: 'MACD', signal: 'oscillating' })
+      // 柱 = 2×(DIF−DEA)，若先判 DIF 与 DEA 大小则后面两类永远不可达；先判零轴上下与柱体反向（零轴上死叉/零轴下金叉）
+      if ((vDif > 0 && vHist < 0) || (vDif < 0 && vHist > 0)) signals.push({ name: 'MACD', signal: 'oscillating' })
+      else if (vDif > vDea) signals.push({ name: 'MACD', signal: 'bullish' })
+      else if (vDif < vDea) signals.push({ name: 'MACD', signal: 'bearish' })
       else signals.push({ name: 'MACD', signal: 'neutral' })
     }
   }
@@ -2175,7 +2171,9 @@ function evaluateIndicatorSignals(endIdx) {
   // TTMSqueeze
   {
     const { squeeze, momentum } = ttmSqueezeValues(highs, lows, closes)
-    const sq = last(squeeze), mo = last(momentum), pMo = prev(momentum)
+    // squeeze 是布尔序列（last 只认有限数值，会把 false/true 全部过滤成 null），直接取末根
+    const sq = squeeze.length ? squeeze[squeeze.length - 1] : null
+    const mo = last(momentum)
     if (sq != null && mo != null) {
       if (!sq && mo > 0) signals.push({ name: 'TTM', signal: 'bullish' })
       else if (!sq && mo < 0) signals.push({ name: 'TTM', signal: 'bearish' })
@@ -2222,8 +2220,8 @@ function evaluateIndicatorSignals(endIdx) {
 
   // ── 获利盘比例：筹码换手衰减模型，<10% 超跌 / >90% 抛压 ──
   {
-    const pr = profitRatioSeries(sliced, 50)
-    const v = pr.ratios.length ? pr.ratios[pr.ratios.length - 1] : null
+    const pr = profitRatioSeries(acceptedRows, 50)
+    const v = pr.ratios.length ? pr.ratios[n - 1] : null
     if (v != null && Number.isFinite(v)) {
       if (v <= 0.1) signals.push({ name: '获利盘', signal: 'bullish' })
       else if (v >= 0.9) signals.push({ name: '获利盘', signal: 'bearish' })
@@ -2249,7 +2247,7 @@ function evaluateIndicatorSignals(endIdx) {
   // ── 多周期共振评分：>=60 共振偏多，<=40 共振偏空（仅日K/周K） ──
   {
     if (activeKlt.value === '101' || activeKlt.value === '102') {
-      const mtf = mtfScoreBundle(sliced, activeKlt.value === '101' ? 'weekly' : 'monthly')
+      const mtf = mtfScoreBundle(acceptedRows, activeKlt.value === '101' ? 'weekly' : 'monthly')
       const v = last(mtf.scores)
       if (v != null) {
         if (v >= 60) signals.push({ name: '多周期共振', signal: 'bullish' })
@@ -2531,11 +2529,12 @@ function toSeriesData(rows) {
   for (const r of sorted) {
     const t = toChartTime(r.day)
     if (t === null) continue
-    const o = Number(r.open)
-    const h = Number(r.high)
-    const l = Number(r.low)
-    const c = Number(r.close)
-    const v = Number(r.volume)
+    // 与 extractOHLCV 同一取数口径（parseNumStr）：空串/null 视为缺失并丢弃，避免 K 线比指标序列多出一根 0 价柱导致错位
+    const o = parseNumStr(r.open)
+    const h = parseNumStr(r.high)
+    const l = parseNumStr(r.low)
+    const c = parseNumStr(r.close)
+    const v = parseNumStr(r.volume)
     if (![o, h, l, c].every(Number.isFinite)) continue
     candles.push({ time: t, open: o, high: h, low: l, close: c })
     const up = c >= o
@@ -2750,6 +2749,85 @@ async function loadOlderHistory() {
   }
 }
 
+// ===== OKX WebSocket 实时行情（candle 频道推送，最快 1 秒/次） =====
+/** 当前应订阅的 OKX K 线频道：channel|instId；非 OKX 或 OKX 不支持的周期为空串 */
+const okxWSDesired = computed(() => {
+  if (!isOKXCode.value) return ''
+  const instId = okxInstIdFromCode(effectiveCode())
+  const channel = okxKltCandleChannel(activeKlt.value)
+  return instId && channel ? `${channel}|${instId}` : ''
+})
+let okxWSKey = ''
+let offOKXMarketPush = null
+
+/** 品种/周期变化时切换订阅（引用计数交给 okxMarketWS 统一管理） */
+function syncOKXWS() {
+  const next = okxWSDesired.value
+  if (next === okxWSKey) return
+  if (okxWSKey) {
+    const [ch, id] = okxWSKey.split('|')
+    unsubscribeOKXMarket(ch, id)
+  }
+  okxWSKey = next
+  if (next) {
+    const [ch, id] = next.split('|')
+    subscribeOKXMarket(ch, id)
+  }
+}
+watch(okxWSDesired, syncOKXWS, { immediate: true })
+
+/** 毫秒时间戳 → CST 的 K 线 day 串（与后端 fetchFromOKX 的 Day 口径一致） */
+function formatOKXPushDay(tsMs, intraday) {
+  const d = new Date(tsMs + 8 * 3600 * 1000)
+  const p = (n) => String(n).padStart(2, '0')
+  const ymd = `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`
+  if (!intraday) return ymd
+  return `${ymd} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`
+}
+
+/** 收到 OKX WS 推送：仅处理当前品种+周期的进行中 K 线，直接合并到本地行集并重绘 */
+function handleOKXMarketPush(msg) {
+  if (!msg || !msg.candle || !isOKXCode.value) return
+  const want = okxWSDesired.value
+  if (!want) return
+  const [wantChannel, wantInstId] = want.split('|')
+  if (msg.channel !== wantChannel || msg.instId !== wantInstId) return
+  if (!mergedRawRows.length || !candleSeries) return
+  const c = msg.candle
+  if (!(c.ts > 0)) return
+  const bar = OKX_KLT_TO_BAR[String(activeKlt.value)] || ''
+  const intraday = /(m|H)$/.test(bar)
+  const day = formatOKXPushDay(c.ts, intraday)
+  const pushedKey = sortKey(day)
+  const lastRow = mergedRawRows[mergedRawRows.length - 1]
+  const lastKey = lastRow ? sortKey(lastRow.day) : 0
+  if (pushedKey < lastKey) return // 过期/乱序推送
+  // 与上一根收盘对比算涨跌幅/振幅（与后端 fetchFromOKX 口径一致）
+  const prevRow = pushedKey === lastKey ? mergedRawRows[mergedRawRows.length - 2] : lastRow
+  const baseClose = prevRow ? Number(prevRow.close) : 0
+  const changeValue = baseClose > 0 ? c.close - baseClose : 0
+  const row = {
+    day,
+    open: String(c.open),
+    high: String(c.high),
+    low: String(c.low),
+    close: String(c.close),
+    volume: String(c.vol),
+    amount: String(c.volCcy),
+    changePercent: baseClose > 0 ? ((changeValue / baseClose) * 100).toFixed(2) : '',
+    changeValue: baseClose > 0 ? String(changeValue) : '',
+    amplitude: baseClose > 0 ? (((c.high - c.low) / baseClose) * 100).toFixed(2) : '',
+  }
+  if (pushedKey === lastKey) {
+    mergedRawRows = [...mergedRawRows.slice(0, -1), row]
+  } else {
+    mergedRawRows = [...mergedRawRows, row]
+  }
+  mergedRawRowsVersion.value++
+  syncDefaultLatestPanelRow()
+  withProgrammaticTimeRange(() => applySeriesFromRaw())
+}
+
 async function refreshLatestPoll() {
   if (!effectiveCode() || !candleSeries) return
   // 10 秒节奏下，MAC 单次请求最长等 5 秒并可能继续走降级链，需防止两次轮询叠加
@@ -2760,11 +2838,13 @@ async function refreshLatestPoll() {
   const adjustSnap = adjustFlagForRequest.value
   try {
     const meta = INTERVALS.find((x) => x.klt === kltSnap) || INTERVALS[0]
+    // OKX 兜底轮询只取最近一段，merging 时替换尾部即可
+    const limit = isOKXCode.value ? OKX_POLL_LIMIT : meta.limit
     const result = await GetStockKLineWithFallback(
       codeSnap,
       effectiveName() || '',
       meta.klt,
-      meta.limit,
+      limit,
       adjustSnap,
     )
     if (codeSnap !== effectiveCode() || activeKlt.value !== kltSnap || adjustSnap !== adjustFlagForRequest.value) return
@@ -3629,11 +3709,13 @@ function orderFlowPeriodMinutes() {
   return 0
 }
 
-/** 日期所属周的周一（周K聚合桶键） */
+/** 日期所属周的周一（周K聚合桶键）；按 UTC 解析日历日期，避免 +08:00 零点解析后 UTC 星期前移一天（周一被算成上周一） */
 function orderFlowWeekKey(ymd) {
-  const d = new Date(ymd + 'T00:00:00+08:00')
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
-  return d.toISOString().slice(0, 10)
+  const [y, m, d] = ymd.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  const wd = dt.getUTCDay() || 7 // 周一=1 … 周日=7
+  dt.setUTCDate(dt.getUTCDate() - (wd - 1))
+  return dt.toISOString().slice(0, 10)
 }
 
 /** 分钟订单流按日期归属的周期聚合桶键：日K按交易日，周/月/季/年按所属区间 */
@@ -3974,6 +4056,8 @@ onMounted(() => {
   // 任意交互即预热音频上下文（自动播放策略要求手势后才能出声），并持续在手势中恢复
   window.addEventListener('pointerdown', primeAlertAudioOnGesture)
   window.addEventListener('keydown', primeAlertAudioOnGesture)
+  // OKX 行情 WebSocket 推送监听（单例分发，组件销毁时注销）
+  offOKXMarketPush = onOKXMarketPush(handleOKXMarketPush)
   nextTick(() => {
     ensureChart()
     loadData()
@@ -3986,6 +4070,15 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', primeAlertAudioOnGesture)
   window.removeEventListener('keydown', primeAlertAudioOnGesture)
+  if (offOKXMarketPush) {
+    offOKXMarketPush()
+    offOKXMarketPush = null
+  }
+  if (okxWSKey) {
+    const [ch, id] = okxWSKey.split('|')
+    unsubscribeOKXMarket(ch, id)
+    okxWSKey = ''
+  }
   disposeChart()
   // 注意：AI 分析流监听在模块级单例（aiAnalysisStore），组件销毁不注销——
   // 后台分析继续进行，重新打开面板自动恢复状态与输出

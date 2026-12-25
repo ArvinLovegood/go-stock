@@ -13,7 +13,9 @@ export function chipBarCostCenter(r) {
   const hlOk = Number.isFinite(h) && Number.isFinite(l) && h > 0 && l > 0 && h >= l
   if (!hlOk) return null
   if (Number.isFinite(amt) && amt > 0 && Number.isFinite(vol) && vol > 0) {
-    const vwap = amt / vol
+    let vwap = amt / vol
+    // 成交量单位因数据源而异：部分源按「手」返回（1 手=100 股），amount/volume 会放大 100 倍；落在区间外时按手折算
+    if ((vwap > h || vwap < l) && vwap / 100 >= l && vwap / 100 <= h) vwap /= 100
     if (Number.isFinite(vwap) && vwap > 0) return Math.min(h, Math.max(l, vwap))
   }
   if ([h, l, c].every(Number.isFinite) && c > 0) {

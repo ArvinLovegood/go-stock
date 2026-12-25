@@ -14,6 +14,9 @@ const server = await createServer({
   server: { middlewareMode: true, ws: false, watch: null },
 })
 const calc = await server.ssrLoadModule('/src/components/kline/calc.ts')
+const barsMod = await server.ssrLoadModule('/src/components/kline/bars.ts')
+const chipMod = await server.ssrLoadModule('/src/components/kline/chip.ts')
+const timeMod = await server.ssrLoadModule('/src/components/kline/time.ts')
 after(() => server.close())
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps * Math.max(1, Math.abs(b)), `${a} != ${b}`)
@@ -145,6 +148,112 @@ test('极小的加密货币价格不被当成 0', () => {
   for (const [name, a] of allSeries(b)) assert.ok(a[79] != null || name === 'ichimoku.chikou', name)
   const { upper, mid, lower } = calc.bollingerBands(b.closes, 20, 2)
   assert.ok(upper[79] > mid[79] && mid[79] > lower[79])
+})
+
+test('神奇九转：连涨 9 根为卖出计数，连跌 9 根为买入计数，9 之后不重复标 9', () => {
+  const up = calc.tdSequentialValues(Array.from({ length: 24 }, (_, i) => 10 + i))
+  assert.deepEqual(up.sell.slice(4, 13), [1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.ok(up.sell.slice(13).every(v => v === 0), `连续上涨不应重复标 9: ${up.sell}`)
+  assert.ok(up.buy.every(v => v === 0))
+
+  const down = calc.tdSequentialValues(Array.from({ length: 24 }, (_, i) => 100 - i))
+  assert.deepEqual(down.buy.slice(4, 13), [1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.ok(down.buy.slice(13).every(v => v === 0), `连续下跌不应重复标 9: ${down.buy}`)
+  assert.ok(down.sell.every(v => v === 0))
+
+  // 中途打断后重新从 1 开始
+  const mix = calc.tdSequentialValues([10, 10, 10, 10, 11, 12, 13, 10, 9, 8, 7])
+  assert.deepEqual(mix.sell.slice(4, 9), [1, 2, 3, 0, 0])
+  assert.deepEqual(mix.buy.slice(8, 11), [1, 2, 3])
+})
+
+test('一目均衡：先行带 A/B 右移 26 根，迟行左移 26 根', () => {
+  const b = bars(Array.from({ length: 120 }, (_, i) => 10 + Math.sin(i / 5) * 2))
+  const ich = calc.ichimokuValues(b.highs, b.lows, b.closes)
+  assert.equal(ich.spanA.findIndex(v => v != null), 25 + 26)
+  assert.equal(ich.senkouB.findIndex(v => v != null), 51 + 26)
+  for (let i = 52; i < 120; i++) near(ich.spanA[i], (ich.tenkan[i - 26] + ich.kijun[i - 26]) / 2)
+  for (let i = 0; i < 120 - 26; i++) assert.equal(ich.chikou[i], b.closes[i + 26])
+  assert.ok(ich.chikou.slice(120 - 26).every(v => v === null))
+})
+
+test('威斯波浪：相邻波段不重叠，锚点成交量不被重复计入也不覆盖上一段峰值', () => {
+  const zz = { zigzag: [10, null, 8, null, null], directions: [1, 0, -1, 0, 0] }
+  const { wave, colors } = calc.weisWaveValues([1, 2, 3, 4, 5], zz)
+  assert.deepEqual(wave, [1, 2, 5, 4, 9])
+  assert.deepEqual(colors, [1, -1, -1, 1, 1])
+})
+
+test('ZigZag：快速来回反转时不丢极值、锚点严格高低交替', () => {
+  // 0 高 100 → 1 跌 6% 转空 → 3 反弹 5.9% 转多 → 4 又跌 5.6% 转空 → 5 创新低
+  const highs = [100, 98, 95, 99, 98.5, 95]
+  const lows = [99, 94, 93.5, 94.5, 93.5, 92]
+  const closes = [99.5, 94.5, 94.8, 98, 93.8, 92.5]
+  const { zigzag, directions } = calc.zigzagValues(highs, lows, closes, 5)
+  assert.deepEqual(zigzag.filter(v => v != null), [100, 93.5, 99, 92])
+  assert.deepEqual(directions.filter(v => v !== 0), [1, -1, 1, -1])
+  // 前复权负价格：整体平移不应改变波段结构，输出还原到原始价位
+  const neg = calc.zigzagValues(highs.map(v => v - 200), lows.map(v => v - 200), closes.map(v => v - 200), 5)
+  assert.deepEqual(neg.directions.filter(v => v !== 0), [1, -1, 1, -1])
+  assert.deepEqual(neg.zigzag.filter(v => v != null).map(v => Math.round(v * 10) / 10), [-100, -106.5, -101, -108])
+})
+
+test('振幅缺省时按昨收计算，首根才退回开盘价', () => {
+  const ex = barsMod.extractOHLCV([
+    { day: '2026-01-02', open: 10, high: 11, low: 9, close: 10.5, volume: 100 },
+    { day: '2026-01-03', open: 20, high: 22, low: 18, close: 21, volume: 100 },
+    { day: '2026-01-04', open: 21, high: 22, low: 20, close: 21, volume: 100, amplitude: '5.5' },
+  ])
+  const { amplitudes, rows } = ex
+  near(amplitudes[0], 20)
+  near(amplitudes[1], 4 / 10.5 * 100)
+  near(amplitudes[2], 5.5)
+  // rows 与 times 等长、同序，供获利盘等需要原始字段的指标按索引对齐
+  assert.equal(rows.length, ex.times.length)
+  assert.deepEqual(rows.map(r => r.day), ['2026-01-02', '2026-01-03', '2026-01-04'])
+  // 空串字段必须按缺失丢弃，不能经 Number('') 变成 0 价 K 线
+  const ex2 = barsMod.extractOHLCV([
+    { day: '2026-01-02', open: '', high: '', low: '', close: '', volume: '' },
+    { day: '2026-01-03', open: '10', high: '11', low: '9', close: '10.5', volume: '100' },
+  ])
+  assert.equal(ex2.times.length, 1)
+  assert.equal(ex2.closes[0], 10.5)
+  assert.equal(ex2.vols[0], 100)
+})
+
+test('枢轴点：日内周期取上一交易日聚合高低收，日线及以上取前一根', () => {
+  const highs = [11, 12, 13, 20]
+  const lows = [9, 8, 10, 18]
+  const closes = [10, 10.5, 11, 19]
+  // 日内：首日（两根）无昨收不输出；次日两根统一沿用首日聚合 H=12 / L=8 / C=10.5
+  const intraday = calc.pivotPointsValues(highs, lows, closes, ['2026-01-02', '2026-01-02', '2026-01-03', '2026-01-03'])
+  assert.equal(intraday.pp[0], null)
+  assert.equal(intraday.pp[1], null)
+  near(intraday.pp[2], (12 + 8 + 10.5) / 3)
+  near(intraday.pp[3], (12 + 8 + 10.5) / 3)
+  near(intraday.s1[3], 2 * ((12 + 8 + 10.5) / 3) - 12)
+  near(intraday.r2[3], (12 + 8 + 10.5) / 3 + (12 - 8))
+  // 日线：每根一个交易日 → 次日用前一根 H/L/C（与旧行为一致）
+  const daily = calc.pivotPointsValues(highs, lows, closes, ['2026-01-02', '2026-01-03', '2026-01-04', '2026-01-05'])
+  near(daily.pp[1], (11 + 9 + 10) / 3)
+  near(daily.pp[2], (12 + 8 + 10.5) / 3)
+  near(calc.pivotPointsValues(highs, lows, closes).pp[1], (11 + 9 + 10) / 3)
+})
+
+test('时间解析：斜杠日期、紧凑 8 位日期与横线日期同口径', () => {
+  assert.equal(timeMod.extractYmdDatePart('2026/12/25 09:30'), '2026-12-25')
+  assert.equal(timeMod.extractYmdDatePart('20261225'), '2026-12-25')
+  assert.equal(timeMod.toChartTime('20261225'), timeMod.toChartTime('2026-12-25'))
+  assert.equal(timeMod.toChartTime('2026/12/25'), timeMod.toChartTime('2026-12-25'))
+  assert.ok(timeMod.sortKey('2026/12/25') > 0)
+})
+
+test('筹码成本中枢兼容成交量单位为手或股', () => {
+  const base = { open: 10, high: 10.1, low: 9.9, close: 10 }
+  near(chipMod.chipBarCostCenter({ ...base, volume: 100000, amount: 1000000 }), 10) // 股
+  near(chipMod.chipBarCostCenter({ ...base, volume: 1000, amount: 1000000 }), 10) // 手（×100 后落在区间内）
+  near(chipMod.chipBarCostCenter({ ...base, volume: 100000, amount: 1005000 }), 10.05) // 区间内直接用 VWAP
+  near(chipMod.chipBarCostCenter({ high: 10.1, low: 9.9, close: 10 }), 10) // 无成交额退典型价
 })
 
 // 与 Go 侧 signal_algo_parity_test.go 共用一份样本。有意改动算法时：UPDATE_PARITY=1 重跑本文件重写期望值，再跑 Go 测试

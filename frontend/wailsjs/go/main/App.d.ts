@@ -890,6 +890,10 @@ export function SubmitOKXOrder(arg1:futures.OKXOrderRequest):Promise<futures.OKX
 
 export function SubmitOKXOrderEnv(arg1:boolean,arg2:futures.OKXOrderRequest):Promise<futures.OKXPlaceOrderResult>;
 
+export function SubscribeOKXMarket(arg1:string,arg2:string):Promise<void>;
+
+export function SubscribeOKXPrivate(arg1:boolean):Promise<void>;
+
 export function SummaryStockNews(arg1:string,arg2:number,arg3:any,arg4:boolean,arg5:boolean,arg6:string,arg7:string,arg8:string):Promise<void>;
 
 export function TestDingDingNotice(arg1:string,arg2:string):Promise<string>;
@@ -901,6 +905,10 @@ export function TestMCPServer(arg1:number):Promise<string>;
 export function UnFollow(arg1:string):Promise<string>;
 
 export function UnFollowFund(arg1:string):Promise<string>;
+
+export function UnsubscribeOKXMarket(arg1:string,arg2:string):Promise<void>;
+
+export function UnsubscribeOKXPrivate(arg1:boolean):Promise<void>;
 
 export function UpdateAiConfigs(arg1:Array<data.AIConfig>):Promise<string>;
 

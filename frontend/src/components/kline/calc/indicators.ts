@@ -50,8 +50,11 @@ export function ichimokuValues(highs, lows, closes, tenkanP = 9, kijunP = 26, se
   const mid = p => taValues(midprice, { high: highs, low: lows }, { timePeriod: p })
   const tenkan = mid(tenkanP)
   const kijun = mid(kijunP)
-  const senkouB = mid(senkouBP)
-  const spanA = tenkan.map((v, i) => (v != null && kijun[i] != null ? (v + kijun[i]) / 2 : null))
+  const rawSpanA = tenkan.map((v, i) => (v != null && kijun[i] != null ? (v + kijun[i]) / 2 : null))
+  const rawSenkouB = mid(senkouBP)
+  // 先行带 A/B 绘制在当前 K 线之后 kijunP 根（当前位置取 kijunP 根前的值）；迟行绘制在 kijunP 根之前（取 kijunP 根后的收盘）
+  const spanA = rawSpanA.map((_, i) => (i >= kijunP ? rawSpanA[i - kijunP] : null))
+  const senkouB = rawSenkouB.map((_, i) => (i >= kijunP ? rawSenkouB[i - kijunP] : null))
   const chikou = closes.map((_, i) => closes[i + kijunP] ?? null)
   return { tenkan, kijun, spanA, senkouB, chikou }
 }
@@ -149,23 +152,56 @@ export function forceIndexValues(closes, vols, period = 13) {
 }
 
 
-export function pivotPointsValues(highs, lows, closes) {
+export function pivotPointsValues(highs, lows, closes, days = null) {
   const len = closes.length
   const pp = new Array(len).fill(null)
   const s1 = new Array(len).fill(null)
   const s2 = new Array(len).fill(null)
   const r1 = new Array(len).fill(null)
   const r2 = new Array(len).fill(null)
-  for (let i = 1; i < len; i++) {
-    const h = highs[i - 1]
-    const l = lows[i - 1]
-    const c = closes[i - 1]
+  const setPivot = (i, h, l, c) => {
     const p = (h + l + c) / 3
     pp[i] = p
     r1[i] = 2 * p - l
     s1[i] = 2 * p - h
     r2[i] = p + (h - l)
     s2[i] = p - (h - l)
+  }
+  if (!days || days.length !== len) {
+    for (let i = 1; i < len; i++) setPivot(i, highs[i - 1], lows[i - 1], closes[i - 1])
+    return { pp, s1, s2, r1, r2 }
+  }
+  // 经典枢轴取「前一日」的高/低/收：日内周期按交易日聚合上一交易日的 H/L/C，日内每根 K 线沿用同一组枢轴；
+  // 日线及以上每日仅一根，等价于取前一根（首日无昨收，不输出）
+  let prevH = null
+  let prevL = 0
+  let prevC = 0
+  let curDay = null
+  let curH = -Infinity
+  let curL = Infinity
+  let curC = 0
+  for (let i = 0; i < len; i++) {
+    const d = days[i] || ''
+    if (!d) {
+      if (i >= 1) setPivot(i, highs[i - 1], lows[i - 1], closes[i - 1])
+      continue
+    }
+    if (d !== curDay) {
+      if (curDay != null) {
+        prevH = curH
+        prevL = curL
+        prevC = curC
+      }
+      curDay = d
+      curH = highs[i]
+      curL = lows[i]
+      curC = closes[i]
+    } else {
+      if (highs[i] > curH) curH = highs[i]
+      if (lows[i] < curL) curL = lows[i]
+      curC = closes[i]
+    }
+    if (prevH != null) setPivot(i, prevH, prevL, prevC)
   }
   return { pp, s1, s2, r1, r2 }
 }
@@ -178,39 +214,43 @@ export function demaValues(closes, period = 21) {
 
 export function zigzagValues(highs, lows, closes, threshold = 5) {
   const len = closes.length
-  if (len < 3) return { zigzag: new Array(len).fill(null), directions: new Array(len).fill(0) }
-  const points = []
-  points.push({ idx: 0, price: highs[0], isHigh: true })
-  let lastHigh = { idx: 0, price: highs[0] }
-  let lastLow = { idx: 0, price: lows[0] }
-  let lookingFor = 'high'
-  for (let i = 1; i < len; i++) {
-    const chgPct = threshold
-    if (lookingFor === 'high') {
-      if (highs[i] >= lastHigh.price) {
-        lastHigh = { idx: i, price: highs[i] }
-        if (points.length > 0) points[points.length - 1] = { idx: i, price: highs[i], isHigh: true }
-      } else if (lastHigh.price - lows[i] >= lastHigh.price * chgPct / 100) {
-        points.push({ idx: lastHigh.idx, price: lastHigh.price, isHigh: true })
-        lastLow = { idx: i, price: lows[i] }
-        lookingFor = 'low'
-      }
-    } else {
-      if (lows[i] <= lastLow.price) {
-        lastLow = { idx: i, price: lows[i] }
-        if (points.length > 0) points[points.length - 1] = { idx: i, price: lows[i], isHigh: false }
-      } else if (highs[i] - lastLow.price >= lastLow.price * chgPct / 100) {
-        points.push({ idx: lastLow.idx, price: lastLow.price, isHigh: false })
-        lastHigh = { idx: i, price: highs[i] }
-        lookingFor = 'high'
-      }
-    }
-  }
   const zigzag = new Array(len).fill(null)
   const directions = new Array(len).fill(0)
-  for (let p = 0; p < points.length; p++) {
-    const pt = points[p]
-    zigzag[pt.idx] = pt.price
+  if (len < 3) return { zigzag, directions }
+  // 前复权的早期价格可能 ≤ 0，百分比阈值会失效，先整体平移到正区间再计算，输出时再还原
+  let lowest = Infinity
+  for (let i = 0; i < len; i++) if (lows[i] < lowest) lowest = lows[i]
+  const shift = lowest > 0 ? 0 : 1 - lowest
+  const hs = shift ? highs.map(v => v + shift) : highs
+  const ls = shift ? lows.map(v => v + shift) : lows
+  // 已确认的转折点 + 末尾尚未确认的当前极值，保证高点/低点严格交替且不重复
+  const points = []
+  let lastHigh = { idx: 0, price: hs[0] }
+  let lastLow = { idx: 0, price: ls[0] }
+  let lookingFor = 'high'
+  for (let i = 1; i < len; i++) {
+    if (lookingFor === 'high') {
+      if (hs[i] >= lastHigh.price) {
+        lastHigh = { idx: i, price: hs[i] }
+      } else if (lastHigh.price - ls[i] >= lastHigh.price * threshold / 100) {
+        points.push({ idx: lastHigh.idx, price: lastHigh.price, isHigh: true })
+        lastLow = { idx: i, price: ls[i] }
+        lookingFor = 'low'
+      }
+    } else if (ls[i] <= lastLow.price) {
+      lastLow = { idx: i, price: ls[i] }
+    } else if (hs[i] - lastLow.price >= lastLow.price * threshold / 100) {
+      points.push({ idx: lastLow.idx, price: lastLow.price, isHigh: false })
+      lastHigh = { idx: i, price: hs[i] }
+      lookingFor = 'high'
+    }
+  }
+  const active = lookingFor === 'high'
+    ? { idx: lastHigh.idx, price: lastHigh.price, isHigh: true }
+    : { idx: lastLow.idx, price: lastLow.price, isHigh: false }
+  if (points.length === 0 || points[points.length - 1].idx !== active.idx) points.push(active)
+  for (const pt of points) {
+    zigzag[pt.idx] = pt.price - shift
     directions[pt.idx] = pt.isHigh ? 1 : -1
   }
   return { zigzag, directions }
@@ -218,9 +258,10 @@ export function zigzagValues(highs, lows, closes, threshold = 5) {
 
 /**
  * TD Sequential 神奇九转（DeMark 经典简化实现，A股反转计数）
- * Setup 阶段：连续 9 根，每根收盘 < 4 根前收盘（卖出计数，标记在 K 线上方，红色系）
- * 相反方向为买入计数（标记在 K 线下方，绿色系）。
- * 计数被「与 4 根前比较不成立」打断即清零重数；9 根完成输出完整标记（1-9 全标，9 高亮）。
+ * Setup 阶段：
+ * - 卖出计数：连续 9 根，每根收盘 > 4 根前收盘（上涨动能衰竭，标记在 K 线上方，红色系，潜在顶部）
+ * - 买入计数：连续 9 根，每根收盘 < 4 根前收盘（下跌动能衰竭，标记在 K 线下方，绿色系，潜在底部）
+ * 计数被「与 4 根前比较不成立」打断即清零重数；一个序列只输出 1~9（9 高亮），之后的延续不再重复标 9。
  * @returns {{ sell: number[], buy: number[] }} 每根 K 的当前计数（0=无，1~9）
  */
 export function tdSequentialValues(closes) {
@@ -233,19 +274,19 @@ export function tdSequentialValues(closes) {
   for (let i = 4; i < len; i++) {
     const c = closes[i]
     const c4 = closes[i - 4]
-    if (c < c4) {
-      sellCnt = Math.min(sellCnt + 1, 9)
+    if (c > c4) {
+      sellCnt++
       buyCnt = 0
-    } else if (c > c4) {
-      buyCnt = Math.min(buyCnt + 1, 9)
+      if (sellCnt <= 9) sell[i] = sellCnt
+    } else if (c < c4) {
+      buyCnt++
       sellCnt = 0
+      if (buyCnt <= 9) buy[i] = buyCnt
     } else {
       // 平盘：两计数都中断
       sellCnt = 0
       buyCnt = 0
     }
-    sell[i] = sellCnt
-    buy[i] = buyCnt
   }
   return { sell, buy }
 }

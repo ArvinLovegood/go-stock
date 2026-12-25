@@ -23,16 +23,17 @@ export function weisWaveValues(vols, zz) {
     if (zz.zigzag[i] != null) anchors.push(i)
   }
   if (anchors.length === 0) return { wave, colors }
-  // 波段 = 从上一个锚点到当前锚点（含）；首段从数据起点到第一个锚点
+  // 波段 = 从上一个锚点的下一根到当前锚点（含）；首段从数据起点到第一个锚点
+  // 相邻波段不重叠，否则锚点 K 的量会被重复计入，且下一段会把上一段末柱的累计值覆盖掉
   const segments = []
-  let prev = 0
+  let prev = -1
   for (const a of anchors) {
-    segments.push({ from: prev, to: a, dir: zz.directions[a] || 0 })
+    segments.push({ from: prev + 1, to: a, dir: zz.directions[a] || 0 })
     prev = a
   }
   if (prev < len - 1) {
     // 尾部未完成波段（延续最后一个方向）
-    segments.push({ from: prev, to: len - 1, dir: segments.length > 0 ? segments[segments.length - 1].dir * -1 : 0 })
+    segments.push({ from: prev + 1, to: len - 1, dir: segments.length > 0 ? segments[segments.length - 1].dir * -1 : 0 })
   }
   for (const seg of segments) {
     let acc = 0

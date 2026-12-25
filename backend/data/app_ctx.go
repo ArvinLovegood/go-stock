@@ -37,3 +37,15 @@ func EmitStockDataChanged() {
 	}
 	go runtime.EventsEmit(ctx, "stockDataChanged", "")
 }
+
+// EmitEvent 向前端推送通用 Wails 事件（同步 emit 保证推送顺序，如行情逐笔推送）。
+// AppCtx 未设置时静默跳过（如测试环境）。
+func EmitEvent(event string, payload any) {
+	appCtxMu.RLock()
+	ctx := appCtx
+	appCtxMu.RUnlock()
+	if ctx == nil {
+		return
+	}
+	runtime.EventsEmit(ctx, event, payload)
+}

@@ -5,13 +5,12 @@ import { extractOHLCV } from '../bars'
 import { profitRatioSeries } from '../chip'
 import { mtfScoreBundle } from '../multiTimeframe'
 import { massAdaptiveThresholds } from '../massZonePrimitive'
-import { extractYmdDatePart } from '../time'
 import { CLR_RISE, CLR_FALL } from '../constants'
 
 export function createSubPaneDispatchB(ctx) {
   const { ind, toLineData, subLineOpts, getChart, getMergedRawRows, activeKlt, rsBenchCloseMap, getOrderFlowResult, getOrderFlowDerived } = ctx
 
-  function dispatchSubPaneB(key, paneIdx, times, closes, highs, lows, vols, days) {
+  function dispatchSubPaneB(key, paneIdx, times, closes, highs, lows, vols, days, rows) {
   if (key === 'aroon') {
     const { up, down } = aroonValues(highs, lows, 25)
     ind.aroonUp = getChart().addSeries(
@@ -422,7 +421,7 @@ export function createSubPaneDispatchB(ctx) {
     const { jaw: agJ, teeth: agT, lips: agL } = alligatorValues(highs, lows, closes)
     const { directions: zzDir } = zigzagValues(highs, lows, closes, 5)
     const { direction: satsDir } = satsValues(highs, lows, closes, vols)
-    const { pp: pivPP, s1: pivS1, r1: pivR1 } = pivotPointsValues(highs, lows, closes)
+    const { pp: pivPP, s1: pivS1, r1: pivR1 } = pivotPointsValues(highs, lows, closes, days)
     const { vwap: vbM, upper: vbU, lower: vbL } = vwapBandsValues(highs, lows, closes, vols)
     const { dif: macdDif, dea: macdDea, hist: macdHist } = macdBundle(closes)
     const rsi14 = rsiBundle(closes, 14)
@@ -493,12 +492,12 @@ export function createSubPaneDispatchB(ctx) {
       { const ku=v(kU,i),kl=v(kL,i)
         if(ku!=null&&kl!=null){cnt++;if(c>ku)bull++;else if(c<kl)bear++;else osci++;} }
       // SuperTrend
-      { const sd=v(stDir,i);if(sd!=null){cnt++;if(sd===1)bull++;else if(sd===-1)bear++;else neut++;} }
+      { const sd=v(stDir,i);if(sd!=null&&sd!==0){cnt++;if(sd===1)bull++;else if(sd===-1)bear++;else neut++;} }
       // Ichimoku
       { const it=v(ichTen,i),ik=v(ichKij,i),isa=v(ichSA,i),isb=v(ichSB,i)
         if(it!=null&&ik!=null&&isa!=null&&isb!=null){const ct=Math.max(isa,isb),cb=Math.min(isa,isb);cnt++;if(c>ct&&it>ik)bull++;else if(c<cb&&it<ik)bear++;else if(c>=cb&&c<=ct)osci++;else neut++;} }
       // SAR
-      { const sd=v(sarDir,i);if(sd!=null){cnt++;if(sd===1)bull++;else if(sd===-1)bear++;else neut++;} }
+      { const sd=v(sarDir,i);if(sd!=null&&sd!==0){cnt++;if(sd===1)bull++;else if(sd===-1)bear++;else neut++;} }
       // Donchian
       { const du=v(dcU,i),dl=v(dcL,i)
         if(du!=null&&dl!=null){cnt++;if(c>=du)bull++;else if(c<=dl)bear++;else osci++;} }
@@ -508,16 +507,16 @@ export function createSubPaneDispatchB(ctx) {
       // ZigZag
       { const zd=zzLastDir[i];if(zd!==0){cnt++;if(zd===-1)bull++;else if(zd===1)bear++;else neut++;} }
       // SATS
-      { const sd=v(satsDir,i);if(sd!=null){cnt++;if(sd===1)bull++;else if(sd===-1)bear++;else neut++;} }
+      { const sd=v(satsDir,i);if(sd!=null&&sd!==0){cnt++;if(sd===1)bull++;else if(sd===-1)bear++;else neut++;} }
       // Pivot
       { const pp=v(pivPP,i),s1=v(pivS1,i),r1=v(pivR1,i)
         if(pp!=null&&r1!=null&&s1!=null){cnt++;if(c>r1)bull++;else if(c<s1)bear++;else if(c>pp)osci++;else neut++;} }
       // VWAPBands
       { const vu=v(vbU,i),vl=v(vbL,i)
         if(vu!=null&&vl!=null){cnt++;if(c>vu)bull++;else if(c<vl)bear++;else osci++;} }
-      // MACD
+      // MACD（与信号汇总同序：先判零轴上下与柱体反向，避免震荡/中性分支不可达）
       { const md=v(macdDif,i),me=v(macdDea,i),mh=v(macdHist,i)
-        if(md!=null&&me!=null&&mh!=null){cnt++;if(md>me&&mh>0)bull++;else if(md<me&&mh<0)bear++;else if((md>0&&mh<0)||(md<0&&mh>0))osci++;else neut++;} }
+        if(md!=null&&me!=null&&mh!=null){cnt++;if((md>0&&mh<0)||(md<0&&mh>0))osci++;else if(md>me)bull++;else if(md<me)bear++;else neut++;} }
       // RSI
       { const rv=v(rsi14,i);if(rv!=null){cnt++;if(rv>70)osci++;else if(rv<30)osci++;else if(rv>50)bull++;else bear++;} }
       // KDJ
@@ -577,8 +576,8 @@ export function createSubPaneDispatchB(ctx) {
         if(mv2!=null&&mp!=null){cnt++;if(mp>=miTh.enter&&mv2<miTh.exit)bull++;else neut++;} }
       // UlcerIndex
       { const uv=v(uiVal,i);if(uv!=null){cnt++;if(uv<5)bull++;else if(uv>15)bear++;else neut++;} }
-      // TTM
-      { const sq=v(ttmSq,i),mo=v(ttmMo,i)
+      // TTM（squeeze 是布尔序列，不能走只认有限数值的 v() 过滤）
+      { const sq=i<ttmSq.length?ttmSq[i]:null,mo=v(ttmMo,i)
         if(sq!=null&&mo!=null){cnt++;if(!sq&&mo>0)bull++;else if(!sq&&mo<0)bear++;else if(sq)osci++;else neut++;} }
       // ElderRay
       { const bp=v(erBull,i),brp=v(erBear,i)
@@ -693,16 +692,9 @@ export function createSubPaneDispatchB(ctx) {
     ind.rsEmaLine.setData(toLineData(times, rsEma))
   } else if (key === 'chipProfit') {
     // 获利盘比例：沿 K 线逐根推进筹码分布（换手衰减模型），当前价下方筹码占比 0~100%
-    const pr = profitRatioSeries(getMergedRawRows(), 50)
-    // profitRatioSeries 内部按 day 升序返回，建立 day→ratio 映射避免行序差异错位
-    const sortedRows = getMergedRawRows()
-      .map((r) => extractYmdDatePart(String(r.day || '').replace(/\//g, '-')))
-      .filter((d) => d)
-      .sort()
-    const ratioByDay = new Map()
-    for (let i = 0; i < sortedRows.length && i < pr.ratios.length; i++) {
-      ratioByDay.set(sortedRows[i], pr.ratios[i])
-    }
+    // 直接用与当前 K 线逐一对应的 rows 按索引输出：按日期建 Map 会把同一交易日的多根分钟 K 压成同一个值（最新一根），
+    // 分钟线上整日显示成同一水平线并泄漏当日未来值
+    const pr = profitRatioSeries(rows || getMergedRawRows(), 50)
     ind.chipProfitLine = getChart().addSeries(
       LineSeries,
       {
@@ -716,23 +708,15 @@ export function createSubPaneDispatchB(ctx) {
     )
     const prData = []
     for (let i = 0; i < times.length; i++) {
-      const v = ratioByDay.get(days[i])
+      const v = pr.ratios[i]
       if (v == null || !Number.isFinite(v)) continue
       prData.push({ time: times[i], value: v * 100 })
     }
     ind.chipProfitLine.setData(prData)
   } else if (key === 'mtfScore') {
     // 多周期共振评分：当前周期 50% + 上一级周期 50%（日K→周线 / 周K→月线），防未来数据
-    const mtf = mtfScoreBundle(getMergedRawRows(), activeKlt.value === '101' ? 'weekly' : 'monthly')
-    // mtfScoreBundle 内部按 day 升序返回，建立 day→score 映射避免行序差异错位
-    const sortedRows = getMergedRawRows()
-      .map((r) => extractYmdDatePart(String(r.day || '').replace(/\//g, '-')))
-      .filter((d) => d)
-      .sort()
-    const scoreByDay = new Map()
-    for (let i = 0; i < sortedRows.length && i < mtf.scores.length; i++) {
-      scoreByDay.set(sortedRows[i], mtf.scores[i])
-    }
+    // rows 与 times 同序，mtfScoreBundle 对有效行的排序结果与之逐一对应，按索引输出
+    const mtf = mtfScoreBundle(rows || getMergedRawRows(), activeKlt.value === '101' ? 'weekly' : 'monthly')
     ind.mtfHist = getChart().addSeries(
       HistogramSeries,
       {
@@ -745,7 +729,7 @@ export function createSubPaneDispatchB(ctx) {
     )
     const mtfData = []
     for (let i = 0; i < times.length; i++) {
-      const sv = scoreByDay.get(days[i])
+      const sv = mtf.scores[i]
       if (sv == null || !Number.isFinite(sv)) continue
       mtfData.push({
         time: times[i],

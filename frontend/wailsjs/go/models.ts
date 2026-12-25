@@ -5232,6 +5232,9 @@ export namespace futures {
 	    fillFee: string;
 	    reduceOnly: string;
 	    source: string;
+	    lever: string;
+	    pnl: string;
+	    fee: string;
 	    cTime: string;
 	    uTime: string;
 	
@@ -5255,6 +5258,9 @@ export namespace futures {
 	        this.fillFee = source["fillFee"];
 	        this.reduceOnly = source["reduceOnly"];
 	        this.source = source["source"];
+	        this.lever = source["lever"];
+	        this.pnl = source["pnl"];
+	        this.fee = source["fee"];
 	        this.cTime = source["cTime"];
 	        this.uTime = source["uTime"];
 	    }

@@ -140,6 +140,12 @@ func chipBarCostCenter(low, high, open, close, vol, amount float64) float64 {
 	}
 	if amount > 0 && vol > 0 {
 		vwap := amount / vol
+		// 成交量单位因数据源而异：部分源按「手」返回（1 手=100 股），amount/volume 会放大 100 倍；落在区间外时按手折算
+		if (vwap > high || vwap < low) {
+			if perLot := vwap / 100; perLot >= low && perLot <= high {
+				vwap = perLot
+			}
+		}
 		if isFinite(vwap) && vwap > 0 {
 			return clampPrice(vwap, low, high)
 		}

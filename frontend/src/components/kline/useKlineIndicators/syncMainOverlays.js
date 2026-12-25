@@ -16,7 +16,7 @@ export function createMainSync(ctx) {
     syncBBISeries()
     syncLimitPriceLines()
 
-    const { times, opens, closes, highs, lows, vols, days } = extractOHLCV(getMergedRawRows())
+    const { times, opens, closes, highs, lows, vols, days, rows } = extractOHLCV(getMergedRawRows())
     syncReversalMarkers({ times, opens, closes, highs, lows, vols })
     if (!times.length) {
       ind.ma5 = removeSeriesSafe(ind.ma5)
@@ -416,7 +416,7 @@ export function createMainSync(ctx) {
     }
 
     if (showPivot.value) {
-      const { pp, s1, s2, r1, r2 } = pivotPointsValues(highs, lows, closes)
+      const { pp, s1, s2, r1, r2 } = pivotPointsValues(highs, lows, closes, days)
       if (!ind.pivotPP) {
         ind.pivotPP = getChart().addSeries(
           LineSeries,
@@ -761,7 +761,7 @@ export function createMainSync(ctx) {
       ind.patBearLine = removeSeriesSafe(ind.patBearLine)
     }
 
-    syncSubPaneIndicators(times, closes, highs, lows, vols, days)
+    syncSubPaneIndicators(times, closes, highs, lows, vols, days, rows)
   }
   return syncIndicators
 }

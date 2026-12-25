@@ -100,4 +100,12 @@ export function SubmitOKXOrder(arg1:futures.OKXOrderRequest):Promise<futures.OKX
 
 export function SubmitOKXOrderEnv(arg1:boolean,arg2:futures.OKXOrderRequest):Promise<futures.OKXPlaceOrderResult>;
 
+export function SubscribeOKXMarket(arg1:string,arg2:string):Promise<void>;
+
+export function SubscribeOKXPrivate(arg1:boolean):Promise<void>;
+
+export function UnsubscribeOKXMarket(arg1:string,arg2:string):Promise<void>;
+
+export function UnsubscribeOKXPrivate(arg1:boolean):Promise<void>;
+
 export function UpdateTradingRecord(arg1:data.TradingRecord):Promise<void>;

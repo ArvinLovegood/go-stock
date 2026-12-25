@@ -113,6 +113,9 @@ type OKXOrder struct {
 	FillFee    string `json:"fillFee"`
 	ReduceOnly string `json:"reduceOnly"`
 	Source     string `json:"source"`
+	Lever      string `json:"lever"` // 订单杠杆倍数（仅 MARGIN/FUTURES/SWAP）
+	Pnl        string `json:"pnl"`   // 订单收益（不含手续费，仅平仓订单有值）
+	Fee        string `json:"fee"`   // 订单手续费与返佣（负数=支出）
 	CTime      string `json:"cTime"`
 	UTime      string `json:"uTime"`
 }
@@ -349,7 +352,7 @@ func GetOKXTickers(instType string) []OKXTicker {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), okxProxyTimeout)
 	defer cancel()
-	body, err := okxCachedRequest(ctx, "tickers:"+t, 3*time.Second, http.MethodGet, "/api/v5/market/tickers", url.Values{"instType": {t}})
+	body, err := okxCachedRequest(ctx, "tickers:"+t, okxRealtimeTTL, http.MethodGet, "/api/v5/market/tickers", url.Values{"instType": {t}})
 	if err != nil {
 		logger.SugaredLogger.Warnf("获取OKX行情失败: instType=%s err=%v", t, err)
 		return nil
@@ -366,7 +369,7 @@ func GetOKXTickers(instType string) []OKXTicker {
 func GetOKXTicker(instId string) *OKXTicker {
 	ctx, cancel := context.WithTimeout(context.Background(), okxProxyTimeout)
 	defer cancel()
-	body, err := okxCachedRequest(ctx, "ticker:"+instId, 3*time.Second, http.MethodGet, "/api/v5/market/ticker", url.Values{"instId": {instId}})
+	body, err := okxCachedRequest(ctx, "ticker:"+instId, okxRealtimeTTL, http.MethodGet, "/api/v5/market/ticker", url.Values{"instId": {instId}})
 	if err != nil {
 		logger.SugaredLogger.Warnf("获取OKX行情失败: instId=%s err=%v", instId, err)
 		return nil
@@ -416,7 +419,8 @@ func GetOKXCandles(instId, bar string, limit int, afterMs int64) []OKXCandle {
 		return getOKXHistoryCandles(ctx, instId, bar, limit, afterMs)
 	}
 	params := url.Values{"instId": {instId}, "bar": {bar}, "limit": {strconv.Itoa(limit)}}
-	body, err := okxCachedRequest(ctx, "candles:"+instId+":"+bar+":"+strconv.Itoa(limit), 3*time.Second, http.MethodGet, "/api/v5/market/candles", params)
+	// 最新段 K 线用短 TTL：支持图表秒级轮询刷新进行中的最后一根；历史段（afterMs>0）仍用 3s
+	body, err := okxCachedRequest(ctx, "candles:"+instId+":"+bar+":"+strconv.Itoa(limit), okxRealtimeTTL, http.MethodGet, "/api/v5/market/candles", params)
 	if err != nil {
 		logger.SugaredLogger.Warnf("获取OKX K线失败: instId=%s bar=%s err=%v", instId, bar, err)
 		return []OKXCandle{}
