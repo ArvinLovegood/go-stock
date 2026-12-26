@@ -17,13 +17,10 @@ import (
 // 提示词/技能广场、分析报告分享等所有客户端↔服务端交互统一走此地址。
 const DefaultPromptPlazaApiBase = "https://go-stock.vip/api"
 
-// PromptPlazaApiOptions 设置页可选的广场服务地址白名单（含默认地址与可选域名），随 GetSettingConfig 下发给前端渲染下拉。
+// PromptPlazaApiOptions 设置页可选的广场服务地址白名单（统一使用默认新域名），随 GetSettingConfig 下发给前端渲染下拉。
+// 旧域名不再作为可选项：DB 中遗留的旧域名会经 normalizePromptPlazaApiBase 回退到默认新域名（关于页/设置页等同步统一）。
 var PromptPlazaApiOptions = []string{
 	DefaultPromptPlazaApiBase,
-	"https://sparkmemory.top/api",
-	"https://proxy.sparkmemory.top/api",
-	"https://go-stock.sparkmemory.top/api",
-	"https://stock.sparkmemory.top/api",
 }
 
 // PromptPlazaApiFallbacks 广场服务回退地址：选中地址网络层不可用（超时/连接失败）时按顺序回退。
