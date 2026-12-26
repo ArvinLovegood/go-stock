@@ -834,6 +834,9 @@ func (s *SystemService) domReady(ctx context.Context) {
 		go runtime.EventsEmit(s.app.ctx, "loadingMsg", "done")
 	}()
 
+	// 启动/重启后确保主窗口显示到前台（Windows 隐藏启动兜底，见 bringMainWindowToFront）
+	bringMainWindowToFront(ctx)
+
 	//if stocksBin != nil && len(stocksBin) > 0 {
 	//	go runtime.EventsEmit(s.app.ctx, "loadingMsg", "检查A股基础信息...")
 	//	go initStockData(s.app.ctx)

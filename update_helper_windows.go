@@ -99,7 +99,10 @@ func restartAsAdmin() error {
 	return nil
 }
 
-// hideRestartConsole 隐藏重启子进程的控制台窗口（GUI 程序重启时避免闪烁）
+// hideRestartConsole 隐藏重启子进程的控制台窗口（GUI 程序重启时避免闪烁）。
+// 不能用 SysProcAttr.HideWindow：它会给子进程传入 STARTF_USESHOWWINDOW + SW_HIDE，
+// Windows 会把子进程首次 ShowWindow 按 SW_HIDE 处理，导致重启后主窗口不显示、只剩托盘图标。
+// CREATE_NO_WINDOW 只阻止控制台子系统创建控制台窗口，不影响 GUI 主窗口显示。
 func hideRestartConsole(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true}
+	cmd.SysProcAttr = &windows.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 }

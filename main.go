@@ -358,8 +358,12 @@ func main() {
 		OnShutdown:               app.shutdown,
 		WindowStartState:         options.Normal,
 		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId:               "go-stock",
-			OnSecondInstanceLaunch: OnSecondInstanceLaunch,
+			UniqueId: "go-stock",
+			OnSecondInstanceLaunch: func(secondInstanceData options.SecondInstanceData) {
+				// 再次启动（已有实例藏在托盘区）时先把主窗口带到前台，再提示"程序已经在运行了"
+				app.ShowFromTray()
+				OnSecondInstanceLaunch(secondInstanceData)
+			},
 		},
 		Bind: []interface{}{
 			app,

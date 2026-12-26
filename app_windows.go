@@ -63,6 +63,20 @@ func (a *App) startup(ctx context.Context) {
 	})
 }
 
+// bringMainWindowToFront 前端就绪后主动把主窗口显示到前台兜底。
+// Windows 会把进程首次 ShowWindow 按启动方传入的 STARTUPINFO.wShowWindow 处理：
+// 若进程以隐藏方式启动（旧版重启的 HideWindow、计划任务/脚本隐藏启动等），
+// Wails 自身的首次 ShowWindow 会被替换为 SW_HIDE，表现为只有托盘图标、需点击托盘才显示。
+// 再次调用 WindowShow（Wails 内部执行 ShowWindow + SetForegroundWindow + SetFocus）确保可见并置前。
+func bringMainWindowToFront(ctx context.Context) {
+	if ctx == nil {
+		return
+	}
+	runtime.WindowShow(ctx)
+	runtime.WindowUnminimise(ctx)
+	runtime.WindowShow(ctx)
+}
+
 func OnSecondInstanceLaunch(secondInstanceData options.SecondInstanceData) {
 	notification := toast.Notification{
 		AppID:    "go-stock",
