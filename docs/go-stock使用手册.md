@@ -32,7 +32,7 @@
 
 go-stock 是一款基于大语言模型的 AI 赋能股票分析桌面工具，基于 **Wails + Vue3 + NaiveUI** 技术栈构建，支持 A股、港股、美股的行情数据获取与智能分析。
 
-> 🌐 **项目官网**：[go-stock.sparkmemory.top](https://go-stock.sparkmemory.top) —— 功能介绍、项目文档与最新动态
+> 🌐 **项目官网**：[go-stock.vip](https://go-stock.vip/) —— 功能介绍、项目文档与最新动态
 
 ### 1.1 核心特性
 
@@ -1446,7 +1446,7 @@ VIP2 及以上赞助可解锁的功能权益：
 ### 13.4 项目链接
 
 - GitHub 主页：https://github.com/ArvinLovegood/go-stock
-- 项目官网：https://go-stock.sparkmemory.top
+- 项目官网：https://go-stock.vip/
 - 作者：@ArvinLovegood
 
 ---

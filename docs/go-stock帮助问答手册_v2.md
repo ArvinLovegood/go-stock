@@ -534,7 +534,7 @@
 
 ### Q: 提示词广场/问答广场无法访问怎么办？
 
-**A:** 提示词广场和问答广场使用软件内置的 `https://go-stock.sparkmemory.top/api`，不支持在设置中修改地址。请检查网络连接；如果仍然无法访问，可能是社区服务器暂时不可用，请稍后重试。
+**A:** 提示词广场和问答广场使用软件内置的 `https://go-stock.vip/api`，不支持在设置中修改地址。请检查网络连接；如果仍然无法访问，可能是社区服务器暂时不可用，请稍后重试。
 
 ---
 
@@ -606,7 +606,7 @@
 
 **A:** 可通过以下渠道获取支持：
 - GitHub Issues：https://github.com/ArvinLovegood/go-stock/issues
-- 项目社区：https://go-stock.sparkmemory.top/
+- 项目社区：https://go-stock.vip/
 - QQ主群：491605333
 - QQ次群：892666282
 - QQ备用群：1126703125
