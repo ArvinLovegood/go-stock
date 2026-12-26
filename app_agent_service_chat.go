@@ -35,7 +35,7 @@ func (s *AgentService) getAiTools() []toolkit.Tool {
 // 前端不应直接 fetch 远程广场接口。
 // 主地址网络层不可用（超时/连接失败）时自动回退备用地址重试，见 data.PromptPlazaApiBases。
 // method: GET/POST/PUT/DELETE
-// apiBase: 广场 API 根地址，如 https://go-stock.sparkmemory.top/api；为空时按默认主地址处理
+// apiBase: 广场 API 根地址，如 https://go-stock.vip/api；为空时按默认主地址处理
 // path: 接口路径，如 /auth/register
 // query: URL 查询参数，可为 nil；nil 值与空字符串会被跳过，与前端原 fetch 行为一致
 // body: 请求体 JSON 字符串，可为空
