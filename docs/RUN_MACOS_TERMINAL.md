@@ -93,7 +93,7 @@ xattr -c go-stock-darwin-arm64
 ./go-stock-darwin-arm64
 ```
 
-> **必须带 `..` 前缀**（或使用绝对路径），否则 shell 只会去 PATH 中查找，报 `command not found`。
+> **必须带 `./` 前缀**（或使用绝对路径），否则 shell 只会去 PATH 中查找，报 `command not found`。
 
 首次运行会弹窗请求**通知权限**，请选「允许」（价格预警、定时任务推送依赖它）。
 
@@ -113,10 +113,10 @@ xattr -c go-stock-darwin-arm64
 
 | 路径 | 说明 |
 | --- | --- |
-| `../data` | 数据目录，启动时自动创建 |
-| `../data/stock.db` | SQLite 数据库（WAL 模式） |
-| `../data/stock.db-wal` / `../data/stock.db-shm` | SQLite WAL 日志 / 共享内存文件 |
-| `../data/dict` | 情绪分析分词字典目录 |
+| `data/` | 数据目录，启动时自动创建 |
+| `data/stock.db` | SQLite 数据库（WAL 模式） |
+| `data/stock.db-wal` / `data/stock.db-shm` | SQLite WAL 日志 / 共享内存文件 |
+| `data/dict` | 情绪分析分词字典目录 |
 | `logs/wails.log` | 应用运行日志 |
 
 > 💡 **始终从同一目录启动**（推荐 `~/go-stock/`），避免数据分散或「数据丢失」错觉。
@@ -134,13 +134,13 @@ pkill -f go-stock-darwin
 
 | 现象 | 原因与解法 |
 | --- | --- |
-| `command not found` | 未带 `..` 前缀，用 `./go-stock-darwin-arm64` 运行 |
+| `command not found` | 未带 `./` 前缀，用 `./go-stock-darwin-arm64` 运行 |
 | `permission denied` | 缺执行权限 → `chmod +x` |
 | 「已损坏，应该移到废纸篓」/「无法验证开发者」 | 隔离标记未清 → `xattr -c`（文件没坏） |
-| 启动闪退 / 无窗口 | 保持前台运行查看终端报错。常见：①架构不匹配（M 芯片跑 intel 版未装 Rosetta）→ 换 arm64/universal；②工作目录无写权限（无法建 `../data`）→ 移到 `~/go-stock/` |
-| `db connection error` | `../data` 目录无法创建，确认启动目录可写：`mkdir -p data && ls -ld data` |
+| 启动闪退 / 无窗口 | 保持前台运行查看终端报错。常见：①架构不匹配（M 芯片跑 intel 版未装 Rosetta）→ 换 arm64/universal；②工作目录无写权限（无法建 `data/`）→ 移到 `~/go-stock/` |
+| `db connection error` | `data/` 目录无法创建，确认启动目录可写：`mkdir -p data && ls -ld data` |
 | 「程序已经在运行了」但找不到窗口 | 单实例锁生效，旧实例残留后台 → `pkill -f go-stock-darwin` 后重启 |
-| 换目录后数据「丢失」 | 从不同目录启动读取了不同 `../data`，回到原目录启动 |
+| 换目录后数据「丢失」 | 从不同目录启动读取了不同 `data/`，回到原目录启动 |
 | 通知不弹出 | 检查 系统设置 → 通知 中对应条目；检查应用内「本地推送」开关 |
 
 ## 七、一键脚本
