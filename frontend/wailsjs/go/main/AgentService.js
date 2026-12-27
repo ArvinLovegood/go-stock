@@ -146,12 +146,12 @@ export function ExportSessionMarkdown(arg1, arg2) {
   return window['go']['main']['AgentService']['ExportSessionMarkdown'](arg1, arg2);
 }
 
-export function FetchAiModelInfo(arg1, arg2, arg3, arg4) {
-  return window['go']['main']['AgentService']['FetchAiModelInfo'](arg1, arg2, arg3, arg4);
+export function FetchAiModelInfo(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['AgentService']['FetchAiModelInfo'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
-export function FetchAiModels(arg1, arg2, arg3) {
-  return window['go']['main']['AgentService']['FetchAiModels'](arg1, arg2, arg3);
+export function FetchAiModels(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['AgentService']['FetchAiModels'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function FetchDogeStickers(arg1) {
@@ -408,6 +408,10 @@ export function StartMCPOAuth(arg1) {
 
 export function SubmitAgentFeedback(arg1) {
   return window['go']['main']['AgentService']['SubmitAgentFeedback'](arg1);
+}
+
+export function TestAiAPI(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['AgentService']['TestAiAPI'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function TestMCPServer(arg1) {

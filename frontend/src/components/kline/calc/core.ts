@@ -1,5 +1,5 @@
 // 基础计算原语（SMA/EMA/WMA/BOLL/OBV/MACD/RSI/ATR/VWAP/线性回归，由 TA-Lib 计算）（从 calc.ts 拆分，公共 API 由上层 calc.ts 统一 re-export）
-import { atr, bbands, ema, linearregSlope, macd, obv, rsi, sma, typprice, vwma, wma } from 'ta-lib/js'
+import { atr, bbands, ema, linearreg, linearregSlope, macd, obv, rsi, sma, typprice, vwma, wma } from 'ta-lib/js'
 import { onPrice, taOutputs, taValid, taValues } from './talib'
 
 export function smaValues(closes, period) {
@@ -65,4 +65,9 @@ export function vwapValues(highs, lows, closes, vols, period = 20) {
 // 相比「一阶差分再 EMA 平滑」更低噪声、更低滞后，作为 TEMA 速度/加速度的底层估计量。
 export function linregSlope(values, period) {
   return taValid(linearregSlope, values, { timePeriod: Math.max(2, period) })
+}
+
+/** 线性回归在窗口末端的拟合值，对应 TradingView linreg(src, period, 0) */
+export function linregValues(values, period) {
+  return taValid(linearreg, values, { timePeriod: Math.max(2, period) })
 }

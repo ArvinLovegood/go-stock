@@ -1,0 +1,73 @@
+/* 趋势扫描弹窗全局样式：n-modal 传送至 body，scoped 样式无法作用，用 okx-ts- 前缀防冲突 */
+.okx-ts-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.okx-ts-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.okx-ts-label {
+  font-size: 12px;
+  opacity: 0.6;
+  margin-right: 2px;
+}
+
+.okx-ts-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  opacity: 0.65;
+  color: inherit;
+}
+
+.okx-ts-btn.active {
+  background: #18a058;
+  color: #fff;
+  opacity: 1;
+}
+
+.okx-ts-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.okx-ts-spacer {
+  flex: 1;
+}
+
+.okx-ts-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.okx-ts-progress .n-progress {
+  flex: 1;
+}
+
+.okx-ts-hint {
+  font-size: 12px;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+.okx-ts-foot {
+  text-align: center;
+  padding-top: 6px;
+}
+
+.okx-ts-result .n-data-table-th,
+.okx-ts-result .n-data-table-td {
+  font-size: 12px;
+}

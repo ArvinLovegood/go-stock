@@ -1,0 +1,834 @@
+/* 右侧边缘触发条（与 AI 助手同款，支持拖拽/吸附/悬浮球） */
+.danmu-trigger {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  z-index: 9998;
+  width: 32px;
+  padding: 10px 0;
+  border-radius: 12px 0 0 12px;
+  background: linear-gradient(135deg, #36cfc9 0%, #1677ff 100%);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: -2px 0 12px rgba(22, 119, 255, 0.4);
+  transition: width 0.2s ease, box-shadow 0.2s ease;
+  user-select: none;
+  touch-action: none;
+}
+.danmu-trigger:hover {
+  width: 40px;
+  box-shadow: -4px 0 16px rgba(22, 119, 255, 0.5);
+}
+/* 悬浮圆球形态：拖离左右边缘后的独立小图标 */
+.danmu-trigger-floating {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(22, 119, 255, 0.45);
+}
+.danmu-trigger-floating:hover {
+  width: 48px;
+  box-shadow: 0 6px 18px rgba(22, 119, 255, 0.55);
+}
+.danmu-trigger-floating .danmu-trigger-label {
+  display: none;
+}
+.danmu-trigger-floating .danmu-trigger-badge {
+  top: 2px;
+  left: auto;
+  right: 2px;
+}
+/* 贴左边缘：圆角与阴影镜像（贴右为默认样式） */
+.danmu-trigger-dock-left {
+  border-radius: 0 12px 12px 0;
+  box-shadow: 2px 0 12px rgba(22, 119, 255, 0.4);
+}
+.danmu-trigger-dock-left:hover {
+  box-shadow: 2px 0 16px rgba(22, 119, 255, 0.5);
+}
+/* 拖动中：禁过渡跟手 + 抓取光标 */
+.danmu-trigger-dragging {
+  transition: none;
+  opacity: 0.9;
+  cursor: grabbing;
+}
+.danmu-trigger-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.danmu-trigger-badge {
+  position: absolute;
+  top: -6px;
+  left: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #f97316;
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  font-weight: 600;
+  box-shadow: 0 0 6px rgba(248, 113, 113, 0.9);
+}
+.danmu-trigger-label {
+  font-size: 11px;
+  writing-mode: vertical-lr;
+  letter-spacing: 2px;
+}
+
+/* 抽屉：常驻渲染，关闭态隐藏且不响应交互，打开时瞬时可见 */
+.danmu-drawer-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s 0.25s;
+}
+.danmu-drawer-wrap.drawer-open {
+  visibility: visible;
+  transition: visibility 0s;
+}
+.danmu-drawer-wrap > * {
+  pointer-events: auto;
+}
+.danmu-drawer-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.danmu-drawer-wrap.drawer-open .danmu-drawer-mask {
+  opacity: 1;
+}
+.danmu-drawer-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 40vw;
+  min-width: 360px;
+  max-width: calc(100vw - 48px);
+  background: #ffffff; /* 兜底色；实际由 inline style 的主题 cardColor 覆盖 */
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.25s ease;
+}
+.danmu-drawer-wrap.drawer-open .danmu-drawer-panel {
+  transform: translateX(0);
+}
+
+.danmu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+  flex-shrink: 0;
+}
+.danmu-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.danmu-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.danmu-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.danmu-subtitle {
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.danmu-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* 内容区（列表 + 输入），登录蒙版覆盖其上 */
+.danmu-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* —— 聊天气泡布局：他人消息靠左带头像，自己消息靠右高亮气泡 —— */
+.danmu-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.danmu-msg-own {
+  flex-direction: row-reverse;
+}
+.danmu-msg-own .danmu-msg-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.danmu-avatar {
+  flex-shrink: 0;
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  margin-top: 18px;
+  overflow: hidden;
+}
+.danmu-avatar-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.danmu-user-tag {
+  cursor: pointer;
+}
+.danmu-user-tag-avatar {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  overflow: hidden;
+  margin-right: 3px;
+  vertical-align: -2px;
+}
+.danmu-user-tag-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.danmu-avatar-preview {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 26px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.danmu-avatar-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.danmu-profile-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.danmu-msg-main {
+  min-width: 0;
+  max-width: 86%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.danmu-msg-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1;
+  margin-bottom: 3px;
+}
+.danmu-msg-user {
+  font-weight: 600;
+}
+.danmu-msg-time {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+.danmu-bubble {
+  padding: 6px 10px;
+  border-radius: 10px;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+}
+.danmu-bubble-other {
+  background: rgba(128, 128, 128, 0.12);
+  border-top-left-radius: 2px;
+}
+.danmu-bubble-own {
+  background: rgba(22, 119, 255, 0.14);
+  border-top-right-radius: 2px;
+}
+/* Markdown 消息排版（v-html 内容需 :deep 穿透 scoped 作用域）
+   对齐 AI 解读弹窗（newsList.vue .ai-news-md）的紧凑排版：小字号、标题不放大、全部自然左对齐 */
+.danmu-msg-md :deep(*) {
+  text-align: left;
+}
+.danmu-msg-md :deep(p) {
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.danmu-msg-md :deep(h1),
+.danmu-msg-md :deep(h2),
+.danmu-msg-md :deep(h3),
+.danmu-msg-md :deep(h4),
+.danmu-msg-md :deep(h5),
+.danmu-msg-md :deep(h6) {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 10px 0 6px;
+  padding: 0 0 4px;
+  border-bottom: none;
+}
+/* 消息开头的标题不加上边距，避免与时间行脱节 */
+.danmu-msg-md :deep(h1:first-child),
+.danmu-msg-md :deep(h2:first-child),
+.danmu-msg-md :deep(h3:first-child),
+.danmu-msg-md :deep(h4:first-child) {
+  margin-top: 0;
+}
+.danmu-msg-md :deep(ul),
+.danmu-msg-md :deep(ol) {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+.danmu-msg-md :deep(li) {
+  margin: 2px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.danmu-msg-md :deep(li > p) {
+  margin: 0;
+}
+.danmu-msg-md :deep(blockquote) {
+  margin: 6px 0;
+  padding: 2px 10px;
+  font-size: 12.5px;
+  border-left: 3px solid rgba(22, 119, 255, 0.45);
+  border-radius: 0 6px 6px 0;
+  background: rgba(22, 119, 255, 0.06);
+  cursor: pointer;
+}
+/* 引用跳转定位：命中消息闪烁提示 */
+.danmu-msg-flash .danmu-bubble {
+  animation: danmuFlash 1.6s ease;
+}
+@keyframes danmuFlash {
+  0%, 50% { box-shadow: 0 0 0 2px #1677ff; }
+  100% { box-shadow: none; }
+}
+.danmu-msg-md :deep(blockquote p) {
+  margin: 0;
+  font-size: 12.5px;
+}
+.danmu-msg-md :deep(code) {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.16);
+}
+.danmu-msg-md :deep(pre) {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.12);
+  overflow-x: auto;
+  line-height: 1.5;
+}
+.danmu-msg-md :deep(pre code) {
+  padding: 0;
+  background: none;
+}
+.danmu-msg-md :deep(table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 12.5px;
+}
+.danmu-msg-md :deep(th),
+.danmu-msg-md :deep(td) {
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  padding: 3px 8px;
+  text-align: left;
+}
+.danmu-msg-md :deep(th) {
+  background: rgba(128, 128, 128, 0.1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.danmu-msg-md :deep(tbody tr:nth-child(2n) td) {
+  background: rgba(128, 128, 128, 0.05);
+}
+.danmu-msg-md :deep(hr) {
+  border: none;
+  border-top: 1px dashed rgba(128, 128, 128, 0.3);
+  margin: 8px 0;
+}
+.danmu-msg-md :deep(a) {
+  color: #1677ff;
+  text-decoration: none;
+}
+.danmu-msg-md :deep(a:hover) {
+  text-decoration: underline;
+}
+.danmu-msg-md :deep(strong) {
+  font-weight: 600;
+}
+.danmu-msg-md :deep(img) {
+  display: block;
+  max-width: 160px;
+  max-height: 120px;
+  margin: 4px 0;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+/* 登录蒙版：遮住列表与输入区（header 保持可见），提供登录入口 */
+.danmu-login-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.danmu-login-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(54, 207, 201, 0.18) 0%, rgba(22, 119, 255, 0.18) 100%);
+  color: #1677ff;
+}
+.danmu-login-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.danmu-login-desc {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.danmu-uploading {
+  padding: 0 16px 8px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.danmu-pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px 0;
+  flex-shrink: 0;
+}
+.danmu-pending-item {
+  position: relative;
+  width: 56px;
+  height: 56px;
+}
+.danmu-pending-img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+}
+.danmu-pending-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.danmu-input-wrap {
+  border-top: 1px solid rgba(128, 128, 128, 0.25);
+  flex-shrink: 0;
+  position: relative;
+}
+/* 只读模式：隐藏输入区全部交互元素，仅显示暂停发言横幅 */
+.danmu-readonly > *:not(.danmu-readonly-banner) {
+  display: none;
+}
+.danmu-readonly-banner {
+  padding: 14px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #faad14;
+}
+/* 系统公告消息：橙色官方样式，与普通用户消息区分 */
+.danmu-msg-announce .danmu-avatar {
+  background: linear-gradient(135deg, #ffa940, #fa541c) !important;
+}
+.danmu-msg-announce .danmu-bubble-other {
+  background: rgba(250, 173, 20, 0.12);
+  border: 1px solid rgba(250, 173, 20, 0.45);
+}
+.danmu-announce-badge {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #ffa940, #fa541c);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+}
+/* 输入工具栏（表情/图片）：QQ 群聊同款布局 */
+.danmu-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 12px;
+}
+.danmu-toolbar :deep(.n-button__icon) {
+  font-size: 18px;
+}
+.danmu-emoji-panel {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.danmu-emoji-group {
+  font-size: 12px;
+  opacity: 0.6;
+  padding: 6px 4px 2px;
+}
+.danmu-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 2px;
+}
+.danmu-emoji-item {
+  font-size: 19px;
+  line-height: 1.4;
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 2px;
+}
+.danmu-emoji-item:hover {
+  background: rgba(22, 119, 255, 0.12);
+}
+/* 颜文字面板 */
+.danmu-kaomoji-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+.danmu-kaomoji-item {
+  background: none;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: 12px;
+  padding: 3px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.danmu-kaomoji-item:hover {
+  border-color: #1677ff;
+  color: #1677ff;
+}
+/* 热门表情包面板：滚动分页加载 */
+.danmu-sticker-panel {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.danmu-sticker-search {
+  display: flex;
+  gap: 6px;
+  padding: 0 2px 8px;
+}
+.danmu-sticker-search :deep(.n-input) {
+  flex: 1;
+}
+.danmu-sticker-more {
+  text-align: center;
+  font-size: 11px;
+  opacity: 0.55;
+  padding: 8px 0 4px;
+}
+.danmu-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.danmu-sticker-item {
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 3px;
+}
+.danmu-sticker-item:hover {
+  background: rgba(22, 119, 255, 0.12);
+}
+.danmu-sticker-item img {
+  width: 100%;
+  height: 72px;
+  object-fit: cover;
+  display: block;
+  border-radius: 4px;
+}
+.danmu-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  text-align: left;
+}
+/* 输入框占满剩余宽度，文本/占位符左对齐（覆盖父级可能继承的居中） */
+.danmu-input-row :deep(.n-input) {
+  flex: 1;
+  text-align: left;
+}
+/* 引用条：输入框上方，显示被引用者与摘要 */
+.danmu-quote-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(22, 119, 255, 0.08);
+  border-left: 3px solid rgba(22, 119, 255, 0.45);
+  font-size: 12px;
+  cursor: pointer;
+}
+.danmu-quote-avatar {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.danmu-quote-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.danmu-quote-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+}
+.danmu-quote-excerpt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.8;
+}
+/* @ 候选下拉 */
+.danmu-mention-pop {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  max-height: 220px;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.96);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.danmu-mention-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+.danmu-mention-item:hover {
+  background: rgba(22, 119, 255, 0.15);
+}
+.danmu-mention-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.danmu-mention-username {
+  font-size: 11px;
+  opacity: 0.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.danmu-mention-avatar {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.danmu-mention-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* 消息内 @提及 高亮 */
+.danmu-msg-md :deep(.danmu-mention) {
+  color: #1677ff;
+  font-weight: 600;
+  background: rgba(22, 119, 255, 0.1);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+/* 引用按钮：悬停消息时浮出于气泡下方（绝对定位不占布局空间） */
+.danmu-msg-main {
+  position: relative;
+}
+.danmu-quote-btn {
+  position: absolute;
+  bottom: -18px;
+  left: 10px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 5;
+}
+.danmu-msg-own .danmu-quote-btn {
+  left: auto;
+  right: 10px;
+}
+.danmu-msg:hover .danmu-quote-btn {
+  opacity: 1;
+}
+
+/* 滚动条隐藏（与首页三列面板一致） */
+.thin-scroll {
+  scrollbar-width: none;
+}
+.thin-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.fade-enter-active, .fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+.fade-enter-from, .fade-leave-to {
+  opacity: 0;
+}
+
+/* 图片放大预览层：z-index 高于抽屉面板(9999) */
+.danmu-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  background: rgba(0, 0, 0, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+}
+.danmu-preview-dragging {
+  cursor: grabbing;
+}
+.danmu-preview-img {
+  max-width: 92vw;
+  max-height: 88vh;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  cursor: default;
+  user-select: none;
+  transition: transform 0.15s ease;
+  will-change: transform;
+}
+.danmu-preview-toolbar {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+.danmu-preview-toolbar .n-button {
+  color: #fff;
+}
+.danmu-preview-scale {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+}
+.danmu-preview-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.4);
+}

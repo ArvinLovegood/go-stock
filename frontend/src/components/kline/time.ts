@@ -111,6 +111,23 @@ export function sortKey(dayStr) {
   return 0
 }
 
+/** 按最近 K 线间隔外推未来时间，供一目先行带画到最后一根之后 */
+export function futureChartTimes(times, count) {
+  const n = times?.length || 0
+  if (n < 2 || !(count > 0)) return []
+  const deltas = []
+  for (let i = Math.max(1, n - 16); i < n; i++) {
+    const d = Number(times[i]) - Number(times[i - 1])
+    if (Number.isFinite(d) && d > 0) deltas.push(d)
+  }
+  if (!deltas.length) return []
+  deltas.sort((a, b) => a - b)
+  const step = deltas[Math.floor(deltas.length / 2)]
+  const last = Number(times[n - 1])
+  if (!Number.isFinite(last) || !Number.isFinite(step) || step <= 0) return []
+  return Array.from({ length: count }, (_, i) => last + step * (i + 1))
+}
+
 export function toChartTime(dayStr) {
   const s = String(dayStr || '').trim()
   if (!s) return null

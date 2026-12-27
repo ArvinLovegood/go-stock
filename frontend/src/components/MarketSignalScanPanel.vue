@@ -10,7 +10,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  NButton, NEmpty, NFlex, NModal, NProgress, NSelect, NTag, NText, NTooltip, useMessage,
+  NButton, NEmpty, NFlex, NModal, NProgress, NRadio, NRadioGroup, NSelect, NTag, NText, NTooltip, useMessage,
 } from 'naive-ui'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime'
 import { ExportTableToXLSX, GetConfig } from '../../wailsjs/go/main/SystemService'
@@ -18,6 +18,8 @@ import { GetMarketSignalScanStatus, StartMarketSignalScan, StopMarketSignalScan 
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import { boardByCodeRef, codeDigits, conceptOptionsRef, ensureBoardData, industryOptionsRef } from './useStockBoard'
 import { BUY_SELL_SCORE_OPTIONS } from './kline/constants'
+import { BUY_SELL_ROUTES, BUY_SELL_ROUTE_GROUPS } from './kline/calc'
+import { stockMonitor } from './kline/signalMonitor'
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from './kline/useKlineModalFit'
 
 const message = useMessage()
@@ -50,6 +52,26 @@ const kltOptions = [
 ]
 const minScore = ref(6)
 const scoreOptions = BUY_SELL_SCORE_OPTIONS.map((o) => ({ label: o.label, value: o.value }))
+/** 空数组 = 全部 15 路，并保留日K扩展维度，与旧扫描一致 */
+const routes = ref([])
+const combMode = ref('score')
+const routeOptions = BUY_SELL_ROUTE_GROUPS.map((label, gi) => ({
+  type: 'group',
+  label,
+  key: `scan-route-g${gi}`,
+  children: BUY_SELL_ROUTES
+    .filter((r) => r.group === gi)
+    .map((r) => ({
+      label: r.buy === r.sell ? r.buy : `${r.buy} / ${r.sell}`,
+      value: r.id,
+    })),
+}))
+function syncRoutesFromStockMonitor() {
+  const src = stockMonitor.state.buySellRoutes
+  routes.value = Array.isArray(src) && src.length ? [...src] : []
+  const mode = stockMonitor.state.buySellCombMode
+  combMode.value = mode === 'any' || mode === 'all' ? mode : 'score'
+}
 /** 信号时间窗口：只保留最近 N 个交易日内命中的信号 */
 const recentDays = ref(1)
 const daysOptions = [1, 2, 3, 5, 10, 20].map((d) => ({ label: `近${d}个交易日`, value: d }))
@@ -141,6 +163,8 @@ async function startScan() {
       klt: klt.value,
       minScore: minScore.value,
       recentDays: recentDays.value,
+      routes: routes.value,
+      combMode: combMode.value,
     })
     progress.value = { ...progress.value, running: true, scanned: 0, hits: 0, finishedAt: 0 }
   } catch (e) {
@@ -163,6 +187,7 @@ function onHit(h) {
 }
 
 onMounted(() => {
+  syncRoutesFromStockMonitor()
   EventsOn('marketSignalScanProgress', onProgress)
   EventsOn('marketSignalScanHit', onHit)
   // 板块/概念映射懒加载（过滤下拉用），失败不影响扫描功能
@@ -324,7 +349,7 @@ async function exportExcel() {
         </div>
         <div class="field">
           <NText depth="3" style="font-size: 12px;">灵敏度</NText>
-          <NSelect v-model:value="minScore" :options="scoreOptions" :z-index="10002" style="width: 100%;" />
+          <NSelect v-model:value="minScore" :options="scoreOptions" :disabled="combMode !== 'score'" :z-index="10002" style="width: 100%;" />
         </div>
         <div class="field">
           <NText depth="3" style="font-size: 12px;">时间范围</NText>
@@ -333,6 +358,33 @@ async function exportExcel() {
         <div class="field">
           <NText depth="3" style="font-size: 12px;">方向</NText>
           <NSelect v-model:value="kindFilter" :options="kindOptions" :z-index="10002" style="width: 100%;" />
+        </div>
+      </NFlex>
+      <NFlex :size="8" align="center" style="margin-top: 8px;">
+        <div class="field" style="flex: 2;">
+          <NText depth="3" style="font-size: 12px;">买卖点路由（留空 = 全部 15 路，并保留日K扩展维度）</NText>
+          <NSelect
+            v-model:value="routes"
+            multiple
+            clearable
+            filterable
+            :options="routeOptions"
+            :max-tag-count="4"
+            :consistent-menu-width="false"
+            :z-index="10002"
+            placeholder="留空 = 全部 15 路"
+            style="width: 100%;"
+          />
+        </div>
+        <div class="field" style="flex: 1.4;">
+          <NText depth="3" style="font-size: 12px;">组合模式</NText>
+          <NRadioGroup v-model:value="combMode" size="small">
+            <NFlex :size="10">
+              <NRadio value="score">共振分数≥门槛</NRadio>
+              <NRadio value="any">任一路命中</NRadio>
+              <NRadio value="all">全部命中（同窗）</NRadio>
+            </NFlex>
+          </NRadioGroup>
         </div>
       </NFlex>
       <!-- 结果过滤行：纯前端过滤，不影响扫描 -->
@@ -391,6 +443,7 @@ async function exportExcel() {
       </NFlex>
       <NText depth="3" style="font-size: 12px; display: block; margin-top: 6px;">
         数据源为通达信行情（gotdx），逐只拉取 K 线并用与图表同口径的买卖点共振算法打分；
+        打开本页时路由和组合模式取自股票监控池，之后可在这里单独改。路由留空时仍按全部 15 路加日K扩展维度打分。
         全市场数千只，扫描需数分钟，可随时停止。时间范围=只保留最近 N 个交易日内确认的信号。
       </NText>
     </div>

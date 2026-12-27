@@ -1,7 +1,7 @@
 <script setup>
 import {computed, h, onMounted, ref} from "vue";
 import {useRouter} from "vue-router";
-import { GetAiConfigs, UpdateAiConfigs, FetchAiModels, FetchAiModelInfo } from '../../wailsjs/go/main/AgentService';
+import { GetAiConfigs, UpdateAiConfigs, FetchAiModels, FetchAiModelInfo, TestAiAPI } from '../../wailsjs/go/main/AgentService';
 import {NButton, NSpace, NTag, useMessage} from "naive-ui";
 import {data} from "../../wailsjs/go/models";
 import {EventsEmit} from "../../wailsjs/runtime";
@@ -145,6 +145,8 @@ const aiPlatformOptions = [
   {label: 'Google Gemini (原生 https://generativelanguage.googleapis.com)', value: 'https://generativelanguage.googleapis.com'},
   {label: 'ModelScope魔搭 (https://api-inference.modelscope.cn/v1)', value: 'https://api-inference.modelscope.cn/v1'},
   {label: 'Groq (https://api.groq.com/openai/v1)', value: 'https://api.groq.com/openai/v1'},
+  {label: 'xAI (https://api.x.ai/v1)', value: 'https://api.x.ai/v1'},
+  {label: 'xAI Grok (https://api.grok.com/v1)', value: 'https://api.grok.com/v1'},
   {label: 'OpenAI (https://api.openai.com/v1)', value: 'https://api.openai.com/v1'},
   {label: 'Azure OpenAI (https://YOUR_RESOURCE.openai.azure.com/openai/v1)', value: 'https://YOUR_RESOURCE.openai.azure.com/openai/v1'},
   {label: 'OpenRouter (https://openrouter.ai/api/v1)', value: 'https://openrouter.ai/api/v1'},
@@ -192,10 +194,24 @@ function onModelNameChange(aiConfig, newModelName) {
   fetchModelInfo(aiConfig, newModelName)
 }
 
+function syncEditingHeaders(aiConfig) {
+  if (aiConfig === editingConfig.value) {
+    syncHeaderPairsToConfig()
+  }
+}
+
 async function fetchModelInfo(aiConfig, modelName) {
   if (!modelName || !aiConfig.baseUrl) return
+  syncEditingHeaders(aiConfig)
   try {
-    const info = await FetchAiModelInfo(aiConfig.baseUrl, aiConfig.apiKey || '', modelName, aiConfig.extraHeaders || '')
+    const info = await FetchAiModelInfo(
+      aiConfig.baseUrl,
+      aiConfig.apiKey || '',
+      modelName,
+      aiConfig.extraHeaders || '',
+      !!aiConfig.httpProxyEnabled,
+      aiConfig.httpProxy || ''
+    )
     if (info) {
       const sourceLabel = info.source === 'api' ? 'API' : '内置数据'
       const parts = []
@@ -221,12 +237,23 @@ async function fetchAiModels(aiConfig) {
     message.warning('请先填写接口地址和 apiKey')
     return
   }
+  if (aiConfig.httpProxyEnabled && !(aiConfig.httpProxy || '').trim()) {
+    message.warning('已启用 HTTP 代理，请填写代理地址')
+    return
+  }
   if (aiConfig._loadingModels) {
     return
   }
+  syncEditingHeaders(aiConfig)
   aiConfig._loadingModels = true
   try {
-    const list = await FetchAiModels(aiConfig.baseUrl, aiConfig.apiKey, aiConfig.extraHeaders || '')
+    const list = await FetchAiModels(
+      aiConfig.baseUrl,
+      aiConfig.apiKey,
+      aiConfig.extraHeaders || '',
+      !!aiConfig.httpProxyEnabled,
+      aiConfig.httpProxy || ''
+    )
     const options = (list || []).map(id => ({label: id, value: id}))
     aiConfig._modelOptions = options
     if (!aiConfig.modelName && options.length > 0) {
@@ -234,13 +261,51 @@ async function fetchAiModels(aiConfig) {
       onModelNameChange(aiConfig, aiConfig.modelName)
     }
     if (!options.length) {
-      message.warning('未从接口获取到可用模型，请检查地址和 apiKey')
+      message.warning('未从接口获取到可用模型，请检查地址、apiKey 和代理设置')
     }
   } catch (e) {
     console.error('FetchAiModels error', e)
-    message.error('获取模型列表失败，请检查接口地址和 apiKey')
+    message.error('获取模型列表失败，请检查接口地址、apiKey 和代理设置')
   } finally {
     aiConfig._loadingModels = false
+  }
+}
+
+async function testAiApi(aiConfig) {
+  if (!aiConfig.baseUrl || !aiConfig.apiKey) {
+    message.warning('请先填写接口地址和 apiKey')
+    return
+  }
+  if (aiConfig.httpProxyEnabled && !(aiConfig.httpProxy || '').trim()) {
+    message.warning('已启用 HTTP 代理，请填写代理地址')
+    return
+  }
+  if (aiConfig._testingApi) {
+    return
+  }
+  syncEditingHeaders(aiConfig)
+  aiConfig._testingApi = true
+  try {
+    const result = await TestAiAPI(
+      aiConfig.baseUrl,
+      aiConfig.apiKey,
+      aiConfig.extraHeaders || '',
+      !!aiConfig.httpProxyEnabled,
+      aiConfig.httpProxy || ''
+    )
+    if ((result || '').startsWith('测试成功')) {
+      message.success(result)
+      await fetchAiModels(aiConfig)
+    } else if ((result || '').startsWith('接口已连通')) {
+      message.warning(result)
+    } else {
+      message.error(result || '测试失败')
+    }
+  } catch (e) {
+    console.error('TestAiAPI error', e)
+    message.error('测试接口失败，请检查接口地址、apiKey 和代理设置')
+  } finally {
+    aiConfig._testingApi = false
   }
 }
 
@@ -586,16 +651,25 @@ onMounted(() => {
             </n-tooltip>
           </n-form-item>
           <n-form-item :label="editingConfig.modelType === 'embedding' ? '向量模型名称' : '模型名称'" required>
-            <n-select
-              v-model:value="editingConfig.modelName"
-              :options="editingConfig._modelOptions || []"
-              filterable
-              tag
-              :loading="editingConfig._loadingModels"
-              :placeholder="editingConfig.modelType === 'embedding' ? '向量模型名，如 text-embedding-3-small / BAAI/bge-m3' : '点击获取模型列表或手动输入'"
-              @click="fetchAiModels(editingConfig)"
-              @update:value="(val) => onModelNameChange(editingConfig, val)"
-            />
+            <n-space :wrap="false" style="width: 100%" align="center">
+              <n-select
+                v-model:value="editingConfig.modelName"
+                :options="editingConfig._modelOptions || []"
+                filterable
+                tag
+                :loading="editingConfig._loadingModels"
+                :placeholder="editingConfig.modelType === 'embedding' ? '向量模型名，如 text-embedding-3-small / BAAI/bge-m3' : '点击获取模型列表或手动输入'"
+                style="flex: 1"
+                @click="fetchAiModels(editingConfig)"
+                @update:value="(val) => onModelNameChange(editingConfig, val)"
+              />
+              <n-button
+                type="primary"
+                ghost
+                :loading="editingConfig._testingApi"
+                @click="testAiApi(editingConfig)"
+              >测试接口</n-button>
+            </n-space>
           </n-form-item>
 
           <n-form-item label="Temperature">
@@ -669,10 +743,25 @@ onMounted(() => {
             </n-space>
           </n-form-item>
           <n-form-item label="http代理">
-            <n-switch v-model:value="editingConfig.httpProxyEnabled"/>
+            <n-space align="center">
+              <n-switch v-model:value="editingConfig.httpProxyEnabled"/>
+              <n-tooltip placement="top">
+                <template #trigger>
+                  <n-icon color="#0e7a0d" size="20" style="cursor: help">
+                    <HelpCircleOutline/>
+                  </n-icon>
+                </template>
+                <n-gradient-text :type="'warning'">
+                  <div style="max-width: 400px;text-align: left">
+                    开启后，测试接口、获取模型列表和实际对话都会走此处填写的代理。<br>
+                    xAI、OpenAI、Gemini 等海外接口通常需要开启 HTTP 代理。
+                  </div>
+                </n-gradient-text>
+              </n-tooltip>
+            </n-space>
           </n-form-item>
           <n-form-item v-if="editingConfig.httpProxyEnabled" label="http代理地址">
-            <n-input v-model:value="editingConfig.httpProxy" placeholder="http代理地址" clearable/>
+            <n-input v-model:value="editingConfig.httpProxy" placeholder="例如 http://127.0.0.1:7890" clearable/>
           </n-form-item>
           <n-form-item label="自定义Header">
             <n-space vertical style="width: 100%" :size="8">
@@ -720,6 +809,12 @@ onMounted(() => {
         <template #footer>
           <n-space>
             <n-button @click="drawerVisible = false">取消</n-button>
+            <n-button
+              type="info"
+              ghost
+              :loading="editingConfig?._testingApi"
+              @click="testAiApi(editingConfig)"
+            >测试接口</n-button>
             <n-button type="primary" @click="applyDrawerConfig">确定</n-button>
           </n-space>
         </template>

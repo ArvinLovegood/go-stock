@@ -1,0 +1,148 @@
+.basic-fit-bottom {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.basic-account-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.basic-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.basic-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.basic-switch-row span {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.basic-domains {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.basic-domain {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.settings-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  opacity: 0.75;
+}
+
+.sponsor-code-box {
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(240, 160, 32, 0.10), rgba(240, 160, 32, 0.03));
+  border: 1.5px dashed rgba(240, 160, 32, 0.55);
+  box-shadow: 0 2px 10px rgba(240, 160, 32, 0.12);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.sponsor-code-box:hover,
+.sponsor-code-box:focus-within {
+  border-color: #f0a020;
+  border-style: solid;
+  box-shadow: 0 2px 14px rgba(240, 160, 32, 0.35);
+}
+
+.sponsor-code-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sponsor-code-label-text {
+  font-size: 16px;
+  font-weight: bold;
+  color: #f0a020;
+}
+
+.sponsor-code-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sponsor-code-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.sponsor-code-btn {
+  flex: 0 0 auto;
+}
+
+.sponsor-code-input .n-input__textarea-el {
+  font-weight: 600;
+  letter-spacing: 1px;
+  line-height: 1.45;
+}
+
+.plaza-account-box {
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(32, 128, 240, 0.10), rgba(32, 128, 240, 0.03));
+  border: 1.5px dashed rgba(32, 128, 240, 0.55);
+  box-shadow: 0 2px 10px rgba(32, 128, 240, 0.12);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.plaza-account-box:hover,
+.plaza-account-box:focus-within {
+  border-color: #2080f0;
+  border-style: solid;
+  box-shadow: 0 2px 14px rgba(32, 128, 240, 0.35);
+}
+
+.plaza-account-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.plaza-account-label-text {
+  font-size: 16px;
+  font-weight: bold;
+  color: #2080f0;
+}
+
+.plaza-account-label-sub {
+  font-size: 12px;
+  color: rgba(32, 128, 240, 0.75);
+}

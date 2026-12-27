@@ -238,6 +238,10 @@ export function GetMoneyRankSina(arg1) {
   return window['go']['main']['MarketService']['GetMoneyRankSina'](arg1);
 }
 
+export function GetOKXDerivatives(arg1, arg2, arg3) {
+  return window['go']['main']['MarketService']['GetOKXDerivatives'](arg1, arg2, arg3);
+}
+
 export function GetPolicyNews(arg1, arg2) {
   return window['go']['main']['MarketService']['GetPolicyNews'](arg1, arg2);
 }

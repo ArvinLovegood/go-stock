@@ -76,7 +76,7 @@ export function CheckUpdate(arg1:number):Promise<void>;
 
 export function ClearAgentFeedback():Promise<void>;
 
-export function ClearSignalRecords(arg1:string):Promise<string>;
+export function ClearSignalRecords(arg1:string,arg2:string):Promise<string>;
 
 export function ClearSignalTradeRecords(arg1:string,arg2:string):Promise<string>;
 
@@ -178,9 +178,9 @@ export function ExportTableToXLSX(arg1:string,arg2:data.ExportTableData):Promise
 
 export function ExportTradingRecordTemplate():Promise<string>;
 
-export function FetchAiModelInfo(arg1:string,arg2:string,arg3:string,arg4:string):Promise<main.AiModelInfo>;
+export function FetchAiModelInfo(arg1:string,arg2:string,arg3:string,arg4:string,arg5:boolean,arg6:string):Promise<main.AiModelInfo>;
 
-export function FetchAiModels(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
+export function FetchAiModels(arg1:string,arg2:string,arg3:string,arg4:boolean,arg5:string):Promise<Array<string>>;
 
 export function FetchAndSaveMarketStatistic():Promise<void>;
 
@@ -453,6 +453,8 @@ export function GetOKXAccountConfigVM():Promise<futures.OKXAccountConfig>;
 export function GetOKXAccountConfigVMEnv(arg1:boolean):Promise<futures.OKXAccountConfig>;
 
 export function GetOKXCandleList(arg1:string,arg2:string,arg3:number):Promise<Array<futures.OKXCandle>>;
+
+export function GetOKXDerivatives(arg1:string,arg2:string,arg3:number):Promise<futures.OKXDerivativesBundle>;
 
 export function GetOKXFillsHistory(arg1:string,arg2:string,arg3:number):Promise<Array<futures.OKXTradeFill>>;
 
@@ -895,6 +897,8 @@ export function SubscribeOKXMarket(arg1:string,arg2:string):Promise<void>;
 export function SubscribeOKXPrivate(arg1:boolean):Promise<void>;
 
 export function SummaryStockNews(arg1:string,arg2:number,arg3:any,arg4:boolean,arg5:boolean,arg6:string,arg7:string,arg8:string):Promise<void>;
+
+export function TestAiAPI(arg1:string,arg2:string,arg3:string,arg4:boolean,arg5:string):Promise<string>;
 
 export function TestDingDingNotice(arg1:string,arg2:string):Promise<string>;
 

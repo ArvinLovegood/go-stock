@@ -9,17 +9,6 @@ import { RestartAsAdmin } from '../../wailsjs/go/main/SystemService'
 import {
   NAvatar,
   NButton,
-  NButtonGroup,
-  NDataTable,
-  NDatePicker,
-  NDropdown,
-  NFlex,
-  NForm,
-  NFormItem,
-  NInputNumber,
-  NSelect,
-  NTag,
-  NText,
   useDialog,
   useMessage,
   useNotification
@@ -34,21 +23,14 @@ import {
   WindowUnfullscreen
 } from '../../wailsjs/runtime'
 import {Add, CreateOutline} from '@vicons/ionicons5'
-import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
-// preview.css相比style.css少了编辑器那部分样式
-//import 'md-editor-v3/lib/preview.css';
-
-import { AsyncExportPDF as ExportPDF } from '../utils/mdEditorAsync';
-
 import {keys, padStart} from "lodash-es";
 import {useRoute, useRouter} from 'vue-router'
-import MoneyTrend from "./moneyTrend.vue";
 import StockSparkLine from "./stockSparkLine.vue";
-import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
-// 个股异动画像弹窗（公共组件，与通达信异动看板共用）
-import StockUnusualProfileModal from "./StockUnusualProfileModal.vue";
 import {renderMarkdown} from '../markdown';
-import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from "./kline/useKlineModalFit";
+import { useKlineModalFit } from "./kline/useKlineModalFit";
+import StockFollowCard from './stock/StockFollowCard.vue'
+import StockPageModals from './stock/StockPageModals.vue'
+import { createAllTableColumns } from './stock/stockAllTableColumns'
 import { resolveStockName } from "./kline/stockName";
 import { getEffectiveVip } from '../utils/vipStatus'
 // 从 stock.vue 拆分出的子模块（composables / 纯函数工具）
@@ -211,6 +193,17 @@ const {
   selectRecentDays, showTransactionDetail, onTdxDateRangeChange,
   handleTdxTransactionModalClose, refreshTdxTransaction, toggleAutoRefresh,
 } = useTdxTransaction({ data, modalShow7, message })
+const bindKLineChartRef2 = (el) => { kLineChartRef2.value = el }
+const bindKLineChartRef = (el) => { kLineChartRef.value = el }
+const bindMdEditorRef = (el) => { mdEditorRef.value = el }
+const bindAiResultScrollRef = (el) => { aiResultScrollRef.value = el }
+const bindMdPreviewRef = (el) => { mdPreviewRef.value = el }
+const bindTipsRef = (el) => { tipsRef.value = el }
+const bindAiThinkingScrollRef = (el) => { aiThinkingScrollRef.value = el }
+const bindKlineWrapRef = (el) => { klineWrapRef.value = el }
+const bindTdxTransactionChartRef = (el) => { tdxTransactionChartRef.value = el }
+const bindTdxNetInflowChartRef = (el) => { tdxNetInflowChartRef.value = el }
+const bindUnusualProfileRef = (el) => { unusualProfileRef.value = el }
 
 // 分时图（echarts）
 const {
@@ -381,202 +374,6 @@ watch(tableGroupFilter, () => { allTablePagination.page = 1 })
 watch(tableConceptFilter, () => { allTablePagination.page = 1 })
 
 // 「全部」标签页表格列定义（render 用 h()；行高频刷新由 allTableData computed 驱动，与原卡片一致）
-const allTableColumns = [
-  {
-    title: '名称/代码', key: '股票名称', width: 150,
-    sorter: (a, b) => String(a['股票名称']).localeCompare(String(b['股票名称'])),
-    render(row) {
-      return h('div', { style: 'display:flex; flex-direction:column; line-height:1.3;' }, [
-        // 名称可点击：打开该股近 N 日的异动分布与多空趋势
-        h('span', {
-          style: {
-            color: row.type ? undefined : 'var(--n-color-target, #549EC8)',
-            cursor: 'pointer',
-            textDecoration: 'underline dotted',
-          },
-          title: '点击查看该股异动分布与多空趋势',
-          onClick: (e) => { e.stopPropagation(); openUnusualProfile(row) },
-        }, [h(NText, { type: row.type, strong: true }, { default: () => row['股票名称'] })]),
-        h(NTag, { size: 'small', bordered: false, type: 'info' }, { default: () => row['股票代码'] })
-      ])
-    }
-  },
-  {
-    title: '分组', key: 'groups', width: 140,
-    // 排序按分组名拼接（无分组排最后）
-    sorter: (a, b) => {
-      const ga = (codeToGroupNames.value.get(a['股票代码']) || []).map(g => g.name).join(',')
-      const gb = (codeToGroupNames.value.get(b['股票代码']) || []).map(g => g.name).join(',')
-      if (!ga && !gb) return 0
-      if (!ga) return 1
-      if (!gb) return -1
-      return ga.localeCompare(gb)
-    },
-    render(row) {
-      const groups = codeToGroupNames.value.get(row['股票代码']) || []
-      if (groups.length === 0) {
-        return h(NText, { depth: 3, style: 'font-size:12px;' }, { default: () => '—' })
-      }
-      // 点击具体分组名跳转到对应分组页签
-      return h('div', { style: 'display:flex; flex-wrap:wrap; gap:2px;' },
-        groups.map(g => h(NTag, {
-          size: 'small', bordered: false, type: 'success',
-          style: 'cursor:pointer;',
-          onClick: () => updateTab(String(g.id))
-        }, { default: () => g.name }))
-      )
-    }
-  },
-  {
-    title: '概念', key: 'concepts', width: 140,
-    // 排序按概念名拼接（无概念排最后）
-    sorter: (a, b) => {
-      const ca = (codeToConceptNames.value.get(a['股票代码']) || []).map(c => c.name).join(',')
-      const cb = (codeToConceptNames.value.get(b['股票代码']) || []).map(c => c.name).join(',')
-      if (!ca && !cb) return 0
-      if (!ca) return 1
-      if (!cb) return -1
-      return ca.localeCompare(cb)
-    },
-    render(row) {
-      const concepts = codeToConceptNames.value.get(row['股票代码']) || []
-      if (concepts.length === 0) {
-        return h(NText, { depth: 3, style: 'font-size:12px;' }, { default: () => '—' })
-      }
-      // 仅展示，不可点击跳转（概念无页签）
-      return h('div', { style: 'display:flex; flex-wrap:wrap; gap:2px;' },
-        concepts.map(c => h(NTag, { size: 'small', bordered: false, type: 'info' }, { default: () => c.name }))
-      )
-    }
-  },
-  {
-    title: '当前价', key: '当前价格', width: 110,
-    sorter: (a, b) => Number(a['当前价格']) - Number(b['当前价格']),
-    render(row) {
-      const children = [h(NText, { type: row.type }, { default: () => Number(row['当前价格']).toFixed(2) })]
-      if (row['盘前盘后'] > 0) {
-        children.push(h('div', { style: 'font-size:12px;' },
-          `${row['盘前盘后']} ${row['盘前盘后涨跌幅']}%`))
-      }
-      return h('div', { style: 'display:flex; flex-direction:column;' }, children)
-    }
-  },
-  {
-    title: '涨跌幅', key: 'changePercent', width: 90,
-    sorter: (a, b) => Number(a.changePercent) - Number(b.changePercent),
-    defaultSortOrder: 'descend',
-    render(row) {
-      const sign = row.changePercent >= 0 ? '+' : ''
-      return h(NText, { type: row.type }, { default: () => `${sign}${Number(row.changePercent).toFixed(3)}%` })
-    }
-  },
-  {
-    title: '量比', key: '量比', width: 80,
-    sorter: (a, b) => Number(a['量比'] || 0) - Number(b['量比'] || 0),
-    render(row) {
-      const v = Number(row['量比'])
-      // 港股/美股/北交所无该字段；停牌或集合竞价前为 0，均不展示
-      if (!v || Number.isNaN(v)) {
-        return h(NText, { depth: 3, style: 'font-size:12px;' }, { default: () => '—' })
-      }
-      // >1 放量（红），<1 缩量（绿），便于快速识别是否放量
-      return h(NText, { type: v >= 1 ? 'error' : 'success' }, { default: () => v.toFixed(2) })
-    }
-  },
-  {
-    title: '股东户数', key: 'holderNum', width: 150,
-    sorter: (a, b) => Number(holderInfoMap.value[a['股票代码']]?.HOLDER_TOTAL_NUM || 0) - Number(holderInfoMap.value[b['股票代码']]?.HOLDER_TOTAL_NUM || 0),
-    render(row) {
-      const item = holderInfoMap.value[row['股票代码']]
-      if (!item) {
-        return h(NText, { depth: 3, style: 'font-size:12px;' }, { default: () => '—' })
-      }
-      const ratio = Number(item.TOTAL_NUM_RATIO)
-      const line1 = [
-        h(NText, { style: 'font-size:12px;' }, { default: () => holderNumText(item) })
-      ]
-      if (isFinite(ratio) && ratio !== 0) {
-        line1.push(h(NText, { type: holderRatioType(item), style: 'font-size:12px; margin-left:4px;' },
-          { default: () => `${ratio >= 0 ? '+' : ''}${ratio.toFixed(2)}%` }))
-      }
-      const children = [h('div', { style: 'display:flex; align-items:center;' }, line1)]
-      if (item.HOLD_FOCUS) {
-        children.push(h('div', { style: 'font-size:12px; color:var(--n-text-color-disabled, #888);' },
-          `${item.HOLD_FOCUS} (${holderDateText(item)}报告期)`))
-      }
-      return h('div', { style: 'line-height:1.4;' }, children)
-    }
-  },
-  {
-    title: '最高/最低', key: '今日最高价', width: 160,
-    sorter: (a, b) => Number(a['今日最高价']) - Number(b['今日最高价']),
-    render(row) {
-      return h('div', { style: 'font-size:12px; line-height:1.4;' }, [
-        h('div', null, `高 ${row['今日最高价']} (${row.highRate}%)`),
-        h('div', null, `低 ${row['今日最低价']} (${row.lowRate}%)`)
-      ])
-    }
-  },
-  {
-    title: '昨收/今开', key: '昨日收盘价', width: 120,
-    sorter: (a, b) => Number(a['昨日收盘价']) - Number(b['昨日收盘价']),
-    render(row) {
-      return h('div', { style: 'font-size:12px; line-height:1.4;' }, [
-        h('div', null, `昨收 ${row['昨日收盘价']}`),
-        h('div', null, `今开 ${row['今日开盘价']}`)
-      ])
-    }
-  },
-  {
-    title: '时间', key: '日期', width: 140,
-    sorter: (a, b) => String(a['日期'] + ' ' + a['时间']).localeCompare(String(b['日期'] + ' ' + b['时间'])),
-    render(row) {
-      return h('div', { style: 'font-size:12px;' }, `${row['日期']} ${row['时间']}`)
-    }
-  },
-  {
-    title: '操作', key: 'actions', width: 350, fixed: 'right',
-    render(row) {
-      // 常用操作外置（盘面查看 + 分组管理），低频操作收纳进「更多」下拉，与卡片视图同思路
-      const btns = [
-        h(NButton, { size: 'tiny', type: 'primary', secondary: true, onClick: () => showLightweightKline(row['股票代码'], row['股票名称']) }, { default: () => '多周期' }),
-        h(NButton, { size: 'tiny', type: 'error', secondary: true, style: 'margin-left:4px;', onClick: () => showFenshi(row['股票代码'], row['股票名称'], row.changePercent) }, { default: () => '分时' }),
-        h(NButton, { size: 'tiny', type: 'info', secondary: true, style: 'margin-left:4px;', onClick: () => showTransactionDetail(row['股票代码'], row['股票名称']) }, { default: () => '成交明细' }),
-      ]
-      if (data.openAiEnable) {
-        btns.push(h(NButton, { size: 'tiny', type: 'warning', secondary: true, style: 'margin-left:4px;', onClick: () => aiCheckStock(row['股票名称'], row['股票代码']) }, { default: () => 'AI分析' }))
-      }
-      btns.push(
-        // 设置分组下拉：复用统一的 options/renderLabel/onSelect，支持新建分组 + 切换（加入/移出）
-        h(NDropdown, {
-          trigger: 'click', options: setGroupOptions.value,
-          menuProps: () => ({ style: 'max-height:300px; overflow-y:auto;' }),
-          renderLabel: (option) => renderSetGroupLabel(option, row['股票代码']),
-          onSelect: (groupId) => handleSetGroupSelect(groupId, row['股票代码'], row['股票名称'])
-        }, {
-          default: () => h(NButton, { size: 'tiny', type: 'warning', tertiary: true, style: 'margin-left:4px;' }, { default: () => '分组' })
-        }),
-        // 设置概念下拉：与设置分组一致，支持新建概念 + 切换（加入/移出），概念不产生页签
-        h(NDropdown, {
-          trigger: 'click', options: setConceptOptions.value,
-          menuProps: () => ({ style: 'max-height:300px; overflow-y:auto;' }),
-          renderLabel: (option) => renderSetConceptLabel(option, row['股票代码']),
-          onSelect: (conceptId) => handleSetConceptSelect(conceptId, row['股票代码'], row['股票名称'])
-        }, {
-          default: () => h(NButton, { size: 'tiny', type: 'info', tertiary: true, style: 'margin-left:4px;' }, { default: () => '概念' })
-        }),
-        h(NDropdown, {
-          trigger: 'click', options: getRowMoreOptions(row),
-          menuProps: () => ({ style: 'max-height:300px; overflow-y:auto;' }),
-          onSelect: (key) => handleMoreSelect(key, row)
-        }, {
-          default: () => h(NButton, { size: 'tiny', quaternary: true, style: 'margin-left:4px;' }, { default: () => '更多▾' })
-        })
-      )
-      return h('div', { style: 'display:flex; flex-wrap:wrap; gap:4px; align-items:center;' }, btns)
-    }
-  }
-]
 
 const showPopover = ref(false)
 // —— 以下子模块从 stock.vue 拆分至 components/stock/ 目录（composables）——
@@ -599,6 +396,30 @@ const {
 
 const { aiReCheckStock, aiCheckStock } = useAiAnalysis({
   data, aiAnalysisTimeout, enableTools, thinkingMode, modalShow4, message,
+})
+
+const allTableColumns = createAllTableColumns({
+  openUnusualProfile,
+  codeToGroupNames,
+  codeToConceptNames,
+  updateTab,
+  holderInfoMap,
+  holderNumText,
+  holderRatioType,
+  holderDateText,
+  data,
+  showLightweightKline,
+  showFenshi,
+  showTransactionDetail,
+  aiCheckStock,
+  setGroupOptions,
+  renderSetGroupLabel,
+  handleSetGroupSelect,
+  setConceptOptions,
+  renderSetConceptLabel,
+  handleSetConceptSelect,
+  getRowMoreOptions,
+  handleMoreSelect,
 })
 
 onBeforeMount(() => {
@@ -1765,162 +1586,29 @@ watch(modalShow6, (newVal) => {
     <n-tab-pane closable v-for="group in groupList" :group-id="group.ID" :name="String(group.ID)" :tab="group.name" display-directive="show:lazy">
       <n-grid :x-gap="8" :cols="3" :y-gap="8">
         <n-gi :id="result['股票代码']+'_gi'" v-for="result in (groupedResults.get(group.ID) || {})" :key="result.key" style="margin-left: 2px;">
-          <n-card :data-sort="result.sort" :id="result['股票代码']" :data-code="result['股票代码']" :bordered="true"
-                  :title="result['股票名称']" :closable="false"
-                  @close="removeMonitor(result['股票代码'],result['股票名称'],result.key)">
-            <!-- 行情区：大字价格 + 涨跌幅 + 盈亏 | 分时走势 -->
-            <n-grid :cols="12" :y-gap="6">
-              <n-gi :span="6">
-                <n-flex vertical :size="2">
-                  <n-flex align="baseline" :size="6">
-                    <n-text :type="result.type" style="font-size: 18px; font-weight: 600;">
-                      <n-number-animation :duration="1000" :precision="2" :from="result['上次当前价格']"
-                                          :to="Number(result['当前价格'])"/>
-                    </n-text>
-                    <n-text :type="result.type" style="font-size: 13px;">
-                      <n-number-animation :duration="1000" :precision="3" :from="result.lastChangePercent" :to="result.changePercent"/>
-                      %
-                    </n-text>
-                  </n-flex>
-                  <n-flex align="center" :size="4">
-                    <n-tag size="tiny" :type="result.type" :bordered="false" v-if="result['盘前盘后']>0">
-                      盘后 {{ result['盘前盘后'] }} {{ result['盘前盘后涨跌幅'] }}%
-                    </n-tag>
-                    <n-text v-if="result.costVolume>0" size="small" :type="result.type">
-                      盈亏 <n-number-animation :duration="1000" :precision="2" :from="result.lastProfitAmountToday" :to="result.profitAmountToday"/>
-                    </n-text>
-                  </n-flex>
-                </n-flex>
-              </n-gi>
-              <n-gi :span="6">
-                <stock-spark-line :last-price="Number(result['当前价格'])" :open-price="Number(result['昨日收盘价'])"
-                                  :stock-code="result['股票代码']" :stock-name="result['股票名称']"></stock-spark-line>
-              </n-gi>
-            </n-grid>
-            <!-- 关键行情：高/低/昨收/今开 -->
-            <n-grid :cols="4" :y-gap="4" :x-gap="4" style="margin-top: 4px;">
-              <n-gi>
-                <n-text :type="result.highRate >= 0 ? 'error' : 'success'" style="font-size: 12px;">
-                  {{ "高 " + result["今日最高价"] + " " + result.highRate + "%" }}
-                </n-text>
-              </n-gi>
-              <n-gi>
-                <n-text :type="result.lowRate >= 0 ? 'error' : 'success'" style="font-size: 12px;">
-                  {{ "低 " + result["今日最低价"] + " " + result.lowRate + "%" }}
-                </n-text>
-              </n-gi>
-              <n-gi>
-                <n-text :type="'info'" :depth="3" style="font-size: 12px;">{{ "昨收 " + result["昨日收盘价"] }}</n-text>
-              </n-gi>
-              <n-gi>
-                <n-text :type="'info'" :depth="3" style="font-size: 12px;">{{ "今开 " + result["今日开盘价"] }}</n-text>
-              </n-gi>
-            </n-grid>
-            <!-- 股东数据：单行紧凑展示 -->
-            <n-flex v-if="isAShareCardCode(result['股票代码']) && holderInfoMap[result['股票代码']]" align="center" :size="6" style="margin-top: 4px;">
-              <n-text v-if="holderDateText(holderInfoMap[result['股票代码']])" :type="'info'" :depth="3" style="font-size: 12px;">{{ holderDateText(holderInfoMap[result['股票代码']]) }}期</n-text>
-              <n-text style="font-size: 12px;">股东 {{ holderNumText(holderInfoMap[result['股票代码']]) }}</n-text>
-              <n-text v-if="holderInfoMap[result['股票代码']].TOTAL_NUM_RATIO !== null && holderInfoMap[result['股票代码']].TOTAL_NUM_RATIO !== undefined"
-                      :type="holderRatioType(holderInfoMap[result['股票代码']])" style="font-size: 12px;">
-                环比 {{ Number(holderInfoMap[result['股票代码']].TOTAL_NUM_RATIO) >= 0 ? '+' : '' }}{{ Number(holderInfoMap[result['股票代码']].TOTAL_NUM_RATIO).toFixed(2) }}%
-              </n-text>
-              <n-text v-if="holderInfoMap[result['股票代码']].HOLD_FOCUS" :type="'info'" :depth="3" style="font-size: 12px;">
-                筹码{{ holderInfoMap[result['股票代码']].HOLD_FOCUS }}
-              </n-text>
-            </n-flex>
-            <n-collapse accordion v-if="result['买一报价']>0">
-              <n-collapse-item title="盘口" name="1" v-if="result['买一报价']>0">
-                <template #header-extra>
-                  <n-flex justify="space-between">
-                    <n-text :type="'info'">{{ "买一 " + result["买一报价"] + '(' + result["买一申报"] + ")" }}</n-text>
-                    <n-text :type="'info'">{{ "卖一 " + result["卖一报价"] + '(' + result["卖一申报"] + ")" }}</n-text>
-                  </n-flex>
-                </template>
-                <n-grid :cols="2" :y-gap="4" :x-gap="4">
-                  <n-gi v-if="result['买一报价']>0">
-                    <n-text :type="'info'">{{ "买一 " + result["买一报价"] + '(' + result["买一申报"] + ")" }}</n-text>
-                  </n-gi>
-                  <n-gi v-if="result['卖一报价']>0">
-                    <n-text :type="'info'">{{ "卖一 " + result["卖一报价"] + '(' + result["卖一申报"] + ")" }}</n-text>
-                  </n-gi>
-
-                  <n-gi v-if="result['买二报价']>0">
-                    <n-text :type="'info'">{{ "买二 " + result["买二报价"] + '(' + result["买二申报"] + ")" }}</n-text>
-                  </n-gi>
-                  <n-gi v-if="result['卖二报价']>0">
-                    <n-text :type="'info'">{{ "卖二 " + result["卖二报价"] + '(' + result["卖二申报"] + ")" }}</n-text>
-                  </n-gi>
-
-                  <n-gi v-if="result['买三报价']>0">
-                    <n-text :type="'info'">{{ "买三 " + result["买三报价"] + '(' + result["买三申报"] + ")" }}</n-text>
-                  </n-gi>
-                  <n-gi v-if="result['卖三报价']>0">
-                    <n-text :type="'info'">{{ "买三 " + result["卖三报价"] + '(' + result["卖三申报"] + ")" }}</n-text>
-                  </n-gi>
-
-                  <n-gi v-if="result['买四报价']>0">
-                    <n-text :type="'info'">{{ "买四 " + result["买四报价"] + '(' + result["买四申报"] + ")" }}</n-text>
-                  </n-gi>
-                  <n-gi v-if="result['卖四报价']>0">
-                    <n-text :type="'info'">{{ "卖四 " + result["卖四报价"] + '(' + result["卖四申报"] + ")" }}</n-text>
-                  </n-gi>
-
-                  <n-gi v-if="result['买五报价']>0">
-                    <n-text :type="'info'">{{ "买五 " + result["买五报价"] + '(' + result["买五申报"] + ")" }}</n-text>
-                  </n-gi>
-                  <n-gi v-if="result['卖五报价']>0">
-                    <n-text :type="'info'">{{ "卖五 " + result["卖五报价"] + '(' + result["卖五申报"] + ")" }}</n-text>
-                  </n-gi>
-                </n-grid>
-              </n-collapse-item>
-            </n-collapse>
-            <template #header-extra>
-              <n-tag size="small" :bordered="false">{{ result['股票代码'] }}</n-tag>
-            </template>
-            <template #footer>
-              <n-flex justify="center" align="center" :size="6">
-                <n-text :type="'info'" :depth="3" style="font-size: 12px;">{{ result["日期"] + " " + result["时间"] }}</n-text>
-                <n-tag size="small" v-if="result.volume>0" :type="result.profitType">{{ result.volume + "股" }}</n-tag>
-                <n-tag size="small" v-if="result.costPrice>0" :type="result.profitType">
-                  {{ "成本:" + result.costPrice + "*" + result.costVolume + " " + result.profit + "% (" + result.profitAmount + "¥)" }}
-                </n-tag>
-                <n-button size="tiny" type="primary" secondary
-                          @click="showLightweightKline(result['股票代码'],result['股票名称'])">
-                  多周期K线
-                </n-button>
-              </n-flex>
-            </template>
-            <template #action>
-              <n-flex justify="space-between" align="center" :size="4">
-                <n-flex :size="4">
-                  <n-button size="tiny" type="error" secondary
-                            @click="showFenshi(result['股票代码'],result['股票名称'],result.changePercent)">分时</n-button>
-                  <n-button size="tiny" type="info" secondary @click="showTransactionDetail(result['股票代码'],result['股票名称'])">成交明细</n-button>
-                  <n-button v-if="data.openAiEnable" size="tiny" type="warning" secondary
-                            @click="aiCheckStock(result['股票名称'],result['股票代码'])">AI分析</n-button>
-                </n-flex>
-                <n-flex :size="4">
-                  <n-dropdown trigger="click" :options="setGroupOptions"
-                              :menu-props="() => ({ style: 'max-height:300px; overflow-y:auto;' })"
-                              :render-label="(option) => renderSetGroupLabel(option, result['股票代码'])"
-                              @select="(groupId) => handleSetGroupSelect(groupId, result['股票代码'], result['股票名称'])">
-                    <n-button type="warning" size="tiny" quaternary>分组</n-button>
-                  </n-dropdown>
-                  <n-dropdown trigger="click" :options="setConceptOptions"
-                              :menu-props="() => ({ style: 'max-height:300px; overflow-y:auto;' })"
-                              :render-label="(option) => renderSetConceptLabel(option, result['股票代码'])"
-                              @select="(conceptId) => handleSetConceptSelect(conceptId, result['股票代码'], result['股票名称'])">
-                    <n-button type="info" size="tiny" quaternary>概念</n-button>
-                  </n-dropdown>
-                  <n-dropdown trigger="click" :options="getRowMoreOptions(result, true)"
-                              :menu-props="() => ({ style: 'max-height:300px; overflow-y:auto;' })"
-                              @select="(key) => handleMoreSelect(key, result, group.ID)">
-                    <n-button size="tiny" quaternary>更多▾</n-button>
-                  </n-dropdown>
-                </n-flex>
-              </n-flex>
-            </template>
-          </n-card>
+          <StockFollowCard
+            :result="result"
+            :group-id="group.ID"
+            :holder-info-map="holderInfoMap"
+            :open-ai-enable="data.openAiEnable"
+            :set-group-options="setGroupOptions"
+            :set-concept-options="setConceptOptions"
+            :holder-date-text="holderDateText"
+            :holder-num-text="holderNumText"
+            :holder-ratio-type="holderRatioType"
+            :is-a-share-card-code="isAShareCardCode"
+            :render-set-group-label="renderSetGroupLabel"
+            :render-set-concept-label="renderSetConceptLabel"
+            :row-more-options="getRowMoreOptions(result, true)"
+            @kline="showLightweightKline"
+            @fenshi="showFenshi"
+            @transaction="showTransactionDetail"
+            @ai="aiCheckStock"
+            @set-group="handleSetGroupSelect"
+            @set-concept="handleSetConceptSelect"
+            @more="(key) => handleMoreSelect(key, result, group.ID)"
+            @remove="removeMonitor"
+          />
         </n-gi>
         <!-- 行情返回前的占位卡片：页签切换立即可见，避免空白等待 -->
         <n-gi v-for="item in pendingGroupStocks" :key="'pending_' + item.StockCode" style="margin-left: 2px;">
@@ -1962,565 +1650,84 @@ watch(modalShow6, (newVal) => {
     </n-input-group>
     <!--    </n-card>-->
   </div>
-  <n-modal transform-origin="center" size="small" v-model:show="modalShow" :title="formModel.name" style="width: 800px;max-width: calc(100vw - 32px);"
-           :preset="'card'">
-    <n-form :model="formModel" :rules="{
-              costPrice: { required: true, message: '请输入成本'},
-              volume: { required: true, message: '请输入数量'},
-              alarm:{required: true, message: '涨跌报警值'} ,
-              alarmPrice: { required: true, message: '请输入报警价格'},
-              sort: { required: true, message: '请输入排序值'},
-            }" label-placement="left" label-width="100px">
-      <n-grid :cols="2" :x-gap="12">
-        <n-gi>
-          <n-form-item label="股票成本" path="costPrice">
-            <n-input-number v-model:value="formModel.costPrice" clearable placeholder="请输入股票成本（支持负数，如送股除权后的负成本）" style="width: 100%">
-              <template #suffix>
-                {{ formModel.code.indexOf("hk") >= 0 ? "HK$" : "¥" }}
-              </template>
-            </n-input-number>
-          </n-form-item>
-        </n-gi>
-        <n-gi>
-          <n-form-item label="股票数量" path="volume">
-            <n-input-number v-model:value="formModel.volume" min="0" step="100" clearable placeholder="请输入股票数量" style="width: 100%">
-              <template #suffix>
-                股
-              </template>
-            </n-input-number>
-          </n-form-item>
-        </n-gi>
-        <n-gi>
-          <n-form-item label="涨跌提醒" path="alarm">
-            <n-input-number v-model:value="formModel.alarm" min="0" clearable placeholder="涨跌报警值(%)" style="width: 100%">
-              <template #suffix>
-                %
-              </template>
-            </n-input-number>
-          </n-form-item>
-        </n-gi>
-        <n-gi>
-          <n-form-item label="股价提醒" path="alarmPrice">
-            <n-input-number v-model:value="formModel.alarmPrice" min="0" clearable placeholder="股价报警值" style="width: 100%">
-              <template #suffix>
-                {{ formModel.code.indexOf("hk") >= 0 ? "HK$" : "¥" }}
-              </template>
-            </n-input-number>
-          </n-form-item>
-        </n-gi>
-        <n-gi>
-          <n-form-item label="开仓价" path="entryPrice">
-            <n-input-number v-model:value="formModel.entryPrice" min="0" step="0.01" clearable placeholder="请输入开仓价" style="width: 100%">
-              <template #suffix>
-                {{ formModel.code.indexOf("hk") >= 0 ? "HK$" : "¥" }}
-              </template>
-            </n-input-number>
-          </n-form-item>
-        </n-gi>
-        <n-gi>
-          <n-form-item label="股票排序" path="sort">
-            <n-input-number v-model:value="formModel.sort" min="0" placeholder="排序值" style="width: 100%">
-            </n-input-number>
-          </n-form-item>
-        </n-gi>
-        <n-gi>
-          <n-form-item label="止盈价" path="takeProfitPrice">
-            <n-input-number v-model:value="formModel.takeProfitPrice" min="0" step="0.01" clearable placeholder="请输入止盈价" style="width: 100%">
-              <template #suffix>
-                {{ formModel.code.indexOf("hk") >= 0 ? "HK$" : "¥" }}
-              </template>
-            </n-input-number>
-          </n-form-item>
-        </n-gi>
-        <n-gi>
-          <n-form-item label="止损价" path="stopLossPrice">
-            <n-input-number v-model:value="formModel.stopLossPrice" min="0" step="0.01" clearable placeholder="请输入止损价" style="width: 100%">
-              <template #suffix>
-                {{ formModel.code.indexOf("hk") >= 0 ? "HK$" : "¥" }}
-              </template>
-            </n-input-number>
-          </n-form-item>
-        </n-gi>
-      </n-grid>
-    </n-form>
-    <template #footer>
-      <n-button type="primary"
-                @click="updateCostPriceAndVolumeNew(formModel.code,formModel.costPrice,formModel.volume,formModel.alarm,formModel)">
-        保存
-      </n-button>
-    </template>
-  </n-modal>
-
-  <n-modal v-model:show="addTabPane" title="添加分组" style="width: 400px;text-align: left" :preset="'card'">
-    <n-form
-        :model="addTabModel"
-        size="medium"
-        label-placement="left"
-    >
-      <n-grid :cols="2">
-        <n-form-item-gi label="分组名称:" path="name" :span="5">
-          <n-input v-model:value="addTabModel.name" style="width: 100%" placeholder="请输入分组名称"/>
-        </n-form-item-gi>
-        <n-form-item-gi label="分组排序:" path="sort" :span="5">
-          <n-input-number v-model:value="addTabModel.sort" style="width: 100%" min="0"
-                          placeholder="请输入分组排序值"></n-input-number>
-        </n-form-item-gi>
-      </n-grid>
-    </n-form>
-    <template #footer>
-      <n-flex justify="end">
-        <n-button type="primary" @click="saveTabPane">
-          保存
-        </n-button>
-        <n-button type="warning" @click="addTabPane=false">
-          取消
-        </n-button>
-      </n-flex>
-    </template>
-  </n-modal>
-  <n-modal v-model:show="addConceptPane" title="添加概念" style="width: 400px;text-align: left" :preset="'card'">
-    <n-form
-        :model="addConceptModel"
-        size="medium"
-        label-placement="left"
-    >
-      <n-grid :cols="2">
-        <n-form-item-gi label="概念名称:" path="name" :span="5">
-          <n-input v-model:value="addConceptModel.name" style="width: 100%" placeholder="请输入概念名称"
-                   @keyup.enter="saveConceptPane"/>
-        </n-form-item-gi>
-        <n-form-item-gi label="概念排序:" path="sort" :span="5">
-          <n-input-number v-model:value="addConceptModel.sort" style="width: 100%" min="0"
-                          placeholder="请输入概念排序值"></n-input-number>
-        </n-form-item-gi>
-      </n-grid>
-    </n-form>
-    <template #footer>
-      <n-flex justify="end">
-        <n-button type="primary" @click="saveConceptPane">
-          保存
-        </n-button>
-        <n-button type="warning" @click="addConceptPane=false">
-          取消
-        </n-button>
-      </n-flex>
-    </template>
-  </n-modal>
-  <n-modal v-model:show="renameTabPane" title="修改分组名称" style="width: 400px;text-align: left" :preset="'card'">
-    <n-form :model="renameModel" size="medium" label-placement="left">
-      <n-form-item-gi label="分组名称:" path="name" :span="5">
-        <n-input v-model:value="renameModel.name" style="width: 100%" placeholder="请输入新的分组名称"
-                 @keyup.enter="saveRenameGroup"/>
-      </n-form-item-gi>
-    </n-form>
-    <template #footer>
-      <n-flex justify="end">
-        <n-button type="primary" @click="saveRenameGroup">
-          保存
-        </n-button>
-        <n-button type="warning" @click="renameTabPane=false">
-          取消
-        </n-button>
-      </n-flex>
-    </template>
-  </n-modal>
-  <n-modal v-model:show="modalShow2" :title="data.name+' '+ data.changePercent+'%'" style="width: 1000px;max-width: calc(100vw - 32px);"
-           :preset="'card'" @after-enter="handleFeishi" @after-leave="clearFeishi">
-    <!--    <n-image :src="data.fenshiURL" />-->
-    <div ref="kLineChartRef2" style="width: 100%; height: 500px;"></div>
-  </n-modal>
-  <n-modal v-model:show="modalShow3" :title="data.name" style="width: 1000px;max-width: calc(100vw - 32px);" :preset="'card'"
-           @after-enter="handleKLine">
-    <!--    <n-image :src="data.kURL" />-->
-    <div ref="kLineChartRef" style="width: 100%; height: 500px;"></div>
-  </n-modal>
-
-  <n-modal transform-origin="center" v-model:show="modalShow4" preset="card" style="width: 800px;max-width: calc(100vw - 32px);"
-           :title="'['+data.name+']AI分析'">
-    <!-- 思考过程：与正式输出分离；默认折叠显示最新一行，展开后小区域自动滚动；不参与导出/分享/入库 -->
-    <div v-if="data.aithinking" class="ai-think" :class="{ 'ai-think--dark': data.darkTheme }">
-      <div class="ai-think__head" @click="aiThinkingExpanded = !aiThinkingExpanded">
-        <n-flex :size="6" align="center" :wrap="false" style="flex: 1; min-width: 0">
-          <n-spin v-if="data.loading" :size="11" />
-          <span style="white-space: nowrap">💭 思考过程{{ data.loading ? '（输出中）' : '' }}</span>
-          <span v-if="aiThinkingPreview" class="ai-think__preview">{{ aiThinkingPreview }}</span>
-        </n-flex>
-        <span class="ai-think__toggle">{{ aiThinkingExpanded ? '收起 ▲' : '展开 ▼' }}</span>
-      </div>
-      <div v-show="aiThinkingExpanded" ref="aiThinkingScrollRef" class="ai-think__body">{{ data.aithinking }}</div>
-    </div>
-    <n-spin size="small" :show="data.loading && !data.airesult">
-      <AsyncMdEditor v-if="enableEditor" :toolbars="toolbars" ref="mdEditorRef" style="height: 440px;max-height: 60vh;text-align: left"
-                :modelValue="data.airesult" :theme="theme">
-        <template #defToolbars>
-          <ExportPDF style="text-align: left" :modelValue="data.airesult"/>
-        </template>
-      </AsyncMdEditor>
-      <div v-if="!enableEditor" ref="aiResultScrollRef" style="height: 440px;max-height: 60vh;text-align: left;overflow-y: auto;">
-        <AsyncMdPreview ref="mdPreviewRef" :modelValue="data.airesult" :theme="theme"/>
-      </div>
-    </n-spin>
-    <template #footer>
-      <n-flex justify="space-between" ref="tipsRef">
-        <n-text type="info" v-if="data.time">
-          <n-tag v-if="data.modelName" type="warning" round :title="data.chatId" :bordered="false">
-            {{ data.modelName }}
-          </n-tag>
-          {{ data.time }}
-        </n-text>
-        <n-text type="success" v-if="data.analysisStatus">{{ data.analysisStatus }}</n-text>
-        <n-text type="error">*AI分析结果仅供参考，请以实际行情为准。投资需谨慎，风险自担。</n-text>
-      </n-flex>
-    </template>
-    <template #action>
-      <n-flex justify="left" style="margin-bottom: 10px">
-        <n-switch v-model:value="enableTools" :round="false">
-          <template #checked>
-            工具调用
-          </template>
-          <template #unchecked>
-            非工具调用
-          </template>
-        </n-switch>
-        <n-switch v-model:value="thinkingMode" :round="false">
-          <template #checked>
-            思考模式
-          </template>
-          <template #unchecked>
-            非思考模式
-          </template>
-        </n-switch>
-        <n-gradient-text type="error" style="margin-left: 10px">
-          *AI函数工具调用可以增强AI获取数据的能力,但会消耗更多tokens。
-        </n-gradient-text>
-      </n-flex>
-      <n-flex justify="space-between" style="margin-bottom: 10px">
-        <n-select style="width: 31%" v-model:value="data.aiConfigId" label-field="name" value-field="ID"
-                  :options="aiConfigs" placeholder="请选择AI模型服务配置"/>
-        <n-select style="width: 31%" v-model:value="data.sysPromptId" label-field="name" value-field="ID"
-                  :options="sysPromptOptions" placeholder="请选择系统提示词"/>
-        <n-select style="width: 31%" v-model:value="data.question" label-field="name" value-field="content"
-                  :options="userPromptOptions" placeholder="请选择用户提示词"/>
-      </n-flex>
-      <n-flex justify="right">
-        <n-input v-model:value="data.question" style="text-align: left" clearable
-                 type="textarea"
-                 :show-count="true"
-                 placeholder="请输入您的问题:例如{{stockName}}[{{stockCode}}]分析和总结"
-                 :autosize="{
-              minRows: 2,
-              maxRows: 5
-            }"
-        />
-        <!--        <n-button size="tiny" type="error" @click="enableEditor=!enableEditor">编辑/预览</n-button>-->
-        <n-button size="tiny" type="warning" @click="aiReCheckStock(data.name,data.code)">开始AI分析</n-button>
-        <n-button size="tiny" type="info" @click="saveAsImage(data.name,data.code)">保存为图片</n-button>
-        <n-button size="tiny" type="success" @click="copyToClipboard">复制到剪切板</n-button>
-        <n-button size="tiny" type="primary" @click="saveAsMarkdown">保存为Markdown文件</n-button>
-        <n-button size="tiny" type="primary" @click="saveAsWord">保存为Word文件</n-button>
-        <n-button size="tiny" type="error" @click="share(data.code,data.name)">分享到项目社区</n-button>
-      </n-flex>
-    </template>
-  </n-modal>
-  <n-modal v-model:show="modalShow5" :title="data.name+'资金趋势'" style="width: 1000px;max-width: calc(100vw - 32px);" :preset="'card'">
-    <money-trend :code="data.code" :name="data.name" :days="360" :dark-theme="data.darkTheme"
-                 :chart-height="500"></money-trend>
-  </n-modal>
-  <n-modal
-    v-model:show="modalShow6"
-    :title="(lwKlineName || '') + ' — 多周期K线'"
-    preset="card"
-    :style="KLINE_MODAL_STYLE"
-    :content-style="KLINE_MODAL_CONTENT_STYLE"
-  >
-    <div ref="klineWrapRef">
-      <stock-lightweight-kline-chart
-        v-if="modalShow6"
-        :key="'lightweight-' + lwKlineCode"
-        :code="lwKlineCode"
-        :stock-name="lwKlineName"
-        :dark-theme="data.darkTheme"
-        :chart-height="lwKlineChartHeight"
-        :long-entry-price="currentStockTradingPrice.entryPrice"
-        :long-stop-loss-price="currentStockTradingPrice.stopLossPrice"
-        :long-take-profit-price="currentStockTradingPrice.takeProfitPrice"
-        :cost-price="currentStockTradingPrice.costPrice"
-        @update:longEntryPrice="handleLongEntryPriceUpdate"
-        @update:longStopLossPrice="handleLongStopLossPriceUpdate"
-        @update:longTakeProfitPrice="handleLongTakeProfitPriceUpdate"
-        @update:costPrice="handleCostPriceUpdate"
-      />
-    </div>
-  </n-modal>
-
-  <!-- gotdx 分时图 + 分笔成交明细 -->
-  <n-modal
-    v-model:show="modalShow7"
-    preset="card"
-    style="width: 1200px; max-width: calc(100vw - 32px);"
-    :content-style="{ padding: '8px' }"
-    @after-leave="handleTdxTransactionModalClose"
-  >
-    <template #header>
-      <div style="display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;">
-        <span>{{ (data.name || '') + '（' + (data.code || '') + '）' }}</span>
-        <template v-if="tdxRealTimeInfo.price > 0">
-          <span style="font-size:14px; font-weight:bold;" :style="{ color: tdxRealTimeInfo.changePercent >= 0 ? '#d03050' : '#18a058' }">
-            {{ tdxRealTimeInfo.price.toFixed(2) }}
-          </span>
-          <span style="font-size:13px;" :style="{ color: tdxRealTimeInfo.changePercent >= 0 ? '#d03050' : '#18a058' }">
-            {{ tdxRealTimeInfo.changePercent >= 0 ? '+' : '' }}{{ tdxRealTimeInfo.changePercent.toFixed(2) }}%
-          </span>
-        </template>
-      </div>
-    </template>
-    <template #header-extra>
-      <n-flex align="center" :size="8" :wrap="true">
-        <n-date-picker
-          v-model:value="tdxSelectedDateRange"
-          type="daterange"
-          size="small"
-          style="width:240px;"
-          :is-date-disabled="tdxDateDisabled"
-          :actions="['confirm']"
-          @update:value="onTdxDateRangeChange"
-        />
-        <n-button-group size="small">
-          <n-button
-            v-for="n in [2,3, 5, 10, 20, 30]"
-            :key="n"
-            :type="tdxActiveQuickDays === n ? 'primary' : 'default'"
-            :tertiary="tdxActiveQuickDays !== n"
-            size="small"
-            style="min-width:38px;"
-            @click="selectRecentDays(n)"
-          >近{{ n }}日</n-button>
-        </n-button-group>
-        <n-select
-          v-model:value="tdxAmountFilter"
-          :options="tdxAmountFilterOptions"
-          size="small"
-          style="width:180px;"
-          :consistent-menu-width="false"
-        />
-        <n-button size="small" :type="tdxAutoRefresh ? 'primary' : 'default'" tertiary @click="toggleAutoRefresh">
-          {{ tdxAutoRefresh ? '自动刷新' : '已暂停' }}
-        </n-button>
-        <n-button size="small" type="primary" tertiary @click="refreshTdxTransaction">刷新</n-button>
-      </n-flex>
-    </template>
-    <div style="display:flex; flex-direction:column; gap:8px;">
-      <div ref="tdxTransactionChartRef" style="width: 100%; height: 200px;"></div>
-
-      <!-- 各档位买卖方向占比 + 净流入金额统计 -->
-      <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:8px;">
-        <div v-for="stat in tdxAmountStats" :key="stat.level"
-             :style="`border:1px solid ${amountTagType(stat.level) === 'default' ? '#dcdfe6' : (
-                       amountTagType(stat.level) === 'error' ? '#d03050' :
-                       amountTagType(stat.level) === 'warning' ? '#f0a020' :
-                       amountTagType(stat.level) === 'info' ? '#2080f0' : '#dcdfe6'
-                     )}33; border-radius:6px; padding:8px; font-size:12px;`">
-          <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
-            <n-tag :type="amountTagType(stat.level)" size="tiny" :bordered="false">{{ stat.name }}</n-tag>
-            <n-text depth="3" style="font-size:11px;">共 {{ stat.buyCount + stat.sellCount + stat.neutralCount }} 笔</n-text>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:2px; line-height:1.5;">
-            <div style="display:flex; justify-content:space-between;">
-              <span style="color:#d03050;">买 {{ stat.buyPercent.toFixed(1) }}%</span>
-              <span style="color:#d03050;">{{ formatWan(stat.buyAmount) }}万</span>
-            </div>
-            <div style="display:flex; justify-content:space-between;">
-              <span style="color:#18a058;">卖 {{ stat.sellPercent.toFixed(1) }}%</span>
-              <span style="color:#18a058;">{{ formatWan(stat.sellAmount) }}万</span>
-            </div>
-            <div style="display:flex; justify-content:space-between;">
-              <span style="color:#909399;">中性 {{ stat.neutralPercent.toFixed(1) }}%</span>
-              <span style="color:#909399;">{{ formatWan(stat.neutralAmount) }}万</span>
-            </div>
-            <div style="border-top:1px dashed #dcdfe6; margin-top:4px; padding-top:4px; display:flex; justify-content:space-between; font-weight:bold;">
-              <span>净流入</span>
-              <span :style="`color:${stat.netInflow >= 0 ? '#d03050' : '#18a058'};`">
-                {{ stat.netInflow >= 0 ? '+' : '' }}{{ formatWan(stat.netInflow) }}万
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 各档位累计净流入金额变化折线图 -->
-      <div ref="tdxNetInflowChartRef" style="width: 100%; height: 200px;"></div>
-
-      <n-data-table
-        :columns="tdxTransactionColumns"
-        :data="filteredTdxTransactionList"
-        :pagination="tdxTransactionPagination"
-        :loading="tdxTransactionLoading"
-        size="small"
-        striped
-        :row-key="(row) => row.key"
-        :max-height="320"
-      />
-    </div>
-  </n-modal>
-
-  <!-- 个股异动画像弹窗（公共组件）：点自选列表股票名打开 -->
-  <StockUnusualProfileModal ref="unusualProfileRef" :dark-theme="data.darkTheme"/>
+  <StockPageModals
+    v-model:modal-show="modalShow"
+    v-model:add-tab-pane="addTabPane"
+    v-model:add-concept-pane="addConceptPane"
+    v-model:rename-tab-pane="renameTabPane"
+    v-model:modal-show2="modalShow2"
+    v-model:modal-show3="modalShow3"
+    v-model:modal-show4="modalShow4"
+    v-model:modal-show5="modalShow5"
+    v-model:modal-show6="modalShow6"
+    v-model:modal-show7="modalShow7"
+    v-model:enable-tools="enableTools"
+    v-model:thinking-mode="thinkingMode"
+    v-model:ai-thinking-expanded="aiThinkingExpanded"
+    v-model:tdx-selected-date-range="tdxSelectedDateRange"
+    v-model:tdx-amount-filter="tdxAmountFilter"
+    :form-model="formModel"
+    :add-tab-model="addTabModel"
+    :add-concept-model="addConceptModel"
+    :rename-model="renameModel"
+    :data="data"
+    :theme="theme"
+    :enable-editor="enableEditor"
+    :toolbars="toolbars"
+    :ai-thinking-preview="aiThinkingPreview"
+    :ai-configs="aiConfigs"
+    :sys-prompt-options="sysPromptOptions"
+    :user-prompt-options="userPromptOptions"
+    :update-cost-price-and-volume-new="updateCostPriceAndVolumeNew"
+    :save-tab-pane="saveTabPane"
+    :save-concept-pane="saveConceptPane"
+    :save-rename-group="saveRenameGroup"
+    :handle-feishi="handleFeishi"
+    :clear-feishi="clearFeishi"
+    :handle-k-line="handleKLine"
+    :ai-re-check-stock="aiReCheckStock"
+    :save-as-image="saveAsImage"
+    :copy-to-clipboard="copyToClipboard"
+    :save-as-markdown="saveAsMarkdown"
+    :save-as-word="saveAsWord"
+    :share="share"
+    :lw-kline-name="lwKlineName"
+    :lw-kline-code="lwKlineCode"
+    :lw-kline-chart-height="lwKlineChartHeight"
+    :current-stock-trading-price="currentStockTradingPrice"
+    :handle-long-entry-price-update="handleLongEntryPriceUpdate"
+    :handle-long-stop-loss-price-update="handleLongStopLossPriceUpdate"
+    :handle-long-take-profit-price-update="handleLongTakeProfitPriceUpdate"
+    :handle-cost-price-update="handleCostPriceUpdate"
+    :tdx-real-time-info="tdxRealTimeInfo"
+    :tdx-date-disabled="tdxDateDisabled"
+    :tdx-active-quick-days="tdxActiveQuickDays"
+    :tdx-amount-filter-options="tdxAmountFilterOptions"
+    :tdx-auto-refresh="tdxAutoRefresh"
+    :tdx-amount-stats="tdxAmountStats"
+    :filtered-tdx-transaction-list="filteredTdxTransactionList"
+    :tdx-transaction-pagination="tdxTransactionPagination"
+    :tdx-transaction-loading="tdxTransactionLoading"
+    :tdx-transaction-columns="tdxTransactionColumns"
+    :on-tdx-date-range-change="onTdxDateRangeChange"
+    :select-recent-days="selectRecentDays"
+    :toggle-auto-refresh="toggleAutoRefresh"
+    :refresh-tdx-transaction="refreshTdxTransaction"
+    :handle-tdx-transaction-modal-close="handleTdxTransactionModalClose"
+    :amount-tag-type="amountTagType"
+    :format-wan="formatWan"
+    :bind-k-line-chart-ref2="bindKLineChartRef2"
+    :bind-k-line-chart-ref="bindKLineChartRef"
+    :bind-md-editor-ref="bindMdEditorRef"
+    :bind-ai-result-scroll-ref="bindAiResultScrollRef"
+    :bind-md-preview-ref="bindMdPreviewRef"
+    :bind-tips-ref="bindTipsRef"
+    :bind-ai-thinking-scroll-ref="bindAiThinkingScrollRef"
+    :bind-kline-wrap-ref="bindKlineWrapRef"
+    :bind-tdx-transaction-chart-ref="bindTdxTransactionChartRef"
+    :bind-tdx-net-inflow-chart-ref="bindTdxNetInflowChartRef"
+    :bind-unusual-profile-ref="bindUnusualProfileRef"
+  />
 </template>
 
-<style scoped>
-.stock-page-tabs {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.stock-page-tabs :deep(.n-tabs-nav) {
-  flex: 0 0 auto;
-}
-.stock-page-tabs :deep(.n-tabs-pane-wrapper),
-.stock-page-tabs :deep(.n-tab-pane) {
-  flex: 1 1 0;
-  min-height: 0;
-}
-.stock-page-tabs :deep(.n-tab-pane) {
-  height: 100%;
-  overflow: auto;
-}
-.stock-page-tabs :deep(.stock-page-table-pane) {
-  display: flex;
-  overflow: hidden;
-}
-.stock-page-table-wrap {
-  width: 100%;
-  min-height: 0;
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-}
-.stock-page-table-wrap > .n-data-table {
-  flex: 1 1 0;
-  min-height: 0;
-}
-.md-editor-preview h3 {
-  text-align: center !important;
-}
-
-.md-editor-preview p {
-  text-align: left !important;
-}
-
-/* 添加闪烁效果的CSS类 */
-.blink-border {
-  animation: blink-border 1s linear infinite;
-  border: 4px solid transparent;
-}
-
-@keyframes blink-border {
-  0% {
-    border-color: red;
-  }
-  50% {
-    border-color: transparent;
-  }
-  100% {
-    border-color: red;
-  }
-}
-
-/* 所有标签的通用样式 */
-:deep(.n-tabs-nav .n-tabs-tab) {
-  position: relative;
-  cursor: pointer;
-}
-
-/* 顶部页签固定吸顶，不随内容滚动 */
-:deep(.n-tabs-nav) {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background-color: var(--stock-tab-nav-bg, #ffffff);
-}
-
-/* 可拖拽标签的样式 */
-:deep(.n-tabs-nav .n-tabs-tab[draggable="true"]) {
-  user-select: none;
-  cursor: move;
-}
-
-.tab-drag-over {
-  background-color: #e6f7ff !important;
-  border: 2px dashed #1890ff !important;
-  transform: scale(1.02);
-  transition: all 0.2s ease;
-  z-index: 10;
-}
-
-.tab-drag-over::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: -1;
-}
-
-.tab-dragging {
-  opacity: 0.5;
-}
-
-/* AI 思考过程折叠区（与K线AI分析同款）：默认一条实时预览，展开后小区域滚动；不参与导出/分享 */
-.ai-think {
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  overflow: hidden;
-  margin-bottom: 10px;
-}
-.ai-think--dark {
-  border-color: #27272a;
-  background: #141414;
-}
-.ai-think__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 5px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  user-select: none;
-  background: rgba(148, 163, 184, 0.08);
-  color: #64748b;
-}
-.ai-think--dark .ai-think__head {
-  color: #94a3b8;
-}
-.ai-think__toggle {
-  font-size: 11px;
-  opacity: 0.8;
-  white-space: nowrap;
-  margin-left: 8px;
-}
-.ai-think__preview {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11.5px;
-  opacity: 0.85;
-}
-.ai-think__body {
-  max-height: 150px;
-  overflow-y: auto;
-  padding: 6px 10px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #64748b;
-  white-space: pre-wrap;
-  word-break: break-word;
-  text-align: left;
-}
-.ai-think--dark .ai-think__body {
-  color: #94a3b8;
-}
-</style>
+<style scoped src="./stock/stock-page.css"></style>

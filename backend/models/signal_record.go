@@ -28,7 +28,10 @@ type SignalRecord struct {
 	At        int64  `json:"at" gorm:"index"`        // 命中时刻（墙钟毫秒），用于排序与未读角标
 	// Envs 来源监控池环境标注：sim=OKX 模拟盘池、live=OKX 实盘池，逗号分隔（同一信号两池都命中）。
 	// 空 = 未标注（股票信号或旧版本数据），自动交易按两环境开关兜底处理。
-	Envs      string    `json:"envs" gorm:"size:16"`
+	Envs string `json:"envs" gorm:"size:16"`
+	// Pool 上报该信号的监控池：stock / okx / bn，逗号分隔（同一信号被多个池命中）。
+	// 空 = 旧数据。OKX 池允许 bn: 合约，靠这个字段和币安池的流水区分开。
+	Pool      string    `json:"pool" gorm:"size:16"`
 	CreatedAt time.Time `json:"createdAt" gorm:"autoCreateTime"`
 }
 
@@ -49,6 +52,9 @@ type SignalRecordQuery struct {
 	Source string `json:"source"`
 	// Kind 方向过滤：buy=仅买点、sell=仅卖点，空=全部。对所有信号族生效（买卖点/T确/H确同按方向筛）。
 	Kind string `json:"kind"`
+	// Env 交易环境过滤：sim=模拟盘、live=实盘，空=不限。
+	// 模拟盘同时包含未标注环境的旧加密流水；实盘只含带 live 标注的记录。
+	Env string `json:"env"`
 }
 
 // SignalRecordPageData 信号流水分页结果。
@@ -66,6 +72,10 @@ type SignalStatQuery struct {
 	EndTime   int64 `json:"endTime"`
 	// Source 统计来源过滤：crypto=仅加密标的、stock=仅股票、空=全部。语义同 SignalRecordQuery.Source。
 	Source string `json:"source"`
+	// Env 交易环境过滤，语义同 SignalRecordQuery.Env。
+	Env string `json:"env"`
+	// Family 统计哪一族。空 = buysell，保持原来的买卖点收益口径。
+	Family string `json:"family"`
 }
 
 // SignalStatItem 信号操作收益统计：整体为一条，每只股票各一条。

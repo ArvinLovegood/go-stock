@@ -1,0 +1,646 @@
+.okx-trade-panel {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 4px 2px;
+  /* 涨跌语义色：默认红涨绿跌（A股习惯）；.color-intl 反转为绿涨红跌（跟随账户栏颜色习惯开关） */
+  --up-c: #d03050;
+  --down-c: #18a058;
+}
+
+.okx-trade-panel.color-intl {
+  --up-c: #18a058;
+  --down-c: #d03050;
+}
+
+.trade-layout {
+  height: 100%;
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.okx-trade-panel :deep(.n-spin-container),
+.okx-trade-panel :deep(.n-spin-content) {
+  height: 100%;
+  min-height: 0;
+}
+
+.order-card {
+  width: 300px;
+  height: 100%;
+  min-height: 0;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 2px;
+  box-sizing: border-box;
+  scrollbar-width: none;
+}
+.order-card::-webkit-scrollbar {
+  display: none;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.ticker-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ticker-line .last {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.ticker-line .last-clickable,
+.kline-symbol .sym-last {
+  cursor: pointer;
+}
+
+.ticker-line .last-clickable:hover,
+.kline-symbol .sym-last:hover {
+  text-decoration: underline;
+}
+
+/* 点击最新价弹出的快捷操作（市价买入 / 市价卖出 / 填入限价） */
+.quick-trade {
+  display: flex;
+  gap: 6px;
+}
+
+.quick-trade .qt-btn {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quick-trade .qt-btn:hover {
+  opacity: 0.8;
+}
+
+.ticker-line .chg {
+  font-size: 13px;
+}
+
+.up {
+  color: var(--up-c);
+}
+
+.down {
+  color: var(--down-c);
+}
+
+.ticker-sub {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.avail-line {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.side-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.side-btn {
+  flex: 1;
+  padding: 8px 0;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 13px;
+  background: transparent;
+  opacity: 0.55;
+}
+
+.side-btn.buy {
+  border-color: var(--up-c);
+  color: var(--up-c);
+}
+
+.side-btn.sell {
+  border-color: var(--down-c);
+  color: var(--down-c);
+}
+
+.side-btn.buy.active {
+  background: var(--up-c);
+  color: #fff;
+  opacity: 1;
+}
+
+.side-btn.sell.active {
+  background: var(--down-c);
+  color: #fff;
+  opacity: 1;
+}
+
+.type-tabs {
+  display: flex;
+  gap: 14px;
+  font-size: 13px;
+  align-items: center;
+}
+
+.type-tabs span {
+  cursor: pointer;
+  opacity: 0.6;
+  padding-bottom: 2px;
+}
+
+.type-tabs span.active {
+  opacity: 1;
+  font-weight: 600;
+  border-bottom: 2px solid #18a058;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field .label {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* 仓位快捷档位按钮 */
+.pct-quick {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 2px;
+}
+
+.pct-btn {
+  flex: 1;
+  padding: 2px 0;
+  font-size: 11px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.pct-btn:hover {
+  border-color: #18a058;
+  color: #18a058;
+}
+
+.pct-btn.active {
+  background: #18a058;
+  border-color: #18a058;
+  color: #fff;
+}
+
+.est-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.tpsl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tpsl-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.submit-btn {
+  padding: 10px 0;
+  border: none;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.submit-btn.buy {
+  background: var(--up-c);
+}
+
+.submit-btn.sell {
+  background: var(--down-c);
+}
+
+.submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 实盘环境警示（真实资金） */
+.live-warn {
+  font-size: 11px;
+  color: #e05252;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* 自动交易监控池 */
+.auto-mon {
+  border-top: 1px dashed rgba(128, 128, 128, 0.35);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auto-mon-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.auto-mon-head .label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auto-mon-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.auto-mon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.auto-mon-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.auto-mon-row:hover {
+  background: rgba(24, 160, 88, 0.1);
+}
+
+/* 趋势跟随（引擎定时扫描：命中入池；失趋势无持仓移除、有持仓暂留待自动交易平仓） */
+.auto-trend {
+  border-top: 1px dashed rgba(128, 128, 128, 0.35);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.auto-trend-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auto-trend-head .label {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.at-running {
+  font-size: 11px;
+  color: #18a058;
+}
+
+.at-gate {
+  font-size: 11px;
+  color: #d03050;
+}
+
+.at-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 11px;
+}
+
+.at-opts label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.9;
+}
+
+.at-status {
+  font-size: 11px;
+  opacity: 0.75;
+  line-height: 1.4;
+}
+
+.auto-mon-row .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto-mon-row .rm {
+  flex: none;
+  opacity: 0.55;
+}
+
+.auto-mon-row .rm:hover {
+  opacity: 1;
+}
+
+.auto-mon-empty {
+  font-size: 12px;
+  opacity: 0.6;
+  line-height: 1.5;
+}
+
+.auto-mon-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.auto-mon-hint {
+  font-size: 11px;
+  opacity: 0.6;
+  line-height: 1.5;
+}
+
+.right-area {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+/* 已实现盈亏统计条 */
+.trade-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  padding: 5px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 6px;
+}
+
+.trade-stats b {
+  font-weight: 600;
+}
+
+.trade-stats .wl {
+  font-style: normal;
+  opacity: 0.65;
+  margin-left: 4px;
+}
+
+.trade-stats .hint {
+  font-style: normal;
+  opacity: 0.55;
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.account-bar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.refresh-ctrl {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: #888;
+}
+
+.kline-symbol {
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-right: 4px;
+  min-width: 0;
+}
+
+.kline-symbol .sym-name {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kline-symbol .sym-last {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.kline-symbol .sym-chg {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kline-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 70%;
+  min-height: 240px;
+}
+
+.kline-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap; /* 窄窗口下品种行情与周期按钮换行显示，避免挤压溢出 */
+}
+
+.bar-levels {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.bar-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  opacity: 0.65;
+  color: inherit;
+}
+
+.bar-btn.active {
+  background: #18a058;
+  color: #fff;
+  opacity: 1;
+}
+
+.ind-levels {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.ind-btn.ema.active {
+  background: #f59e0b;
+  color: #fff;
+  opacity: 1;
+}
+
+.ind-btn.trix.active {
+  background: #3b82f6;
+  color: #fff;
+  opacity: 1;
+}
+
+.kline-chart {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+/* K 线区与订单区之间的拖拽分割手柄 */
+.split-handle {
+  flex: 0 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: row-resize;
+  margin: -2px 0;
+}
+
+.split-handle .grip {
+  width: 42px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(128, 128, 128, 0.35);
+  transition: background 0.15s;
+}
+
+.split-handle:hover .grip,
+.split-handle:active .grip {
+  background: #18a058;
+}
+
+.trade-tabs {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.trade-tabs :deep(.n-tabs-pane-wrapper) {
+  flex: 1;
+  min-height: 0;
+}
+
+.trade-tabs :deep(.n-tab-pane) {
+  height: 100%;
+  padding: 8px 0 4px;
+}
+
+.orders-scroll {
+  height: 100%;
+  overflow: auto;
+}
+
+.load-hint {
+  text-align: center;
+  font-size: 11px;
+  opacity: 0.55;
+  padding: 6px 0 2px;
+}
+
+.trade-tabs :deep(.n-data-table-th) {
+  font-size: 12px;
+}
+
+.trade-tabs :deep(.n-data-table-td) {
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .okx-trade-panel {
+    overflow-y: auto;
+  }
+
+  .trade-layout {
+    height: auto;
+    flex-direction: column;
+  }
+
+  .order-card {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .right-area {
+    height: auto;
+  }
+
+  .kline-block {
+    flex: none;
+  }
+
+  .kline-chart {
+    flex: none;
+    height: 320px;
+  }
+
+  .trade-tabs {
+    flex: none;
+  }
+
+  .orders-scroll {
+    max-height: 420px;
+  }
+}

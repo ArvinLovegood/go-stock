@@ -1,0 +1,58 @@
+export const EMOJI_GROUPS = [
+  { name: '笑脸', emojis: '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😙 😋 😛 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 😶 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 💀 👻 👽 🤖 💩'.split(' ') },
+  { name: '手势人物', emojis: '💪 🤝 🙏 👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤲 🙌 👐 ✊ 👊 🤛 🤜 💅 🤳 👶 🧒 👦 👧 👨 👩 🧓 👴 👵 🙋 🙆 🙅 🤦 🤷 💁 🙇 🕺 💃 🏃 🚶 👀 👂 👃 👅 👄'.split(' ') },
+  { name: '动物自然', emojis: '🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🐺 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🐙 🦑 🦐 🦀 🐠 🐟 🐬 🐳 🦈 🐊 🐅 🐆 🦓 🦍 🐘 🦒 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🐐 🦌 🐕 🐩 🐈 🐓 🦃 🦚 🦜 🕊️ 🐇 🦔 🌵 🌲 🌳 🌴 🌱 🌿 ☘️ 🍀 🍁 🍂 🍃 🌾 💐 🌷 🌹 🌺 🌸 🌼 🌻 🌞 🌝 🌛 🌚 🌕 🌙 🌎 🌍 🌏 ⭐ 🌟 💫 ✨ ⚡ ☄️ 💥 🔥 🌈 ☀️ ⛅ ☁️ 🌧️ ⛈️ 🌨️ ❄️ ☃️ ⛄ 🌊 💧 💦'.split(' ') },
+  { name: '食物饮料', emojis: '🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🍆 🥑 🥦 🥬 🥒 🌶️ 🌽 🥕 🧄 🧅 🥔 🍠 🥐 🍞 🥖 🥨 🧀 🥚 🍳 🥞 🧇 🥓 🥩 🍗 🍖 🌭 🍔 🍟 🍕 🥪 🌮 🌯 🥗 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🍤 🍙 🍚 🍥 🍧 🍨 🍦 🥧 🧁 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 🌰 🥜 ☕ 🍵 🧋 🥤 🧃 🍺 🥂 🍷 🥃 🍸 🍹'.split(' ') },
+  { name: '活动运动', emojis: '⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🪀 🏓 🏸 🏒 🏏 ⛳ 🪁 🏹 🎣 🥊 🥋 🎽 🛹 ⛸️ 🥌 🎿 ⛷️ 🏂 🪂 🏋️ 🤼 🤸 ⛹️ 🤺 🤾 🏌️ 🏇 🧘 🏄 🏊 🤽 🚣 🧗 🚵 🚴 🎮 🕹️ 🎲 🧩 🎯 🎳 🎰 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🎺 🎸 🎻 🎈 🎉 🎊 🎁 🎀 🧨 🎆 🎇'.split(' ') },
+  { name: '旅行物品', emojis: '🚗 🚕 🚙 🚌 🏎️ 🚓 🚑 🚒 🚚 🚛 🚜 🛴 🚲 🛵 🏍️ 🚨 🚔 🚄 🚅 🚂 🚆 🚇 ✈️ 🛫 🛬 🚀 🛸 🚁 ⛵ 🚤 🛳️ 🚢 ⚓ ⛽ 🚧 🚦 🗺️ 🗽 🗼 🏰 🏯 🎡 🎢 🎠 ⛲ 🏖️ 🏝️ 🏜️ 🌋 ⛰️ 🏔️ 🗻 ⛺ 🏠 🏡 🏘️ 🏭 🏢 🏬 🏥 🏦 🏨 🏪 🏫 💒 🏛️ ⛪ 🕌 ⛩️ 🌁 🌃 🏙️ 🌄 🌅 💻 🖥️ ⌨️ 🖱️ 💾 📱 📞 🔋 🔌 📷 📸 📹 🔍 🔎 💡 🔦 🕯️ 🧯 💸 💵 💰 💳 💎 ⚖️ 🧰 🔧 🔨 🛠️ ⚙️ 🧲 💣 🧨 🔪 ⚔️ 🛡️ 🔮 📿 🧿 ⚗️ 🔭 🔬 💊 💉 🩹 🩺 🚪 🛋️ 🛏️ 🧳 👞 👟 🥿 👠 👡 👢 👑 🎩 🎓 🧢 💄 🧴 🧻 🧼 🧹 🔑 🗝️ 🚽 🚿 🛁'.split(' ') },
+  { name: '符号', emojis: '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ 🔯 ☯️ 🛐 ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ ⚛️ 🉑 ☢️ ☣️ 🈶 🈚 🈸 🈺 ✴️ 🆚 💹 🈳 🔞 🚫 🚭 🚱 🚯 🚳 🚷 ⛔ ✳️ ❇️ ‼️ ⁉️ ℹ️ 🔄 🔁 🔂 🔃 ➕ ➖ ➗ ✖️ 🟰 ♾️ 💲 💱 ™️ ©️ ®️ 〰️ ➰ ➿ 🔚 🔙 🔛 🔝 🔜 ✔️ ☑️ 🔘 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🔺 🔻 🔸 🔹 🔶 🔷 🔲 ▪️ ▫️ ◾ ◽ 🟥 🟧 🟨 🟩 🟦 🟪 ⬛ ⬜ 🔈 🔇 🔉 🔊 📢 📣 💬 💭 🗯️ 💤 ♻️ ✅ ❌ ❎ ⚜️ 🔱 🔰 ⭕ ❗ ❓ ❔ ❕ ⚠️ 🈯 💠 Ⓜ️ 🌀'.split(' ') },
+]
+
+// 颜文字（kaomoji）：纯文本，中文社区高频
+export const KAOMOJI = [
+  '(ง •_•)ง', '(๑•̀ㅂ•́)و✧', '(╯°□°）╯︵ ┻━┻', '(┬┬﹏┬┬)', '(T_T)', '(ToT)', '(ಥ﹏ಥ)',
+  '(｡♥‿♥｡)', '(❤ω❤)', '(♥ω♥*)', '(◍•ᴗ•◍)❤', '(◕‿◕✿)', '(✿◠‿◠)', '(◡‿◡✿)',
+  '(＾▽＾)', '(＾ω＾)', '(∩_∩)', '(￣▽￣)', '(￣ー￣)', '(￣.￣)', '(￣▽￣)"', '(＝。＝)',
+  'o(*≥▽≤)ツ', '(*^▽^*)', '(*´∀`*)', '(≧∇≦)ﾉ', '(≧▽≦)', '(☆▽☆)', 'ヽ(´▽`)ノ',
+  'ヽ(>∀<☆)ノ', '☆*:.｡.o(≧▽≦)o.｡.:*☆', '(づ￣ ³￣)づ', '(^з^)-☆', '٩(◕‿◕)۶',
+  '(¬‿¬)', '(¬_¬)', '( ͡° ͜ʖ ͡°)', '(☞ﾟヮﾟ)☞', '☜(ﾟヮﾟ☜)', '(⌐■_■)',
+  '(•_•) ( •_•)>⌐■-■ (⌐■_■)', 'ᕕ( ᐛ )ᕗ', "(ง'̀-'́)ง",
+  '(・_・;)', '(・・;)', '(-_-;)', '(ーー;)', '(；一_一)', '( ˘•ω•˘ )',
+  '(⊙_⊙)', '(°ロ°)', '(゜゜;)', 'Σ(ﾟдﾟ;)', 'Σ(°△°|||)', '(;´д`)',
+  '(´・ω・`)', '(´；ω；`)', '(＞﹏＜)', '(＞_＜)', '(¬﹏¬)', '(⌒_⌒)',
+  '(o°ω°o)', '( ˘▽˘)~', '(⌒o⌒)', '(⌒.⌒)', '(～o￣3￣)～', '(｡◕‿◕｡)',
+  '(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧', '(♛‿♛)', '(ಠ_ಠ)', '( ಠ ಠ )', '(⌒_⌒;)', '(￣ー￣)ξ',
+]
+
+// 热门表情包：dogetu 表情站直链（doubaocdn 国内 CDN，已验证无 Referer 防盗链，可热链），点击以图片消息发送
+export const HOT_STICKERS = [
+  { title: '突然冒泡吓死你们', url: 'https://aka.doubaocdn.com/s/KG7fmQBd9d' },
+  { title: '求求你录取我', url: 'https://aka.doubaocdn.com/s/t0kQQvQLcv' },
+  { title: '见鬼难道这些人不用搬砖吗', url: 'https://aka.doubaocdn.com/s/kEBlvsXuYO' },
+  { title: '我和她是天生一对请你放手好吗', url: 'https://aka.doubaocdn.com/s/LZSWoJZCBc' },
+  { title: '嘻嘻嘻好好笑哦', url: 'https://aka.doubaocdn.com/s/VM1DFOhUCJ' },
+  { title: '我要怎么编', url: 'https://aka.doubaocdn.com/s/Ror8RldE4c' },
+  { title: '肥宅快乐迪', url: 'https://aka.doubaocdn.com/s/YV6gIWrpp5' },
+  { title: '对方不想和你说话并向你的排位赛扔了四个小学生', url: 'https://aka.doubaocdn.com/s/vescP27r0r' },
+  { title: '略略略', url: 'https://aka.doubaocdn.com/s/K450GL6fNg' },
+  { title: '装傻', url: 'https://aka.doubaocdn.com/s/uGQHHdjtoC' },
+  { title: '孤独。', url: 'https://aka.doubaocdn.com/s/0JUVoUlVZ2' },
+  { title: '上班', url: 'https://aka.doubaocdn.com/s/xMwlnfe5tJ' },
+  { title: '盯', url: 'https://aka.doubaocdn.com/s/UtBL2P6VAN' },
+  { title: '我好讨厌你，再也不理你了', url: 'https://aka.doubaocdn.com/s/M61ymyjOH1' },
+  { title: '把你捧在手上', url: 'https://aka.doubaocdn.com/s/MXshxN3GEW' },
+  { title: '抱住', url: 'https://aka.doubaocdn.com/s/Rs8B2NlEcr' },
+  { title: '让人怪不好意思的', url: 'https://aka.doubaocdn.com/s/L7tYJtL8Jv' },
+  { title: '穷醒', url: 'https://aka.doubaocdn.com/s/tzpVlxJqUa' },
+  { title: '别惹我', url: 'https://aka.doubaocdn.com/s/3zvSckUywZ' },
+  { title: '明白？', url: 'https://aka.doubaocdn.com/s/bjPnKVxPuL' },
+  { title: '哟，这不是二狗么', url: 'https://aka.doubaocdn.com/s/HdYIPJVJNB' },
+  { title: '好好好我走', url: 'https://aka.doubaocdn.com/s/OVSiWLIAuw' },
+  { title: '海边微风起，等风也等你', url: 'https://aka.doubaocdn.com/s/j5asCUnYng' },
+  { title: '啊', url: 'https://aka.doubaocdn.com/s/UO8FhW980e' },
+  { title: '哥们中华来支', url: 'https://aka.doubaocdn.com/s/DoaNF3qMh5' },
+  { title: '我十几岁我好累', url: 'https://aka.doubaocdn.com/s/XC9zr2ZzN4' },
+  { title: '方方面面给我安排', url: 'https://aka.doubaocdn.com/s/oLfZgeX8W7' },
+  { title: '晚上不起床，早上不睡觉', url: 'https://aka.doubaocdn.com/s/0kWhOSr9sj' },
+  { title: '你放屁', url: 'https://aka.doubaocdn.com/s/8MIrgBBAZU' },
+]

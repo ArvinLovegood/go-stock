@@ -3,7 +3,7 @@
 import {data} from '../models';
 import {models} from '../models';
 
-export function ClearSignalRecords(arg1:string):Promise<string>;
+export function ClearSignalRecords(arg1:string,arg2:string):Promise<string>;
 
 export function ClearSignalTradeRecords(arg1:string,arg2:string):Promise<string>;
 

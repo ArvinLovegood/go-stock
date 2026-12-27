@@ -1,6 +1,6 @@
 // 副图指标分派组 B（Aroon/CMO/FI/振幅/AO/AD/TRIX/TEMA斜率/ROC/CHOP/ElderRay/Chaikin/质量指数/Ulcer/Coppock/SMI/信号比/BIAS/RS/筹码/MFT/WeisWave）（从 useKlineIndicators.js 拆分，通过 ctx 注入共享状态；公共 API 由上层统一导出）
 import { HistogramSeries, LineSeries, createSeriesMarkers } from 'lightweight-charts'
-import { smaValues, emaFinite, emaLeadingNull, bollingerBands, obvValues, macdBundle, kdjBundle, rsiBundle, atrValues, vwapValues, mfiValues, kamaValues, keltnerChannelValues, supertrendValues, ichimokuValues, cciValues, ttmSqueezeValues, sarValues, donchianChannelValues, adxValues, williamsRValues, stochRsiValues, cmfValues, aroonValues, cmoValues, forceIndexValues, pivotPointsValues, demaValues, zigzagValues, satsValues, alligatorValues, aoValues, hullMaValues, adValues, trixValues, rocValues, chopValues, elderRayValues, chaikinOscValues, vwapBandsValues, massIndexValues, ulcerIndexValues, coppockValues, temaValues, smiValues, trixSlopeValues, temaSlopeBundle, weisWaveValues, biasValues, rsValues } from '../calc'
+import { smaValues, emaFinite, emaLeadingNull, bollingerBands, obvValues, macdBundle, kdjBundle, rsiBundle, atrValues, vwapValues, mfiValues, kamaValues, keltnerChannelValues, supertrendValues, ichimokuValues, cciValues, ttmSqueezeValues, sarValues, donchianChannelValues, adxValues, williamsRValues, stochRsiValues, cmfValues, aroonValues, cmoValues, forceIndexValues, pivotPointsValues, demaValues, zigzagValues, satsValues, alligatorValues, aoValues, hullMaValues, adValues, trixValues, rocValues, chopValues, elderRayValues, chaikinOscValues, vwapBandsValues, massIndexValues, ulcerIndexValues, coppockValues, temaValues, smiValues, trixSlopeValues, temaSlopeBundle, weisWaveValues, biasValues, rsValues, turnoverValues, bollingerStatsValues, natrValues, fisherValues, alignStepSeries } from '../calc'
 import { extractOHLCV } from '../bars'
 import { profitRatioSeries } from '../chip'
 import { mtfScoreBundle } from '../multiTimeframe'
@@ -8,7 +8,7 @@ import { massAdaptiveThresholds } from '../massZonePrimitive'
 import { CLR_RISE, CLR_FALL } from '../constants'
 
 export function createSubPaneDispatchB(ctx) {
-  const { ind, toLineData, subLineOpts, getChart, getMergedRawRows, activeKlt, rsBenchCloseMap, getOrderFlowResult, getOrderFlowDerived } = ctx
+  const { ind, toLineData, subLineOpts, getChart, getMergedRawRows, activeKlt, rsBenchCloseMap, getOrderFlowResult, getOrderFlowDerived, fundingPoints, oiPoints } = ctx
 
   function dispatchSubPaneB(key, paneIdx, times, closes, highs, lows, vols, days, rows) {
   if (key === 'aroon') {
@@ -499,8 +499,8 @@ export function createSubPaneDispatchB(ctx) {
       // SAR
       { const sd=v(sarDir,i);if(sd!=null&&sd!==0){cnt++;if(sd===1)bull++;else if(sd===-1)bear++;else neut++;} }
       // Donchian
-      { const du=v(dcU,i),dl=v(dcL,i)
-        if(du!=null&&dl!=null){cnt++;if(c>=du)bull++;else if(c<=dl)bear++;else osci++;} }
+      { const du=v(dcU,i-1),dl=v(dcL,i-1)
+        if(du!=null&&dl!=null){cnt++;if(c>du)bull++;else if(c<dl)bear++;else osci++;} }
       // Alligator
       { const aj=v(agJ,i),at=v(agT,i),al=v(agL,i)
         if(aj!=null&&at!=null&&al!=null){cnt++;if(al>at&&at>aj)bull++;else if(al<at&&at<aj)bear++;else osci++;} }
@@ -818,6 +818,66 @@ export function createSubPaneDispatchB(ctx) {
     ind.orderFlowCum.setData(cumData)
     if (ind.orderFlowBp) ind.orderFlowBp.setData(bpData)
     if (markers.length) createSeriesMarkers(ind.orderFlowCum, markers)
+  } else if (key === 'turnover') {
+    const turn = turnoverValues(rows || getMergedRawRows())
+    ind.turnoverLine = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#0ea5e9', lineWidth: 2, title: '换手%', priceFormat: { type: 'price', precision: 2, minMove: 0.01 } },
+      paneIdx,
+    )
+    ind.turnoverLine.setData(toLineData(times, turn))
+  } else if (key === 'bollStats') {
+    const { pctB, bandwidth } = bollingerStatsValues(closes, 20, 2)
+    ind.bollPctB = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#f59e0b', title: '%B', priceScaleId: 'pctb', priceFormat: { type: 'price', precision: 2, minMove: 0.01 } },
+      paneIdx,
+    )
+    ind.bollBandwidth = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#6366f1', title: '带宽', priceScaleId: 'bw', priceFormat: { type: 'price', precision: 2, minMove: 0.01 } },
+      paneIdx,
+    )
+    ind.bollPctB.setData(toLineData(times, pctB))
+    ind.bollBandwidth.setData(toLineData(times, bandwidth))
+  } else if (key === 'natr') {
+    const natr = natrValues(highs, lows, closes, 14)
+    ind.natrLine = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#f97316', lineWidth: 2, title: 'NATR', priceFormat: { type: 'price', precision: 2, minMove: 0.01 } },
+      paneIdx,
+    )
+    ind.natrLine.setData(toLineData(times, natr))
+  } else if (key === 'fisher') {
+    const { fisher, trigger } = fisherValues(highs, lows, 10)
+    ind.fisherLine = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#22c55e', lineWidth: 2, title: 'Fisher', priceFormat: { type: 'price', precision: 2, minMove: 0.01 } },
+      paneIdx,
+    )
+    ind.fisherTrigger = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#ef4444', title: 'Trigger', priceFormat: { type: 'price', precision: 2, minMove: 0.01 } },
+      paneIdx,
+    )
+    ind.fisherLine.setData(toLineData(times, fisher))
+    ind.fisherTrigger.setData(toLineData(times, trigger))
+  } else if (key === 'funding') {
+    const series = alignStepSeries(times, fundingPoints?.value || [])
+    ind.fundingLine = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#a855f7', lineWidth: 2, title: '费率%', priceFormat: { type: 'price', precision: 4, minMove: 0.0001 } },
+      paneIdx,
+    )
+    ind.fundingLine.setData(toLineData(times, series))
+  } else if (key === 'openInterest') {
+    const series = alignStepSeries(times, oiPoints?.value || [])
+    ind.openInterestLine = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#14b8a6', lineWidth: 2, title: '持仓量', priceFormat: { type: 'price', precision: 0, minMove: 1 } },
+      paneIdx,
+    )
+    ind.openInterestLine.setData(toLineData(times, series))
   }
   }
   return dispatchSubPaneB

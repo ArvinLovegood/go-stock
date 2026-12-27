@@ -25,11 +25,21 @@ import { GetStockKLineWithFallback } from '../../../wailsjs/go/main/StockService
 import { IsHKTradingTime, IsTradingTime, IsUSTradingTime } from '../../../wailsjs/go/main/MarketService'
 import { GetOKXPositionListEnv } from '../../../wailsjs/go/main/TradeService'
 import { ClearSignalRecords, GetSignalRecordPage, GetSignalStats, GetSignalScanInterval, SetSignalScanInterval, NotifySignal, SaveSignalRecords } from '../../../wailsjs/go/main/MonitorService'
-import { buySellPointsValues, smaValues, temaTurnPointsValues, hullTurnPointsValues, BUY_SELL_MAX_SCORE, BUY_SELL_ROUTES } from './calc'
+import { buySellPointsValues, smaValues, temaTurnPointsValues, hullTurnPointsValues, BUY_SELL_MAX_SCORE, BUY_SELL_ROUTES, alignStepSeries } from './calc'
 import { runOkxTrendScan, scanOneTrend } from './okxTrendScanner'
 import { extractOHLCV } from './bars'
 import { BUY_SELL_SCORE_OPTIONS, CN_TZ, DAILY_LIKE_KLT, DEFAULT_ADJUST, INTERVALS } from './constants'
 import { chartTimeToUtcMs, correctAshareLunchBarMs } from './time'
+import { dropFormingRows, isBarForming, marketOfCode } from './closedBars'
+import {
+  detectFisherCross,
+  detectFundingExtreme,
+  detectGapSignal,
+  detectOiDivergence,
+  detectOpenRangeBreak,
+  detectSessionVwapCross,
+} from './extraSignalFamilies'
+import { GetBinanceFuturesDerivatives, GetBitgetFuturesDerivatives, GetOKXDerivatives } from '../../../wailsjs/go/main/MarketService'
 import { getEffectiveVip } from '../../utils/vipStatus'
 import { priceDecimalsFor } from './format'
 import { claimAlertToneOnce, playBuySellAlertTone, playTemaConfirmAlertTone, primeAlertAudio, primeAlertSpeech, speakAlertText } from './alertSound'
@@ -102,7 +112,19 @@ export const SIGNAL_FAMILY_OPTIONS = [
   { value: 'buysell', label: '买卖点（15 路共振·可选指标组合）' },
   { value: 'tema', label: 'TEMA 转折（T确）' },
   { value: 'hull', label: 'Hull 转折（H确）' },
+  { value: 'orb', label: '开盘区间突破（分钟）' },
+  { value: 'svwap', label: '分时 VWAP 穿越（分钟）' },
+  { value: 'gap', label: '日线缺口出现/回补' },
+  { value: 'fisher', label: 'Fisher 穿越信号线' },
+  { value: 'funding', label: '资金费率极值（加密）', cryptoOnly: true },
+  { value: 'oi', label: '价格与持仓量背离（加密）', cryptoOnly: true },
 ]
+
+/** 某套监控可选的信号族：股票池不含资金费率/持仓量 */
+export function familyOptionsFor(monitorId) {
+  const crypto = monitorId !== 'stock'
+  return SIGNAL_FAMILY_OPTIONS.filter((o) => crypto || !o.cryptoOnly)
+}
 
 /** 提醒渠道（app=系统通知+应用内横幅） */
 export const SIGNAL_CHANNEL_OPTIONS = [
@@ -337,7 +359,7 @@ function toSignalItem(r) {
 }
 
 /** 面板条目 → 后端记录；不带 id/createdAt，由 SQLite 自增与自动填充 */
-function toSignalRecord(s, at, envs = '') {
+function toSignalRecord(s, at, envs = '', pool = '') {
   return {
     code: s.code,
     klt: s.klt,
@@ -354,7 +376,106 @@ function toSignalRecord(s, at, envs = '') {
     scoreMode: s.scoreMode || '',
     // 来源监控池环境标注（sim=模拟盘池 / live=实盘池），后端据此决定在哪个环境自动下单
     envs,
+    pool,
   }
+}
+
+/** 五套监控共享的短时 K 线缓存，避免同一合约被多个池在同一轮重复拉取 */
+const klineCache = new Map()
+const KLINE_CACHE_TTL_MS = 8000
+/** 衍生品变动慢于 K 线，单独缓存，避免资金费率/持仓量把扫描预算吃掉 */
+const derivCache = new Map()
+const DERIV_CACHE_TTL_MS = 45000
+/** Bitget 没有持仓量历史，按已收盘 K 线把当前值记下来，供背离比较 */
+const bitgetOiHist = new Map()
+
+async function fetchMonitorKline(code, name, klt, limit, adjust) {
+  const key = `${code}|${klt}|${limit}|${adjust}`
+  const hit = klineCache.get(key)
+  if (hit && Date.now() - hit.at < KLINE_CACHE_TTL_MS) {
+    const last = hit.rows[hit.rows.length - 1]
+    const closedSinceFetch = last && isBarForming(last.day, klt, code, hit.at) && !isBarForming(last.day, klt, code)
+    if (!closedSinceFetch) return hit.rows
+  }
+  const res = await GetStockKLineWithFallback(code, name || '', klt, limit, adjust)
+  const rows = Array.isArray(res?.data) ? res.data : []
+  klineCache.set(key, { at: Date.now(), rows })
+  return rows
+}
+
+function rememberBitgetOi(code, barTimeSec, oi) {
+  if (!Number.isFinite(barTimeSec) || !Number.isFinite(oi)) return []
+  const key = String(code || '').toUpperCase()
+  const list = bitgetOiHist.get(key) || []
+  const last = list[list.length - 1]
+  if (last && last.timeSec === barTimeSec) last.value = oi
+  else list.push({ timeSec: barTimeSec, value: oi })
+  if (list.length > 320) list.splice(0, list.length - 320)
+  bitgetOiHist.set(key, list)
+  return list
+}
+
+function derivPeriod(klt) {
+  switch (String(klt)) {
+    case '1':
+    case '5':
+      return { binance: '5m', okx: '5m' }
+    case '15':
+      return { binance: '15m', okx: '15m' }
+    case '30':
+      return { binance: '30m', okx: '30m' }
+    case '60':
+      return { binance: '1h', okx: '1H' }
+    default:
+      return { binance: '1d', okx: '1D' }
+  }
+}
+
+function toDerivPoints(list, timeKey, valueKey, scale = 1) {
+  const out = []
+  for (const row of list || []) {
+    const raw = Number(row?.[timeKey])
+    const timeSec = raw > 1e12 ? Math.floor(raw / 1000) : Math.floor(raw)
+    const value = Number(row?.[valueKey]) * scale
+    if (!Number.isFinite(timeSec) || timeSec <= 0 || !Number.isFinite(value)) continue
+    out.push({ timeSec, value })
+  }
+  out.sort((a, b) => a.timeSec - b.timeSec)
+  return out
+}
+
+async function fetchMonitorDerivatives(code, klt) {
+  const upper = String(code || '').toUpperCase()
+  const period = derivPeriod(klt)
+  const cacheKey = `${upper}|${period.binance}|${period.okx}`
+  const cached = derivCache.get(cacheKey)
+  if (cached && Date.now() - cached.at < DERIV_CACHE_TTL_MS) return cached.bundle
+  let bundle = { funding: [], oi: [] }
+  try {
+    if (upper.startsWith('BN:')) {
+      const raw = await GetBinanceFuturesDerivatives(code, period.binance, 200)
+      bundle = {
+        funding: toDerivPoints(raw?.fundingRateHistory, 'fundingTime', 'fundingRate', 100),
+        oi: toDerivPoints(raw?.openInterestHistory, 'timestamp', 'value'),
+      }
+    } else if (upper.startsWith('BT:')) {
+      const raw = await GetBitgetFuturesDerivatives(code)
+      const oiNow = Number(raw?.openInterest)
+      bundle = {
+        funding: toDerivPoints(raw?.fundingRateHistory, 'fundingTime', 'fundingRate', 100),
+        // timeSec=0 表示只有当前值，detectEntry 里再按已收盘 K 线补成序列
+        oi: Number.isFinite(oiNow) ? [{ timeSec: 0, value: oiNow }] : [],
+      }
+    } else if (upper.startsWith('OK:')) {
+      const raw = await GetOKXDerivatives(code, period.okx, 100)
+      bundle = {
+        funding: toDerivPoints(raw?.fundingRateHistory, 'time', 'value', 100),
+        oi: toDerivPoints(raw?.openInterestHistory, 'time', 'value'),
+      }
+    }
+  } catch { /* 衍生品缺失时该提醒族本轮跳过 */ }
+  derivCache.set(cacheKey, { at: Date.now(), bundle })
+  return bundle
 }
 
 // ===== 提醒音（两套实例共享一条连播队列） =====
@@ -438,6 +559,8 @@ interface MonitorOptions {
   gateMarketOpen: boolean
   /** 交易环境标注：sim=模拟盘池 / live=实盘池，随信号上报给后端决定在哪个环境自动下单；股票池留空 */
   tradeEnv?: string
+  /** 监控池标识，写入流水 pool 字段：stock / okx / bn */
+  pool?: string
   /**
    * 趋势过滤（自动交易实例专用）：价格在 MA144 下方时丢弃 buy 信号、上方时丢弃 sell 信号。
    * 回测依据（三轮递进：5m 全期 4 合约 / 5m 随机窗 9 品种 108 窗 / 15m 随机窗 9 品种 104 天 108 窗）：
@@ -499,12 +622,24 @@ export function createSignalMonitor(opts: MonitorOptions) {
     lastTickAt: 0,
     /** 本轮命中的信号数 */
     lastTickCount: 0,
+    /** 本轮实际扫描的任务数（一只票 × 一个周期） */
+    lastTickScanned: 0,
+    /** 本轮跳过的任务数 */
+    lastTickSkipped: 0,
+    /** 本轮计划任务数 */
+    lastTickTotal: 0,
+    /** 跳过原因摘要 */
+    lastTickSkip: '',
+    /** 本轮是否因休市未扫描 */
+    lastMarketClosed: false,
     /** 是否正在扫描 */
     running: false,
     /** 最近一次错误信息 */
     lastError: '',
     /** 收益统计：整体 + 按股票 */
     stats: { overall: emptySignalStat(), stocks: [] },
+    /** 统计哪一族。默认买卖点，避免把提醒族混进原来的收益口径 */
+    statsFamily: 'buysell',
     /** 统计区间：days 为快捷天数（1=今日、3/5/10/20），选自定义区间时 days=0 而看 start/end（毫秒） */
     statsRange: { days: 1, start: null, end: null },
     /** 上面这份统计实际覆盖的 K 线时间区间（Unix 秒），用于标注 */
@@ -574,8 +709,8 @@ export function createSignalMonitor(opts: MonitorOptions) {
       }
       if (['score', 'any', 'all'].includes(d.buySellCombMode)) state.buySellCombMode = d.buySellCombMode
       if (Array.isArray(d.families)) {
-        const valid = d.families.filter((f) => SIGNAL_FAMILY_OPTIONS.some((o) => o.value === f))
-        if (valid.length) state.families = valid
+        const allowed = familyOptionsFor(opts.id)
+        state.families = d.families.filter((f) => allowed.some((o) => o.value === f))
       }
       if (Array.isArray(d.channels)) {
         state.channels = d.channels.filter((c) => SIGNAL_CHANNEL_OPTIONS.some((o) => o.value === c))
@@ -616,6 +751,7 @@ export function createSignalMonitor(opts: MonitorOptions) {
           buySellRoutes, buySellCombMode,
           autoTrend: opts.trendFollow ? { enabled: atOn, bar: atBar, minScore: atMin, exitScore: atExit, intervalMin: atIv } : undefined,
         }))
+        window.dispatchEvent(new Event('signal-monitor-settings'))
       } catch { /* 忽略配额异常 */ }
     }, 200)
   }
@@ -654,6 +790,7 @@ export function createSignalMonitor(opts: MonitorOptions) {
       source: opts.source,
       // 方向筛选：''=全部、buy=仅买点、sell=仅卖点（买卖点/T确/H确 各族同按方向筛）
       kind: filter.kind === 'buy' || filter.kind === 'sell' ? filter.kind : '',
+      env: opts.tradeEnv || '',
     }
   }
 
@@ -712,6 +849,11 @@ export function createSignalMonitor(opts: MonitorOptions) {
     return loadSignalStats()
   }
 
+  function setStatsFamily(family) {
+    state.statsFamily = family || 'buysell'
+    return loadSignalStats()
+  }
+
   /** 使用自定义日期区间统计（毫秒时间戳，来自日期控件） */
   function setStatsCustomRange(start, end) {
     state.statsRange =
@@ -720,13 +862,19 @@ export function createSignalMonitor(opts: MonitorOptions) {
   }
 
   /**
-   * 刷新按买卖点信号操作的收益与胜率（整体 + 按股票）。
-   * 配对与汇总在 Go 侧做（只算 buysell 族），前端只负责圈定区间。
+   * 刷新按信号操作的收益与胜率（整体 + 按股票）。
+   * 配对与汇总在 Go 侧做。默认只算 buysell 族；statsFamily 指定其他族时单独配对。
    */
   async function loadSignalStats() {
     const { start, end } = statsSecondsRange()
     try {
-      const res = await GetSignalStats({ startTime: start, endTime: end, source: opts.source })
+      const res = await GetSignalStats({
+        startTime: start,
+        endTime: end,
+        source: opts.source,
+        env: opts.tradeEnv || '',
+        family: state.statsFamily || 'buysell',
+      })
       const overall = res && res.overall ? res.overall : emptySignalStat()
       state.stats = {
         overall: { ...emptySignalStat(), ...overall },
@@ -747,7 +895,7 @@ export function createSignalMonitor(opts: MonitorOptions) {
         // 只在库里确实为空时迁移，避免与已有数据重复
         if (!probe || !probe.total) {
           const legacy = legacySignals.slice(0, 500)
-          await SaveSignalRecords(legacy.map((s) => toSignalRecord(s, Number(s.at) || 0, opts.tradeEnv || '')))
+          await SaveSignalRecords(legacy.map((s) => toSignalRecord(s, Number(s.at) || 0, opts.tradeEnv || '', opts.pool || '')))
           // 覆盖 localStorage，清掉旧版流水字段，避免下次启动重复迁移
           persistSettings()
         }
@@ -851,7 +999,7 @@ export function createSignalMonitor(opts: MonitorOptions) {
     state.newCount = 0
     legacySignals = []
     // 后端按来源一并清空（只清本实例视角的流水），否则重启后会被重新读回来
-    ClearSignalRecords(opts.source)
+    ClearSignalRecords(opts.source, opts.tradeEnv || '')
       .then(() => loadSignalStats())
       .catch(() => {})
     persistSettings()
@@ -911,13 +1059,16 @@ export function createSignalMonitor(opts: MonitorOptions) {
     return times.length - 1 - i <= SIGNAL_PUSH_MAX_LAG
   }
 
-  /** 计算单只票在指定周期上的信号并返回「新增」信号（无新增返回空数组） */
-  function detectEntry(entry, rows, klt) {
+  /** 计算单只票在指定周期上的信号并返回「新增」信号（无新增返回空数组）。只使用已收盘 K 线。 */
+  function detectEntry(entry, rows, klt, deriv = null) {
     const minScore = state.minScore
-    if (rows.length < MIN_BARS) return []
+    if (rows.length < MIN_BARS) return { signals: [], skip: '根数不足' }
+    const closed = dropFormingRows(rows, klt, entry.code)
+    if (closed.length < MIN_BARS - 1) return { signals: [], skip: '收盘后根数不足' }
 
-    const { times, highs, lows, closes, vols, days } = extractOHLCV(rows)
-    if (closes.length < MIN_BARS) return []
+    const extracted = extractOHLCV(closed)
+    const { times, highs, lows, closes, vols, days } = extracted
+    if (closes.length < MIN_BARS - 1) return { signals: [], skip: '收盘后根数不足' }
 
     const intraday = !DAILY_LIKE_KLT.has(klt)
     const opt = BUY_SELL_SCORE_OPTIONS.find((o) => o.value === minScore) || BUY_SELL_SCORE_OPTIONS[1]
@@ -932,7 +1083,11 @@ export function createSignalMonitor(opts: MonitorOptions) {
 
     let st = baselines.get(key)
     if (!st || st.ctx !== ctx) {
-      st = { ctx, buy: null, sell: null, temaBuy: null, temaSell: null, hullBuy: null, hullSell: null }
+      st = {
+        ctx, buy: null, sell: null, temaBuy: null, temaSell: null, hullBuy: null, hullSell: null,
+        orbBuy: null, orbSell: null, svwapBuy: null, svwapSell: null, gapBuy: null, gapSell: null,
+        fisherBuy: null, fisherSell: null, fundingBuy: null, fundingSell: null, oiBuy: null, oiSell: null,
+      }
       baselines.set(key, st)
     }
     const fresh = !st.ready
@@ -1073,40 +1228,137 @@ export function createSignalMonitor(opts: MonitorOptions) {
       pushIfNew(sellItem, 'sell')
     }
 
-    return out
+    const armExtra = (family) => {
+      const t = times[times.length - 1]
+      if (typeof t !== 'number') return false
+      const buyField = `${family}Buy`
+      const sellField = `${family}Sell`
+      // 首次见到这一族时，用当前已收盘 K 线建基线，避免把开启前的事件补报出去，
+      // 也避免基线一直是空的，把开启后的第一条新信号吞掉
+      if (st[buyField] == null && st[sellField] == null) {
+        st[buyField] = t
+        st[sellField] = t
+        return false
+      }
+      return true
+    }
+
+    const pushExtra = (family, hit, label) => {
+      if (!hit || (hit.kind !== 'buy' && hit.kind !== 'sell')) return
+      const time = hit.i != null ? times[hit.i] : times[times.length - 1]
+      if (typeof time !== 'number') return
+      const field = `${family}${hit.kind === 'buy' ? 'Buy' : 'Sell'}`
+      const prev = st[field]
+      st[field] = time
+      if (prev == null || time <= prev) return
+      const idx = hit.i != null ? hit.i : times.length - 1
+      if (times.length - 1 - idx > SIGNAL_PUSH_MAX_LAG) return
+      out.push({
+        id: `${entry.code}|${klt}|${family}|${hit.kind}|${time}`,
+        code: entry.code,
+        name: entry.name || entry.code,
+        klt,
+        family,
+        kind: hit.kind,
+        time,
+        price: typeof closes[idx] === 'number' ? closes[idx] : null,
+        score: null,
+        detail: hit.detail || label,
+        claim: `${entry.code}|${klt}|${family}|${hit.kind}|${time}`,
+      })
+    }
+
+    if (state.families.includes('orb') && armExtra('orb')) {
+      pushExtra('orb', detectOpenRangeBreak(highs, lows, closes, days, klt), '开盘区间突破')
+    }
+    if (state.families.includes('svwap') && armExtra('svwap')) {
+      pushExtra('svwap', detectSessionVwapCross(highs, lows, closes, vols, days, extracted.rows, klt), '分时 VWAP 穿越')
+    }
+    if (state.families.includes('gap') && armExtra('gap')) {
+      pushExtra('gap', detectGapSignal(highs, lows, klt), '日线缺口')
+    }
+    if (state.families.includes('fisher') && armExtra('fisher')) {
+      pushExtra('fisher', detectFisherCross(highs, lows), 'Fisher 穿越')
+    }
+    if (state.families.includes('funding') && deriv?.funding?.length) {
+      const lastFund = deriv.funding[deriv.funding.length - 1]
+      const fundTime = Number(lastFund?.timeSec)
+      // 资金费率按结算时刻建基线：同一根 K 线里结算时刻变了，也要能报出来
+      if (Number.isFinite(fundTime) && st.fundingBuy == null && st.fundingSell == null) {
+        st.fundingBuy = fundTime
+        st.fundingSell = fundTime
+      } else if (Number.isFinite(fundTime)) {
+        const hit = detectFundingExtreme(deriv.funding)
+        if (hit) {
+          const field = hit.kind === 'buy' ? 'fundingBuy' : 'fundingSell'
+          const prev = st[field]
+          st[field] = fundTime
+          if (prev != null && fundTime > prev) {
+            out.push({
+              id: `${entry.code}|${klt}|funding|${hit.kind}|${fundTime}`,
+              code: entry.code,
+              name: entry.name || entry.code,
+              klt,
+              family: 'funding',
+              kind: hit.kind,
+              time: times[times.length - 1],
+              price: typeof closes[closes.length - 1] === 'number' ? closes[closes.length - 1] : null,
+              score: null,
+              detail: hit.detail || '资金费率极值',
+              claim: `${entry.code}|${klt}|funding|${hit.kind}|${fundTime}`,
+            })
+          }
+        }
+      }
+    }
+    if (state.families.includes('oi') && deriv?.oi?.length) {
+      let oiPoints = deriv.oi
+      if (oiPoints.length === 1 && oiPoints[0].timeSec === 0) {
+        oiPoints = rememberBitgetOi(entry.code, times[times.length - 1], oiPoints[0].value)
+      }
+      if (armExtra('oi')) {
+        const oiSeries = alignStepSeries(times, oiPoints)
+        pushExtra('oi', detectOiDivergence(closes, oiSeries), '持仓量背离')
+      }
+    }
+
+    return { signals: out, skip: '' }
   }
 
   // ===== 取数与调度 =====
 
-  /** 池中是否存在永续合约（bn:=币安 / bt:=Bitget / ok:=OKX）；股票实例的时段门控据此放行 */
-  function hasContractInPool() {
-    return state.pool.some((e) => isCryptoCode(e && e.code))
-  }
-
-  async function anyMarketOpen() {
-    if (!opts.gateMarketOpen) return true // OKX 加密监控 7x24，不做时段门控
-    // 池中含永续合约时直接放行：加密合约 7x24 不停市；美股/传统金融永续休市时
-    // K 线不再更新，本就不会产生新信号，无需再加时段门控（避免漏掉 24h 交易的品种）。
-    if (hasContractInPool()) return true
+  async function marketFlags() {
+    if (!opts.gateMarketOpen) return { cn: true, hk: true, us: true }
     try {
       const [a, hk, us] = await Promise.all([
         IsTradingTime().catch(() => false),
         IsHKTradingTime().catch(() => false),
         IsUSTradingTime().catch(() => false),
       ])
-      return !!(a || hk || us)
+      return { cn: !!a, hk: !!hk, us: !!us }
     } catch {
-      return false
+      return { cn: false, hk: false, us: false }
     }
+  }
+
+  function symbolMarketOpen(code, flags) {
+    if (!opts.gateMarketOpen || isCryptoCode(code)) return true
+    const m = marketOfCode(code)
+    if (m === 'hk') return flags.hk
+    if (m === 'us') return flags.us
+    return flags.cn
   }
 
   async function evaluateEntry(entry, klt) {
     const meta = INTERVALS.find((it) => it.klt === klt) || INTERVALS.find((it) => it.klt === '101')
     // 取数 limit 与复权口径都与图表默认一致（分时周期复权传空串）
     const adjust = DAILY_LIKE_KLT.has(meta.klt) ? adjustForCode(entry.code) : ''
-    const res = await GetStockKLineWithFallback(entry.code, entry.name || '', meta.klt, meta.limit, adjust)
-    const rows = Array.isArray(res?.data) ? res.data : []
-    return detectEntry(entry, rows, meta.klt)
+    const rows = await fetchMonitorKline(entry.code, entry.name || '', meta.klt, meta.limit, adjust)
+    let deriv = null
+    if (isCryptoCode(entry.code) && (state.families.includes('funding') || state.families.includes('oi'))) {
+      deriv = await fetchMonitorDerivatives(entry.code, meta.klt)
+    }
+    return detectEntry(entry, rows, meta.klt, deriv)
   }
 
   /**
@@ -1126,13 +1378,36 @@ export function createSignalMonitor(opts: MonitorOptions) {
     running = true
     state.running = true
     const body = async () => {
-      if (!(await anyMarketOpen())) return
+      state.lastMarketClosed = false
+      state.lastTickSkip = ''
+      if (!state.families.length) {
+        state.lastTickScanned = 0
+        state.lastTickSkipped = 0
+        state.lastTickTotal = 0
+        state.lastTickCount = 0
+        state.lastError = '未勾选任何信号族，本轮不会提醒'
+        return
+      }
+      const flags = await marketFlags()
       // 一只票 × 一个周期 = 一个任务；轮转游标让超出单轮上限的部分在下一轮优先补上
       const tasks = []
+      let closedSkip = 0
       for (const entry of state.pool.slice(0, SIGNAL_POOL_LIMIT)) {
+        if (!symbolMarketOpen(entry.code, flags)) {
+          closedSkip += entryKlts(entry).length
+          continue
+        }
         for (const klt of entryKlts(entry)) tasks.push({ entry, klt })
       }
-      if (!tasks.length) return
+      state.lastTickTotal = tasks.length + closedSkip
+      if (!tasks.length) {
+        state.lastTickScanned = 0
+        state.lastTickSkipped = closedSkip
+        state.lastTickCount = 0
+        state.lastMarketClosed = closedSkip > 0
+        state.lastTickSkip = closedSkip ? '对应市场休市' : ''
+        return
+      }
       const batch = Math.min(tasks.length, TICK_TASK_LIMIT)
       const from = tickCursor % tasks.length
       const picked = []
@@ -1143,6 +1418,10 @@ export function createSignalMonitor(opts: MonitorOptions) {
       let cursor = 0
       const hit = []
       const errors = []
+      let scanned = 0
+      let skipped = closedSkip
+      const skipReasons = new Map()
+      if (closedSkip) skipReasons.set('休市', closedSkip)
       const workers = new Array(Math.min(FETCH_CONCURRENCY, picked.length)).fill(0).map(async () => {
         while (true) {
           if (Date.now() - startedAt > TICK_BUDGET_MS) return
@@ -1151,14 +1430,27 @@ export function createSignalMonitor(opts: MonitorOptions) {
           const { entry, klt } = picked[idx]
           try {
             const found = await evaluateEntry(entry, klt)
-            if (found.length) hit.push(...found)
+            scanned++
+            if (found.skip) {
+              skipped++
+              skipReasons.set(found.skip, (skipReasons.get(found.skip) || 0) + 1)
+            }
+            if (found.signals.length) hit.push(...found.signals)
           } catch (e) {
             errors.push(`${entry.code} ${klt}: ${e && e.message ? e.message : e}`)
           }
         }
       })
       await Promise.all(workers)
+      const unfinished = picked.length - scanned - (errors.length)
+      if (unfinished > 0) {
+        skipped += unfinished
+        skipReasons.set('本轮超时未扫完', unfinished)
+      }
+      state.lastTickScanned = scanned
+      state.lastTickSkipped = skipped
       state.lastTickCount = hit.length
+      state.lastTickSkip = Array.from(skipReasons.entries()).map(([k, n]) => `${k} ${n}`).join('，')
       state.lastError = errors.length ? errors.slice(0, 3).join('; ') : ''
       if (hit.length) dispatchSignals(hit)
     }
@@ -1289,6 +1581,15 @@ export function createSignalMonitor(opts: MonitorOptions) {
     const labelOf = (s) => {
       if (s.family === 'tema') return s.kind === 'buy' ? 'T确买点' : 'T确卖点'
       if (s.family === 'hull') return s.kind === 'buy' ? 'H确买点' : 'H确卖点'
+      const extra = {
+        orb: '开盘区间',
+        svwap: '分时VWAP',
+        gap: '缺口',
+        fisher: 'Fisher',
+        funding: '资金费率',
+        oi: '持仓量',
+      }
+      if (extra[s.family]) return `${extra[s.family]}${s.kind === 'buy' ? '买向' : '卖向'}`
       return s.kind === 'buy' ? '买点' : '卖点'
     }
     const kltLabelOf = (klt) => (INTERVALS.find((it) => it.klt === klt) || {}).label || '日K'
@@ -1326,8 +1627,9 @@ export function createSignalMonitor(opts: MonitorOptions) {
     for (const s of hit) s.at = now
     // 落库（SQLite）：不阻塞提醒流程；同一根 K 线重复上报由唯一索引兜住
     // 落库完成后再重算收益统计，否则新信号还没进库，统计会少一笔
-    const hasBuySell = hit.some((s) => s.family === 'buysell')
-    SaveSignalRecords(hit.map((s) => toSignalRecord(s, now, opts.tradeEnv || '')))
+    const statFamily = state.statsFamily || 'buysell'
+    const hasBuySell = hit.some((s) => (s.family || 'buysell') === statFamily)
+    SaveSignalRecords(hit.map((s) => toSignalRecord(s, now, opts.tradeEnv || '', opts.pool || '')))
       .then(() => {
         if (hasBuySell) return loadSignalStats()
         return null
@@ -1365,12 +1667,12 @@ export function createSignalMonitor(opts: MonitorOptions) {
     for (const s of hit) {
       names.set(s.code, speakName(s))
       if (!state.sound || !claimAlertToneOnce(s.claim)) continue
-      if (s.family === 'tema' || s.family === 'hull') {
+      if (s.family && s.family !== 'buysell') {
         // 不念「T确」：语音会把拉丁字母逐字读出来，不如「转折买点」清楚；
         // Hull 音译「赫尔」可念，前缀区分同票同时触发的 TEMA / Hull 转折
         tones.push({
           tone: s.kind === 'buy' ? 'tema-buy' : 'tema-sell',
-          say: `${names.get(s.code)} ${s.family === 'hull' ? '赫尔' : ''}转折${s.kind === 'buy' ? '买点' : '卖点'}`,
+          say: `${names.get(s.code)} ${s.family === 'hull' ? '赫尔转折' : s.family === 'tema' ? '转折' : ''}${s.kind === 'buy' ? '买点' : '卖点'}`,
         })
       } else {
         bsHits.add(`${s.code}|${s.kind}`)
@@ -1426,6 +1728,7 @@ export function createSignalMonitor(opts: MonitorOptions) {
     clearSignals,
     loadSignalStats,
     setStatsPreset,
+    setStatsFamily,
     setStatsCustomRange,
     cycleSensitivity,
     persist: persistSettings,
@@ -1443,6 +1746,7 @@ export const stockMonitor = createSignalMonitor({
   id: 'stock',
   persistKey: STOCK_PERSIST_KEY,
   source: 'stock',
+  pool: 'stock',
   acceptCode: (c) => !isCryptoCode(c),
   gateMarketOpen: true,
   legacySignalMigration: true,
@@ -1455,6 +1759,7 @@ export const okxMonitor = createSignalMonitor({
   id: 'okx',
   persistKey: OKX_PERSIST_KEY,
   source: 'okx',
+  pool: 'okx',
   acceptCode: isCryptoCode,
   gateMarketOpen: false,
   tradeEnv: 'sim',
@@ -1469,6 +1774,7 @@ export const okxLiveMonitor = createSignalMonitor({
   id: 'okxLive',
   persistKey: OKX_LIVE_PERSIST_KEY,
   source: 'okx',
+  pool: 'okx',
   acceptCode: isCryptoCode,
   gateMarketOpen: false,
   tradeEnv: 'live',
@@ -1482,6 +1788,7 @@ export const bnMonitor = createSignalMonitor({
   id: 'bn',
   persistKey: BN_PERSIST_KEY,
   source: 'bn',
+  pool: 'bn',
   acceptCode: isBinanceCode,
   gateMarketOpen: false,
   tradeEnv: 'sim',
@@ -1494,6 +1801,7 @@ export const bnLiveMonitor = createSignalMonitor({
   id: 'bnLive',
   persistKey: BN_LIVE_PERSIST_KEY,
   source: 'bn',
+  pool: 'bn',
   acceptCode: isBinanceCode,
   gateMarketOpen: false,
   tradeEnv: 'live',
@@ -1649,20 +1957,25 @@ function scanLimitForKlt(klt) {
  * 返回 { signals, bars, insufficient }：signals 为该票窗口内命中的全部买卖点（同方向可多条，不再只取最新一条）；
  * bars 为可用 K 线根数；insufficient 表示根数不足 MIN_BARS（门控会静默失效，故不出信号）。
  */
-export async function detectRecentBuySell(code, name, klt, minScore, recentDays = 1) {
+export async function detectRecentBuySell(code, name, klt, minScore, recentDays = 1, spec = null) {
   const meta = INTERVALS.find((it) => it.klt === klt) || INTERVALS.find((it) => it.klt === '101')
   const adjust = DAILY_LIKE_KLT.has(meta.klt) ? adjustForCode(code) : ''
   const res = await GetStockKLineWithFallback(code, name || '', meta.klt, scanLimitForKlt(meta.klt), adjust)
   const rows = Array.isArray(res?.data) ? res.data : []
   if (rows.length < MIN_BARS) return { signals: [], bars: rows.length, insufficient: true }
-  const { times, highs, lows, closes, vols, days } = extractOHLCV(rows)
-  if (closes.length < MIN_BARS) return { signals: [], bars: closes.length, insufficient: true }
+  const closed = dropFormingRows(rows, meta.klt, code)
+  const { times, highs, lows, closes, vols, days } = extractOHLCV(closed)
+  if (closes.length < MIN_BARS - 1) return { signals: [], bars: closes.length, insufficient: true }
 
   const intraday = !DAILY_LIKE_KLT.has(meta.klt)
   const opt = BUY_SELL_SCORE_OPTIONS.find((o) => o.value === minScore) || BUY_SELL_SCORE_OPTIONS[1]
+  const routes = Array.isArray(spec?.routes) && spec.routes.length ? spec.routes : null
+  const mode = ['score', 'any', 'all'].includes(spec?.mode) ? spec.mode : 'score'
   const { buys, sells } = buySellPointsValues(highs, lows, closes, vols, {
     minScore: opt.minScore,
     minGroups: opt.minGroups,
+    routes,
+    mode,
     dayKeys: days,
     intraday,
   })

@@ -1,7 +1,12 @@
 package main
 
 import (
+	"fmt"
+	"strings"
+	"time"
+
 	"github.com/duke-git/lancet/v2/strutil"
+	"github.com/go-resty/resty/v2"
 	"go-stock/backend/agent"
 	"go-stock/backend/data"
 	"go-stock/backend/data/assistant"
@@ -11,7 +16,6 @@ import (
 	signalapi "go-stock/backend/data/signal"
 	"go-stock/backend/logger"
 	"go-stock/backend/models"
-	"strings"
 )
 
 // AI 模型配置、提示词模板、分析结果与会话存取（从 app_agent_service.go 拆分，同包同名方法，函数体逐字保留）
@@ -100,19 +104,26 @@ func (s *AgentService) DeleteAiAssistantSession(sessionId string) error {
 	return assistant.DeleteAiAssistantSession(sessionId)
 }
 
-// FetchAiModels
-//
-//	@Description: 根据接口地址与 apiKey 自动获取支持的模型列表（OpenAI/DeepSeek 兼容 /models 接口）
-//	@receiver a
-//	@param baseUrl 接口地址（如 https://api.deepseek.com）
-//	@param apiKey  鉴权令牌
-//	@param extraHeaders 自定义 HTTP Header（JSON 格式字符串，可为空）
-//	@return []string 模型 ID 列表
-func (s *AgentService) FetchAiModels(baseUrl, apiKey, extraHeaders string) []string {
+// resolveAIConfigFetchProxy 解析配置页测试/拉取模型时应使用的代理地址。
+// 与对话请求一致：仅当该 AI 配置开启 HTTP 代理且填写了地址时走代理，不回退全局爬虫代理。
+func resolveAIConfigFetchProxy(httpProxyEnabled bool, httpProxy string) string {
+	if !httpProxyEnabled {
+		return ""
+	}
+	return strings.TrimSpace(httpProxy)
+}
+
+func newAIConfigFetchClient(baseUrl string, httpProxyEnabled bool, httpProxy string) *resty.Client {
+	client := httpclient.CreateProxiedHTTPClient(30*time.Second, resolveAIConfigFetchProxy(httpProxyEnabled, httpProxy))
+	client.SetBaseURL(baseUrl)
+	return client
+}
+
+func fetchAiModels(baseUrl, apiKey, extraHeaders string, httpProxyEnabled bool, httpProxy string) ([]string, error) {
 	baseUrl = strutil.Trim(baseUrl)
 	apiKey = strutil.Trim(apiKey)
 	if baseUrl == "" || apiKey == "" {
-		return []string{}
+		return []string{}, fmt.Errorf("请先填写接口地址和 apiKey")
 	}
 
 	type modelItem struct {
@@ -122,9 +133,7 @@ func (s *AgentService) FetchAiModels(baseUrl, apiKey, extraHeaders string) []str
 		Data []modelItem `json:"data"`
 	}
 
-	client := httpclient.SharedHTTPClient
-	client.SetBaseURL(baseUrl)
-
+	client := newAIConfigFetchClient(baseUrl, httpProxyEnabled, httpProxy)
 	req := client.R().
 		SetHeader("Authorization", "Bearer "+apiKey).
 		SetHeader("Content-Type", "application/json").
@@ -135,11 +144,11 @@ func (s *AgentService) FetchAiModels(baseUrl, apiKey, extraHeaders string) []str
 	resp, err := req.Get("/models")
 	if err != nil {
 		logger.SugaredLogger.Errorf("FetchAiModels error: %v", err)
-		return []string{}
+		return []string{}, err
 	}
 	if resp.IsError() {
 		logger.SugaredLogger.Errorf("FetchAiModels http error: %s", resp.Status())
-		return []string{}
+		return []string{}, fmt.Errorf("HTTP %s", resp.Status())
 	}
 
 	modelsList := make([]string, 0, len(respData.Data))
@@ -148,10 +157,47 @@ func (s *AgentService) FetchAiModels(baseUrl, apiKey, extraHeaders string) []str
 			modelsList = append(modelsList, m.ID)
 		}
 	}
+	return modelsList, nil
+}
+
+// FetchAiModels
+//
+//	@Description: 根据接口地址与 apiKey 自动获取支持的模型列表（OpenAI/DeepSeek 兼容 /models 接口）
+//	@receiver a
+//	@param baseUrl 接口地址（如 https://api.deepseek.com）
+//	@param apiKey  鉴权令牌
+//	@param extraHeaders 自定义 HTTP Header（JSON 格式字符串，可为空）
+//	@param httpProxyEnabled 该 AI 配置是否启用 HTTP 代理
+//	@param httpProxy 该 AI 配置的 HTTP 代理地址
+//	@return []string 模型 ID 列表
+func (s *AgentService) FetchAiModels(baseUrl, apiKey, extraHeaders string, httpProxyEnabled bool, httpProxy string) []string {
+	modelsList, err := fetchAiModels(baseUrl, apiKey, extraHeaders, httpProxyEnabled, httpProxy)
+	if err != nil {
+		return []string{}
+	}
 	return modelsList
 }
 
-func (s *AgentService) FetchAiModelInfo(baseUrl, apiKey, modelName, extraHeaders string) *AiModelInfo {
+// TestAiAPI 测试模型服务接口连通性。启用 HTTP 代理时走该配置的代理地址。
+func (s *AgentService) TestAiAPI(baseUrl, apiKey, extraHeaders string, httpProxyEnabled bool, httpProxy string) string {
+	if httpProxyEnabled && strings.TrimSpace(httpProxy) == "" {
+		return "已启用 HTTP 代理，请填写代理地址"
+	}
+	modelsList, err := fetchAiModels(baseUrl, apiKey, extraHeaders, httpProxyEnabled, httpProxy)
+	proxyHint := "直连"
+	if proxyURL := resolveAIConfigFetchProxy(httpProxyEnabled, httpProxy); proxyURL != "" {
+		proxyHint = "代理 " + proxyURL
+	}
+	if err != nil {
+		return fmt.Sprintf("测试失败（%s）：%v", proxyHint, err)
+	}
+	if len(modelsList) == 0 {
+		return fmt.Sprintf("接口已连通（%s），但未返回可用模型", proxyHint)
+	}
+	return fmt.Sprintf("测试成功（%s）：获取到 %d 个模型", proxyHint, len(modelsList))
+}
+
+func (s *AgentService) FetchAiModelInfo(baseUrl, apiKey, modelName, extraHeaders string, httpProxyEnabled bool, httpProxy string) *AiModelInfo {
 	baseUrl = strutil.Trim(baseUrl)
 	modelName = strutil.Trim(modelName)
 	if baseUrl == "" || modelName == "" {
@@ -175,9 +221,7 @@ func (s *AgentService) FetchAiModelInfo(baseUrl, apiKey, modelName, extraHeaders
 		}
 		var detail modelDetail
 
-		client := httpclient.SharedHTTPClient
-		client.SetBaseURL(baseUrl)
-
+		client := newAIConfigFetchClient(baseUrl, httpProxyEnabled, httpProxy)
 		req := client.R().
 			SetHeader("Authorization", "Bearer "+apiKey).
 			SetHeader("Content-Type", "application/json").

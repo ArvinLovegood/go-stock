@@ -916,25 +916,74 @@ func binanceOrderJSONToStruct(body []byte, list *[]BinanceOrder) error {
 	return nil
 }
 
-// getBinanceActiveSymbolsForEnv 活跃合约集合：有持仓 + 有挂单的 symbol（历史订单/成交按 symbol 查询用）。
+// binanceRecentSymbols 最近交易过的合约（按环境，最多 30 个）：币安 allOrders / userTrades
+// 必须按 symbol 查询，平仓后 symbol 会从持仓/挂单集合消失，若不留存则历史委托、成交明细与
+// 已实现盈亏统计会立刻查不到。仅在进程内保留，重启后随首次持仓/挂单重新积累。
+type binanceRecentSymbolCache struct {
+	mu   sync.Mutex
+	list []string
+}
+
+var binanceRecentSymbolCaches = [2]*binanceRecentSymbolCache{{}, {}} // [0]=主网实盘, [1]=testnet 模拟盘
+
+func rememberBinanceRecentSymbol(simulated bool, symbol string) {
+	sym := strings.ToUpper(strings.TrimSpace(symbol))
+	if sym == "" {
+		return
+	}
+	c := binanceRecentSymbolCaches[specIdx(simulated)]
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, s := range c.list {
+		if s == sym {
+			c.list = append(c.list[:i], c.list[i+1:]...)
+			break
+		}
+	}
+	c.list = append([]string{sym}, c.list...)
+	if len(c.list) > 30 {
+		c.list = c.list[:30]
+	}
+}
+
+func binanceRecentSymbolList(simulated bool) []string {
+	c := binanceRecentSymbolCaches[specIdx(simulated)]
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]string, len(c.list))
+	copy(out, c.list)
+	return out
+}
+
+// getBinanceActiveSymbolsForEnv 活跃合约集合：最近下过单的合约优先，其次持仓 + 挂单
+// （历史订单/成交按 symbol 查询用；最近交易合约优先可避免被截断时丢掉刚平仓的品种）。
 func getBinanceActiveSymbolsForEnv(simulated bool) []string {
-	set := map[string]struct{}{}
+	seen := map[string]struct{}{}
+	out := make([]string, 0, 32)
+	add := func(sym string) {
+		s := strings.ToUpper(strings.TrimSpace(sym))
+		if s == "" {
+			return
+		}
+		if _, ok := seen[s]; ok {
+			return
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	for _, s := range binanceRecentSymbolList(simulated) {
+		add(s)
+	}
 	if positions, err := GetBinancePositionListForEnv(simulated, ""); err == nil {
 		for _, p := range positions {
-			set[p.Symbol] = struct{}{}
+			add(p.Symbol)
 		}
 	}
 	if orders, err := GetBinanceOpenOrdersForEnv(simulated); err == nil {
 		for _, o := range orders {
-			set[o.Symbol] = struct{}{}
+			add(o.Symbol)
 		}
 	}
-	out := make([]string, 0, len(set))
-	for s := range set {
-		out = append(out, s)
-	}
-	// 稳定排序，避免权重消耗与合并顺序抖动
-	sort.Strings(out)
 	if len(out) > 30 {
 		out = out[:30]
 	}
@@ -1354,6 +1403,8 @@ func placeBinanceOrderWithEnv(simulated bool, cred *binanceTradeCredentials, req
 	if err := json.Unmarshal(body, &res); err != nil {
 		return nil, fmt.Errorf("解析币安下单响应失败: %w", err)
 	}
+	// 下单成功即记住该合约，平仓后仍能在历史委托/成交/盈亏统计中查到
+	rememberBinanceRecentSymbol(simulated, symbol)
 
 	out := &BinancePlaceOrderResult{OrderId: res.OrderId.S(), SCode: "0"}
 

@@ -145,7 +145,7 @@ func TestFetchAiModels(t *testing.T) {
 	skipIfShort(t, "需联网请求模型列表接口")
 
 	app := NewApp()
-	models := app.FetchAiModels("https://ark.cn-beijing.volces.com/api/v3", "", "")
+	models := app.FetchAiModels("https://ark.cn-beijing.volces.com/api/v3", "", "", false, "")
 	t.Log(models)
 
 }

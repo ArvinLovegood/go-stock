@@ -311,8 +311,8 @@ func (s *MonitorService) GetSignalRecordPage(query models.SignalRecordQuery) mod
 // 定制版本（-tags custom）不含 OKX 功能，前端不展示该页签，这里直接返回空页。
 // ClearSignalTradeRecords 清空 OKX 信号自动交易流水；env 为「模拟盘」/「实盘」时只清该环境。
 // 定制版本（-tags custom）不含 OKX 功能，直接返回成功（无可清数据）。
-func (s *MonitorService) ClearSignalRecords(source string) string {
-	if err := signalapi.NewSignalRecordService().ClearSignalRecords(source); err != nil {
+func (s *MonitorService) ClearSignalRecords(source string, env string) string {
+	if err := signalapi.NewSignalRecordService().ClearSignalRecords(source, env); err != nil {
 		logger.SugaredLogger.Errorf("ClearSignalRecords error:%s", err.Error())
 		return err.Error()
 	}

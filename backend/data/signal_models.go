@@ -68,6 +68,10 @@ type MarketSignalScanRequest struct {
 	Klt        string   `json:"klt"`        // 周期（101=日K，5/15/30/60=分时…）
 	MinScore   int      `json:"minScore"`   // 灵敏度档：4=灵敏 6=标准 7=严格（与前端 BUY_SELL_SCORE_OPTIONS 一致）
 	RecentDays int      `json:"recentDays"` // 只保留最近 N 个交易日内的信号
+	// Routes 参与共振的路由。空 = 全部 15 路加日K扩展维度，与旧扫描一致。
+	Routes []string `json:"routes"`
+	// CombMode score / any / all，空按 score。
+	CombMode string `json:"combMode"`
 }
 
 // MarketSignalScanProgress 扫描进度快照

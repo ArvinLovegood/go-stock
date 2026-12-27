@@ -7,6 +7,8 @@ import { createSmiZonePrimitive } from './smiZonePrimitive'
 import { createDivergencePrimitive } from './divergencePrimitive'
 import { createBuySellPrimitive } from './buySellPrimitive'
 import { createTemaTurnPrimitive } from './temaTurnPrimitive'
+import { createHullTurnPrimitive } from './hullTurnPrimitive'
+import { createFvgZonePrimitive, computeLatestFVGZones } from './fvgZonePrimitive'
 import { extractOHLCV } from './bars'
 import {
   tdSequentialValues,
@@ -18,13 +20,17 @@ import {
   divergenceValues,
   buySellPointsValues,
   temaTurnPointsValues,
+  hullTurnPointsValues,
+  smaValues,
 } from './calc'
-import { DAILY_LIKE_KLT, BUY_SELL_SCORE_OPTIONS } from './constants'
+import { DAILY_LIKE_KLT, BUY_SELL_SCORE_OPTIONS, CLR_RISE, CLR_FALL } from './constants'
 import {
   playBuySellAlertTone,
   playTemaConfirmAlertTone,
   claimAlertToneOnce,
 } from './alertSound'
+import { isSignalBarClosed } from './closedBars'
+import { pooledBuySellCriteria } from './monitorCriteria'
 
 /**
  * 统一管理 Lightweight Charts 主图叠加 Primitive（VPVR / 神奇九转 / Mass / SMI / 背离 / 买卖点 / TEMA转折）
@@ -51,6 +57,9 @@ export function useKlinePrimitives(deps) {
     buySellAlertSound,
     showTemaTurn,
     temaTurnAlertSound,
+    showHullTurn,
+    hullTurnAlertSound,
+    showFVG,
   } = deps
 
   let volumeProfilePrimitive = null
@@ -76,13 +85,70 @@ export function useKlinePrimitives(deps) {
   const divergenceBarsCache = { version: -1, data: null }
 
   let buySellPrimitive = null
-  const buySellCache = { version: -1, score: -1, klt: '', data: null }
+  const buySellCache = { version: -1, score: -1, klt: '', key: '', data: null }
   const buySellBarsCache = { version: -1, data: null }
   const buySellAlertState = { ready: false, ctx: '', buy: null, sell: null }
 
   let temaTurnPrimitive = null
   const temaTurnCache = { version: -1, klt: '', data: null }
   const temaTurnAlertState = { ready: false, ctx: '', buy: null, sell: null }
+
+  let hullTurnPrimitive = null
+  const hullTurnCache = { version: -1, klt: '', data: null }
+  const hullTurnAlertState = { ready: false, ctx: '', buy: null, sell: null }
+
+  let fvgPrimitive = null
+  const fvgCache = { version: -1, data: null }
+
+  function chartBuySellSpec() {
+    const pooled = pooledBuySellCriteria(effectiveCode())
+    // 灵敏度始终用图表自己的档位，监控池的灵敏、标准、严格各自独立保存
+    const opt = BUY_SELL_SCORE_OPTIONS.find(o => o.value === buySellMinScore.value) || BUY_SELL_SCORE_OPTIONS[1]
+    if (pooled) {
+      return {
+        minScore: opt.minScore,
+        minGroups: opt.minGroups,
+        routes: pooled.routes,
+        mode: pooled.mode,
+        trendFilter: pooled.trendFilter,
+        key: `${opt.minScore}|${pooled.mode}|${(pooled.routes || []).join(',')}|${pooled.trendFilter ? 1 : 0}`,
+      }
+    }
+    return {
+      minScore: opt.minScore,
+      minGroups: opt.minGroups,
+      routes: null,
+      mode: 'score',
+      trendFilter: false,
+      key: `${opt.minScore}|score||0`,
+    }
+  }
+
+  function applyTrendFilter(data, closes) {
+    const keep = (item, buy) => {
+      if (item.i == null || item.i + 1 < 144) return true
+      const ma144 = smaValues(closes.slice(item.i - 143, item.i + 1), 144)[143]
+      if (!(ma144 > 0)) return true
+      const px = closes[item.i]
+      return buy ? px >= ma144 : px <= ma144
+    }
+    return {
+      buys: (data.buys || []).filter((it) => keep(it, true)),
+      sells: (data.sells || []).filter((it) => keep(it, false)),
+    }
+  }
+
+  function closedLatestTime(times, rows, arr, pick = null) {
+    if (!Array.isArray(arr) || !arr.length) return null
+    for (let k = arr.length - 1; k >= 0; k--) {
+      const item = arr[k]
+      if (pick && !pick(item)) continue
+      if (!isSignalBarClosed(times, item.i, rows, activeKlt.value, effectiveCode())) continue
+      const t = times[item.i]
+      if (typeof t === 'number') return t
+    }
+    return null
+  }
 
   function detachSafely(primitive) {
     const series = getCandleSeries()
@@ -314,41 +380,40 @@ export function useKlinePrimitives(deps) {
   }
 
   function getBuySellData() {
-    const opt = BUY_SELL_SCORE_OPTIONS.find(o => o.value === buySellMinScore.value) || BUY_SELL_SCORE_OPTIONS[1]
+    const spec = chartBuySellSpec()
     const klt = activeKlt.value
     if (
       buySellCache.version === mergedRawRowsVersion.value
-      && buySellCache.score === opt.minScore
+      && buySellCache.key === spec.key
       && buySellCache.klt === klt
     ) {
       return buySellCache.data
     }
     const { highs, lows, closes, vols, days } = getBuySellBars()
-    buySellCache.data = buySellPointsValues(highs, lows, closes, vols, {
-      minScore: opt.minScore,
-      minGroups: opt.minGroups,
+    let data = buySellPointsValues(highs, lows, closes, vols, {
+      minScore: spec.minScore,
+      minGroups: spec.minGroups,
+      routes: spec.routes,
+      mode: spec.mode,
       dayKeys: days,
       intraday: !DAILY_LIKE_KLT.has(klt),
     })
+    if (spec.trendFilter) data = applyTrendFilter(data, closes)
+    buySellCache.data = data
     buySellCache.version = mergedRawRowsVersion.value
-    buySellCache.score = opt.minScore
+    buySellCache.score = spec.minScore
+    buySellCache.key = spec.key
     buySellCache.klt = klt
     return buySellCache.data
   }
 
   function checkBuySellAlert(data) {
     if (!data || typeof data !== 'object') return
-    const { times } = getBuySellBars()
-    const latestTime = (arr) => {
-      for (let k = arr.length - 1; k >= 0; k--) {
-        const t = times[arr[k].i]
-        if (typeof t === 'number') return t
-      }
-      return null
-    }
-    const buyTime = latestTime(data.buys)
-    const sellTime = latestTime(data.sells)
-    const ctx = `${effectiveCode()}|${activeKlt.value}|${buySellMinScore.value}`
+    const { times, rows } = getBuySellBars()
+    const buyTime = closedLatestTime(times, rows, data.buys)
+    const sellTime = closedLatestTime(times, rows, data.sells)
+    const spec = chartBuySellSpec()
+    const ctx = `${effectiveCode()}|${activeKlt.value}|${spec.key}`
     if (!buySellAlertState.ready || buySellAlertState.ctx !== ctx) {
       buySellAlertState.ready = true
       buySellAlertState.ctx = ctx
@@ -363,8 +428,10 @@ export function useKlinePrimitives(deps) {
     if (hasNewSell) buySellAlertState.sell = sellTime
     if (!hasNewBuy && !hasNewSell) return
     if (!buySellAlertSound.value) return
-    const claimedBuy = hasNewBuy && claimAlertToneOnce(`${ctx}|bs|buy|${buyTime}`)
-    const claimedSell = hasNewSell && claimAlertToneOnce(`${ctx}|bs|sell|${sellTime}`)
+    // 与监控引擎同一提示音键，同一根已收盘 K 线只响一次
+    const toneCtx = `${effectiveCode()}|${activeKlt.value}`
+    const claimedBuy = hasNewBuy && claimAlertToneOnce(`${toneCtx}|bs|buy|${buyTime}`)
+    const claimedSell = hasNewSell && claimAlertToneOnce(`${toneCtx}|bs|sell|${sellTime}`)
     if (!claimedBuy && !claimedSell) return
     playBuySellAlertTone(claimedBuy && claimedSell ? 'both' : claimedBuy ? 'buy' : 'sell')
   }
@@ -400,17 +467,9 @@ export function useKlinePrimitives(deps) {
 
   function checkTemaTurnAlert(data) {
     if (!data || typeof data !== 'object') return
-    const { times } = getBuySellBars()
-    const latestConfTime = (arr) => {
-      for (let k = arr.length - 1; k >= 0; k--) {
-        if (arr[k].kind !== 'conf') continue
-        const t = times[arr[k].i]
-        if (typeof t === 'number') return t
-      }
-      return null
-    }
-    const buyTime = latestConfTime(data.buys)
-    const sellTime = latestConfTime(data.sells)
+    const { times, rows } = getBuySellBars()
+    const buyTime = closedLatestTime(times, rows, data.buys, (it) => it.kind === 'conf')
+    const sellTime = closedLatestTime(times, rows, data.sells, (it) => it.kind === 'conf')
     const ctx = `${effectiveCode()}|${activeKlt.value}`
     if (!temaTurnAlertState.ready || temaTurnAlertState.ctx !== ctx) {
       temaTurnAlertState.ready = true
@@ -446,6 +505,93 @@ export function useKlinePrimitives(deps) {
     temaTurnAlertState.ready = false
   }
 
+  function getHullTurnData() {
+    const klt = activeKlt.value
+    if (hullTurnCache.version === mergedRawRowsVersion.value && hullTurnCache.klt === klt) {
+      return hullTurnCache.data
+    }
+    const { highs, lows, closes } = getBuySellBars()
+    hullTurnCache.data = hullTurnPointsValues(highs, lows, closes, {
+      intraday: !DAILY_LIKE_KLT.has(klt),
+    })
+    hullTurnCache.version = mergedRawRowsVersion.value
+    hullTurnCache.klt = klt
+    return hullTurnCache.data
+  }
+
+  function checkHullTurnAlert(data) {
+    if (!data || typeof data !== 'object') return
+    const { times, rows } = getBuySellBars()
+    const buyTime = closedLatestTime(times, rows, data.buys)
+    const sellTime = closedLatestTime(times, rows, data.sells)
+    const ctx = `${effectiveCode()}|${activeKlt.value}`
+    if (!hullTurnAlertState.ready || hullTurnAlertState.ctx !== ctx) {
+      hullTurnAlertState.ready = true
+      hullTurnAlertState.ctx = ctx
+      hullTurnAlertState.buy = buyTime
+      hullTurnAlertState.sell = sellTime
+      return
+    }
+    const newerThan = (t, base) => t != null && (base == null || t > base)
+    const hasNewBuy = newerThan(buyTime, hullTurnAlertState.buy)
+    const hasNewSell = newerThan(sellTime, hullTurnAlertState.sell)
+    if (hasNewBuy) hullTurnAlertState.buy = buyTime
+    if (hasNewSell) hullTurnAlertState.sell = sellTime
+    if (!hasNewBuy && !hasNewSell) return
+    if (!hullTurnAlertSound?.value) return
+    const claimedBuy = hasNewBuy && claimAlertToneOnce(`${ctx}|hull|buy|${buyTime}`)
+    const claimedSell = hasNewSell && claimAlertToneOnce(`${ctx}|hull|sell|${sellTime}`)
+    if (!claimedBuy && !claimedSell) return
+    playTemaConfirmAlertTone(claimedBuy ? 'buy' : 'sell')
+  }
+
+  function syncHullTurnPrimitive() {
+    const series = getCandleSeries()
+    if (showHullTurn?.value) {
+      if (!hullTurnPrimitive && series) {
+        hullTurnPrimitive = createHullTurnPrimitive(series, getBuySellBars, getHullTurnData)
+      }
+      hullTurnPrimitive?.requestRedraw()
+      checkHullTurnAlert(getHullTurnData())
+      return
+    }
+    hullTurnPrimitive = detachSafely(hullTurnPrimitive)
+    hullTurnAlertState.ready = false
+  }
+
+  // ===== FVG 失衡缺口区域（与交易面板同口径：只画尚未回补的最新看涨/看跌缺口） =====
+  function getFvgData() {
+    if (fvgCache.version !== mergedRawRowsVersion.value) {
+      const { times, highs, lows } = getBuySellBars()
+      const bars = []
+      for (let i = 0; i < times.length && i < highs.length && i < lows.length; i++) {
+        bars.push({ time: times[i], high: highs[i], low: lows[i] })
+      }
+      const zones = computeLatestFVGZones(bars, 1).map((z) => ({
+        ...z,
+        color: z.bull ? CLR_RISE : CLR_FALL,
+      }))
+      fvgCache.data = {
+        zones,
+        lastTime: times.length ? times[times.length - 1] : 0,
+      }
+      fvgCache.version = mergedRawRowsVersion.value
+    }
+    return fvgCache.data
+  }
+
+  function syncFvgPrimitive() {
+    const series = getCandleSeries()
+    if (showFVG?.value) {
+      if (!fvgPrimitive && series) {
+        fvgPrimitive = createFvgZonePrimitive(series, getFvgData)
+      }
+      fvgPrimitive?.requestRedraw()
+    } else {
+      fvgPrimitive = detachSafely(fvgPrimitive)
+    }
+  }
+
   function syncAllPrimitives() {
     syncVolumeProfilePrimitive()
     syncChipDistPrimitive()
@@ -455,6 +601,8 @@ export function useKlinePrimitives(deps) {
     syncDivergencePrimitive()
     syncBuySellPrimitive()
     syncTemaTurnPrimitive()
+    syncHullTurnPrimitive()
+    syncFvgPrimitive()
   }
 
   function detachAllPrimitives() {
@@ -467,6 +615,8 @@ export function useKlinePrimitives(deps) {
     divergencePrimitive = detachSafely(divergencePrimitive)
     buySellPrimitive = detachSafely(buySellPrimitive)
     temaTurnPrimitive = detachSafely(temaTurnPrimitive)
+    hullTurnPrimitive = detachSafely(hullTurnPrimitive)
+    fvgPrimitive = detachSafely(fvgPrimitive)
   }
 
   return {
@@ -480,11 +630,14 @@ export function useKlinePrimitives(deps) {
     syncDivergencePrimitive,
     syncBuySellPrimitive,
     syncTemaTurnPrimitive,
+    syncHullTurnPrimitive,
+    syncFvgPrimitive,
     syncAllPrimitives,
     detachAllPrimitives,
     clearPocPriceLine,
     getVolumeProfileBars,
     getBuySellData,
     getTemaTurnData,
+    getHullTurnData,
   }
 }

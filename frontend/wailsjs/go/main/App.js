@@ -134,8 +134,8 @@ export function ClearAgentFeedback() {
   return window['go']['main']['App']['ClearAgentFeedback']();
 }
 
-export function ClearSignalRecords(arg1) {
-  return window['go']['main']['App']['ClearSignalRecords'](arg1);
+export function ClearSignalRecords(arg1, arg2) {
+  return window['go']['main']['App']['ClearSignalRecords'](arg1, arg2);
 }
 
 export function ClearSignalTradeRecords(arg1, arg2) {
@@ -338,12 +338,12 @@ export function ExportTradingRecordTemplate() {
   return window['go']['main']['App']['ExportTradingRecordTemplate']();
 }
 
-export function FetchAiModelInfo(arg1, arg2, arg3, arg4) {
-  return window['go']['main']['App']['FetchAiModelInfo'](arg1, arg2, arg3, arg4);
+export function FetchAiModelInfo(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['FetchAiModelInfo'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
-export function FetchAiModels(arg1, arg2, arg3) {
-  return window['go']['main']['App']['FetchAiModels'](arg1, arg2, arg3);
+export function FetchAiModels(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['FetchAiModels'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function FetchAndSaveMarketStatistic() {
@@ -888,6 +888,10 @@ export function GetOKXAccountConfigVMEnv(arg1) {
 
 export function GetOKXCandleList(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetOKXCandleList'](arg1, arg2, arg3);
+}
+
+export function GetOKXDerivatives(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetOKXDerivatives'](arg1, arg2, arg3);
 }
 
 export function GetOKXFillsHistory(arg1, arg2, arg3) {
@@ -1772,6 +1776,10 @@ export function SubscribeOKXPrivate(arg1) {
 
 export function SummaryStockNews(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
   return window['go']['main']['App']['SummaryStockNews'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+}
+
+export function TestAiAPI(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['TestAiAPI'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function TestDingDingNotice(arg1, arg2) {

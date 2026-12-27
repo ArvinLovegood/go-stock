@@ -3157,6 +3157,8 @@ export namespace data {
 	    klt: string;
 	    minScore: number;
 	    recentDays: number;
+	    routes: string[];
+	    combMode: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new MarketSignalScanRequest(source);
@@ -3169,6 +3171,8 @@ export namespace data {
 	        this.klt = source["klt"];
 	        this.minScore = source["minScore"];
 	        this.recentDays = source["recentDays"];
+	        this.routes = source["routes"];
+	        this.combMode = source["combMode"];
 	    }
 	}
 	export class MassBacktestProgress {
@@ -5182,6 +5186,54 @@ export namespace futures {
 	        this.volCcy = source["volCcy"];
 	        this.confirm = source["confirm"];
 	    }
+	}
+	export class OKXDerivPoint {
+	    time: number;
+	    value: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXDerivPoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = source["time"];
+	        this.value = source["value"];
+	    }
+	}
+	export class OKXDerivativesBundle {
+	    instId: string;
+	    fundingRateHistory: OKXDerivPoint[];
+	    openInterestHistory: OKXDerivPoint[];
+	
+	    static createFrom(source: any = {}) {
+	        return new OKXDerivativesBundle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.instId = source["instId"];
+	        this.fundingRateHistory = this.convertValues(source["fundingRateHistory"], OKXDerivPoint);
+	        this.openInterestHistory = this.convertValues(source["openInterestHistory"], OKXDerivPoint);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class OKXInstrument {
 	    instType: string;
@@ -8525,6 +8577,7 @@ export namespace models {
 	    detail: string;
 	    at: number;
 	    envs: string;
+	    pool: string;
 	    // Go type: time
 	    createdAt: any;
 	
@@ -8547,6 +8600,7 @@ export namespace models {
 	        this.detail = source["detail"];
 	        this.at = source["at"];
 	        this.envs = source["envs"];
+	        this.pool = source["pool"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	    }
 	
@@ -8614,6 +8668,7 @@ export namespace models {
 	    pageSize: number;
 	    source: string;
 	    kind: string;
+	    env: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SignalRecordQuery(source);
@@ -8628,6 +8683,7 @@ export namespace models {
 	        this.pageSize = source["pageSize"];
 	        this.source = source["source"];
 	        this.kind = source["kind"];
+	        this.env = source["env"];
 	    }
 	}
 	export class SignalStatItem {
@@ -8658,6 +8714,8 @@ export namespace models {
 	    startTime: number;
 	    endTime: number;
 	    source: string;
+	    env: string;
+	    family: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SignalStatQuery(source);
@@ -8668,6 +8726,8 @@ export namespace models {
 	        this.startTime = source["startTime"];
 	        this.endTime = source["endTime"];
 	        this.source = source["source"];
+	        this.env = source["env"];
+	        this.family = source["family"];
 	    }
 	}
 	export class SignalStatResult {

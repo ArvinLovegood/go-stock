@@ -77,9 +77,9 @@ export function EnableSkill(arg1:number,arg2:boolean):Promise<string>;
 
 export function ExportSessionMarkdown(arg1:string,arg2:string):Promise<string>;
 
-export function FetchAiModelInfo(arg1:string,arg2:string,arg3:string,arg4:string):Promise<main.AiModelInfo>;
+export function FetchAiModelInfo(arg1:string,arg2:string,arg3:string,arg4:string,arg5:boolean,arg6:string):Promise<main.AiModelInfo>;
 
-export function FetchAiModels(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
+export function FetchAiModels(arg1:string,arg2:string,arg3:string,arg4:boolean,arg5:string):Promise<Array<string>>;
 
 export function FetchDogeStickers(arg1:number):Promise<Array<Record<string, string>>>;
 
@@ -208,6 +208,8 @@ export function SetUserProfileEnabled(arg1:boolean):Promise<void>;
 export function StartMCPOAuth(arg1:number):Promise<string>;
 
 export function SubmitAgentFeedback(arg1:models.AgentFeedback):Promise<void>;
+
+export function TestAiAPI(arg1:string,arg2:string,arg3:string,arg4:boolean,arg5:string):Promise<string>;
 
 export function TestMCPServer(arg1:number):Promise<string>;
 

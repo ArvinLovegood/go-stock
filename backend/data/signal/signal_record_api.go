@@ -40,7 +40,7 @@ func (s *SignalRecordService) SaveSignalRecords(items []models.SignalRecord) ([]
 	existing := map[string]models.SignalRecord{}
 	if len(codes) > 0 {
 		var olds []models.SignalRecord
-		if err := db.Dao.Select("id", "code", "klt", "family", "kind", "bar_time", "envs").
+		if err := db.Dao.Select("id", "code", "klt", "family", "kind", "bar_time", "envs", "pool").
 			Where("code IN ?", codes).Find(&olds).Error; err == nil {
 			for _, e := range olds {
 				existing[signalUniqueKey(e)] = e
@@ -54,21 +54,25 @@ func (s *SignalRecordService) SaveSignalRecords(items []models.SignalRecord) ([]
 		key := signalUniqueKey(it)
 		if old, dup := existing[key]; dup {
 			union := mergeEnvTokens(old.Envs, it.Envs)
-			if union == old.Envs {
-				continue // 环境没有新增，纯重复上报
+			poolUnion := mergePoolTokens(old.Pool, it.Pool)
+			if union == old.Envs && poolUnion == old.Pool {
+				continue // 环境和监控池都没有新增，纯重复上报
 			}
 			if old.ID != 0 {
-				db.Dao.Model(&models.SignalRecord{}).Where("id = ?", old.ID).Update("envs", union)
+				db.Dao.Model(&models.SignalRecord{}).Where("id = ?", old.ID).Updates(map[string]any{"envs": union, "pool": poolUnion})
 			}
 			upd := it
 			upd.Envs = union
+			upd.Pool = poolUnion
 			news = append(news, upd)
 			old.Envs = union
+			old.Pool = poolUnion
 			existing[key] = old
 			continue
 		}
 		if idx, seen := batchSeen[key]; seen {
 			news[idx].Envs = mergeEnvTokens(news[idx].Envs, it.Envs)
+			news[idx].Pool = mergePoolTokens(news[idx].Pool, it.Pool)
 			continue
 		}
 		batchSeen[key] = len(news)
@@ -104,23 +108,57 @@ func mergeEnvTokens(a, b string) string {
 	return strings.Join(out, ",")
 }
 
+// mergePoolTokens 合并监控池标注（stock/okx/bn），去重且顺序固定。
+func mergePoolTokens(a, b string) string {
+	seen := map[string]bool{}
+	out := make([]string, 0, 3)
+	for _, v := range []string{a, b} {
+		for _, t := range strings.Split(v, ",") {
+			t = strings.TrimSpace(strings.ToLower(t))
+			if (t == "stock" || t == "okx" || t == "bn") && !seen[t] {
+				seen[t] = true
+				out = append(out, t)
+			}
+		}
+	}
+	return strings.Join(out, ",")
+}
+
 // signalUniqueKey 信号唯一键，与表唯一索引 (code,klt,family,kind,bar_time) 对应。
 func signalUniqueKey(r models.SignalRecord) string {
 	return r.Code + "|" + r.Klt + "|" + r.Family + "|" + r.Kind + "|" + strconv.FormatInt(r.BarTime, 10)
 }
 
 // applySourceFilter 按 Source 过滤信号来源：
-// crypto=全部加密（ok:/bn:/bt:）、okx=欧易池（ok:/bt:）、bn=币安池（bn:）、stock=仅股票、空=全部。
+// crypto=全部加密（ok:/bn:/bt:）、okx=欧易池（ok:/bt:，以及 pool 含 okx 的 bn:）、
+// bn=币安池（bn:，排除只属于 OKX 池的记录）、stock=仅股票、空=全部。
 func applySourceFilter(dbQuery *gorm.DB, source string) *gorm.DB {
 	switch strings.ToLower(strings.TrimSpace(source)) {
 	case "crypto":
 		return dbQuery.Where("code LIKE ? OR code LIKE ? OR code LIKE ?", "ok:%", "bn:%", "bt:%")
 	case "okx":
-		return dbQuery.Where("code LIKE ? OR code LIKE ?", "ok:%", "bt:%")
+		return dbQuery.Where(
+			"code LIKE ? OR code LIKE ? OR (code LIKE ? AND (pool = '' OR pool IS NULL OR pool LIKE ?))",
+			"ok:%", "bt:%", "bn:%", "%okx%",
+		)
 	case "bn":
-		return dbQuery.Where("code LIKE ?", "bn:%")
+		return dbQuery.Where(
+			"code LIKE ? AND (pool = '' OR pool IS NULL OR pool LIKE ? OR pool NOT LIKE ?)",
+			"bn:%", "%bn%", "%okx%",
+		)
 	case "stock":
 		return dbQuery.Where("code NOT LIKE ? AND code NOT LIKE ? AND code NOT LIKE ?", "ok:%", "bn:%", "bt:%")
+	}
+	return dbQuery
+}
+
+// applyEnvFilter 按交易环境过滤。sim 含未标注旧数据；live 只含 live 标注。
+func applyEnvFilter(dbQuery *gorm.DB, env string) *gorm.DB {
+	switch strings.ToLower(strings.TrimSpace(env)) {
+	case "sim":
+		return dbQuery.Where("envs LIKE ? OR envs = '' OR envs IS NULL", "%sim%")
+	case "live":
+		return dbQuery.Where("envs LIKE ?", "%live%")
 	}
 	return dbQuery
 }
@@ -148,6 +186,7 @@ func (s *SignalRecordService) GetSignalRecordPage(query models.SignalRecordQuery
 		dbQuery = dbQuery.Where("bar_time <= ?", query.EndTime)
 	}
 	dbQuery = applySourceFilter(dbQuery, query.Source)
+	dbQuery = applyEnvFilter(dbQuery, query.Env)
 	// 方向过滤：buy=仅买点、sell=仅卖点，空=全部（只认这两个合法值，脏值当全部处理）
 	switch strings.ToLower(strings.TrimSpace(query.Kind)) {
 	case "buy":
@@ -184,13 +223,44 @@ func (s *SignalRecordService) GetSignalRecordPage(query models.SignalRecordQuery
 }
 
 // ClearSignalRecords 清空流水（面板的「清空」按钮）。
-// source 语义同 applySourceFilter：股票 / OKX（ok:/bt:）/ 币安（bn:）各自的「清空」只清自己视角的流水，空串=全部。
-func (s *SignalRecordService) ClearSignalRecords(source string) error {
-	query := applySourceFilter(
+// source 语义同 applySourceFilter。env 为 sim/live 时只处理该环境：
+// 只属于该环境的记录删除；同时带另一环境的记录只去掉本环境标注。
+func (s *SignalRecordService) ClearSignalRecords(source, env string) error {
+	env = strings.ToLower(strings.TrimSpace(env))
+	base := applySourceFilter(
 		db.Dao.Session(&gorm.Session{AllowGlobalUpdate: true}).Model(&models.SignalRecord{}),
 		source,
 	)
-	return query.Delete(&models.SignalRecord{}).Error
+	if env != "sim" && env != "live" {
+		return base.Delete(&models.SignalRecord{}).Error
+	}
+	var rows []models.SignalRecord
+	// 模拟盘列表会带上未标注环境的旧记录，但清空模拟盘只处理明确标了 sim 的记录，避免把旧流水一起删掉
+	findQuery := applyEnvFilter(base, env)
+	if env == "sim" {
+		findQuery = base.Where("envs LIKE ?", "%sim%")
+	}
+	if err := findQuery.Find(&rows).Error; err != nil {
+		return err
+	}
+	other := "live"
+	if env == "live" {
+		other = "sim"
+	}
+	for _, r := range rows {
+		tokens := mergeEnvTokens(r.Envs, "")
+		if strings.Contains(tokens, other) {
+			next := mergeEnvTokens(strings.ReplaceAll(tokens, env, ""), "")
+			if err := db.Dao.Model(&models.SignalRecord{}).Where("id = ?", r.ID).Update("envs", next).Error; err != nil {
+				return err
+			}
+			continue
+		}
+		if err := db.Dao.Delete(&models.SignalRecord{}, r.ID).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // signalStatAcc 统计累加器：同一「代码|周期」内的买点排队等卖点来平。
@@ -233,9 +303,10 @@ func (a *signalStatAcc) finish() models.SignalStatItem {
 // 取 120 天——远超最长的快捷区间（20 日），又不会把远古未平仓的买点也算成有效持仓。
 const statsLookbackSec = 120 * 86400
 
-// GetSignalStats 统计区间内的买卖点信号按「买点开仓、卖点平仓」操作下来的收益与胜率。
+// GetSignalStats 统计区间内的信号按「买点开仓、卖点平仓」操作下来的收益与胜率。
 //
-// 只统计 buysell 族（TEMA 转折是趋势提示，不构成买卖对）；无价格的记录（早期数据）直接跳过。
+// 默认只统计 buysell 族。query.Family 非空时只配对这一族，各族不混进同一条队列。
+// 无价格的记录（早期数据）直接跳过。
 // 配对在「代码|周期」内进行——同一只票配了多个周期时，各周期的信号各自成笔，不跨周期混算；
 // 展示与汇总再按代码合并。未平仓的买点计入 Open（持仓中），不参与胜率。
 //
@@ -247,8 +318,13 @@ const statsLookbackSec = 120 * 86400
 // 回看进来的买点在区间内的平仓正常计入，区间之前的卖点只用来推进配对队列、不计入统计。
 func (s *SignalRecordService) GetSignalStats(query models.SignalStatQuery) (*models.SignalStatResult, error) {
 	startTime, endTime := query.StartTime, query.EndTime
-	dbQuery := db.Dao.Model(&models.SignalRecord{}).Where("family = ?", "buysell")
+	family := strings.TrimSpace(query.Family)
+	if family == "" {
+		family = "buysell"
+	}
+	dbQuery := db.Dao.Model(&models.SignalRecord{}).Where("family = ?", family)
 	dbQuery = applySourceFilter(dbQuery, query.Source)
+	dbQuery = applyEnvFilter(dbQuery, query.Env)
 	if endTime > 0 {
 		dbQuery = dbQuery.Where("bar_time <= ?", endTime)
 	}

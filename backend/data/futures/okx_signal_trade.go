@@ -368,6 +368,10 @@ func DispatchOKXSignalTrades(news []models.SignalRecord) {
 		if _, ok := stockcode.ParseFuturesCodeInput(r.Code); !ok {
 			continue // 只交易加密标的
 		}
+		// bn: 若已进入币安池，由币安自动交易执行；OKX 池单独放入的 bn: 仍在 OKX 下单
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.Code)), "bn:") && strings.Contains(strings.ToLower(r.Pool), "bn") {
+			continue
+		}
 		if okxSignalIsStockPerp(r.Name) {
 			if !cfg.StockEnable {
 				continue // 股票信号独立开关未开启

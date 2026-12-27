@@ -878,9 +878,6 @@ func okxOrdersByAPIWithCred(pending bool, instType, instId string, limit int, cr
 			return nil, err
 		}
 		out = append(out, list...)
-		if len(out) >= limit {
-			break
-		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		return okxFloatNum(out[i].UTime) > okxFloatNum(out[j].UTime)
@@ -901,22 +898,23 @@ func GetOKXOrderHistory(instType, instId string, limit int) ([]OKXOrder, error) 
 	return okxOrdersByAPI(false, instType, instId, limit)
 }
 
-// GetOKXOpenOrdersForEnv 按指定环境查询当前委托（SWAP 50 条）：simulated=true 模拟盘，false 实盘。
+// GetOKXOpenOrdersForEnv 按指定环境查询当前委托（SWAP + SPOT 合并 50 条）：
+// simulated=true 模拟盘，false 实盘。现货委托也必须返回，否则现货限价单无法在面板看到/撤单。
 func GetOKXOpenOrdersForEnv(simulated bool) ([]OKXOrder, error) {
 	cred := okxGetCredentialsForEnv(simulated)
 	if cred == nil {
 		return nil, okxCredMissingErrorForEnv(simulated)
 	}
-	return okxOrdersByAPIWithCred(true, "SWAP", "", 50, cred)
+	return okxOrdersByAPIWithCred(true, "", "", 50, cred)
 }
 
-// GetOKXHistoryOrdersForEnv 按指定环境查询历史委托（SWAP 100 条）。
+// GetOKXHistoryOrdersForEnv 按指定环境查询历史委托（SWAP + SPOT 合并 100 条）。
 func GetOKXHistoryOrdersForEnv(simulated bool) ([]OKXOrder, error) {
 	cred := okxGetCredentialsForEnv(simulated)
 	if cred == nil {
 		return nil, okxCredMissingErrorForEnv(simulated)
 	}
-	return okxOrdersByAPIWithCred(false, "SWAP", "", 100, cred)
+	return okxOrdersByAPIWithCred(false, "", "", 100, cred)
 }
 
 // OKXTradeFill /trade/fills-history 成交明细。fillPnl 为该笔成交的已实现盈亏（不含手续费，

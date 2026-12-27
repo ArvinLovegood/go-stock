@@ -199,6 +199,11 @@ func (s *MarketService) GetBitgetFundingRateHistory(symbol string, limit int) []
 	return futures.NewBitgetFuturesApi().GetFundingRateHistory(symbol, limit)
 }
 
+// GetOKXDerivatives 获取 OKX 合约的资金费率历史与持仓量历史。
+func (s *MarketService) GetOKXDerivatives(symbol, period string, limit int) *futures.OKXDerivativesBundle {
+	return futures.GetOKXDerivatives(symbol, period, limit)
+}
+
 // GetFuturesPositionTrend 获取股指期货（IF/IH/IC/IM）前20会员多空单持仓趋势，
 // 用于与大盘指数K线走势对照分析。variety 支持 IF/if/IF主力/沪深300 等写法；
 // contract 为空时自动定位主力合约；days 为最近交易日数量（默认 60，上限 500）。

@@ -17,6 +17,8 @@ const calc = await server.ssrLoadModule('/src/components/kline/calc.ts')
 const barsMod = await server.ssrLoadModule('/src/components/kline/bars.ts')
 const chipMod = await server.ssrLoadModule('/src/components/kline/chip.ts')
 const timeMod = await server.ssrLoadModule('/src/components/kline/time.ts')
+const closedMod = await server.ssrLoadModule('/src/components/kline/closedBars.js')
+const extraMod = await server.ssrLoadModule('/src/components/kline/extraSignalFamilies.js')
 after(() => server.close())
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps * Math.max(1, Math.abs(b)), `${a} != ${b}`)
@@ -51,9 +53,16 @@ function allSeries({ highs: h, lows: l, closes: c, vols: v }) {
     mass: calc.massIndexValues(h, l), ulcer: calc.ulcerIndexValues(c), coppock: calc.coppockValues(c),
     tema: calc.temaValues(c), temaSlope: calc.temaSlopeBundle(c), temaVel: calc.temaVelocityBundle(h, l, c),
     smi: calc.smiValues(h, l, c), bias: calc.biasValues(c, 6),
+    sessionVwap: calc.sessionVwapValues(h, l, c, v, c.map((_, i) => (i < 20 ? '2026-01-02' : '2026-01-03')), c.map((close, i) => ({ close, amount: 0 }))),
+    anchoredVwap: calc.anchoredVwapValues(h, l, c, v, []),
+    openRange: calc.openingRangeValues(h, l, c.map((_, i) => (i < 40 ? '2026-01-02' : '2026-01-03')), '1'),
+    bollStats: calc.bollingerStatsValues(c), natr: calc.natrValues(h, l, c), fisher: calc.fisherValues(h, l),
+    turnover: calc.turnoverValues(c.map(() => ({ turnoverRate: '1.2' }))),
   }
   return Object.entries(out).flatMap(([name, r]) =>
-    Array.isArray(r) ? [[name, r]] : Object.entries(r).map(([k, a]) => [`${name}.${k}`, a]))
+    Array.isArray(r) ? [[name, r]] : Object.entries(r)
+      .filter(([k]) => k !== 'spanALead' && k !== 'senkouBLead')
+      .map(([k, a]) => [`${name}.${k}`, a]))
 }
 
 test('输出与输入等长，数据不足时为 null 而不抛错', () => {
@@ -175,6 +184,67 @@ test('一目均衡：先行带 A/B 右移 26 根，迟行左移 26 根', () => {
   for (let i = 52; i < 120; i++) near(ich.spanA[i], (ich.tenkan[i - 26] + ich.kijun[i - 26]) / 2)
   for (let i = 0; i < 120 - 26; i++) assert.equal(ich.chikou[i], b.closes[i + 26])
   assert.ok(ich.chikou.slice(120 - 26).every(v => v === null))
+  assert.equal(ich.spanALead.length, 26)
+  assert.equal(ich.senkouBLead.length, 26)
+  near(ich.spanA[119], (ich.tenkan[93] + ich.kijun[93]) / 2)
+  for (let k = 0; k < 26; k++) {
+    const src = 120 - 26 + k
+    near(ich.spanALead[k], (ich.tenkan[src] + ich.kijun[src]) / 2)
+    let hh = -Infinity, ll = Infinity
+    for (let j = src - 51; j <= src; j++) {
+      if (b.highs[j] > hh) hh = b.highs[j]
+      if (b.lows[j] < ll) ll = b.lows[j]
+    }
+    near(ich.senkouBLead[k], (hh + ll) / 2)
+  }
+})
+
+test('一目未来时间：按最近间隔外推，间隔取中位数', () => {
+  const times = [100, 160, 220, 280, 400]
+  assert.deepEqual(timeMod.futureChartTimes(times, 3), [460, 520, 580])
+  assert.deepEqual(timeMod.futureChartTimes([100], 3), [])
+})
+
+test('TTM Squeeze：肯特纳用真实波幅均线，动量是线性回归末端值', () => {
+  const closes = Array.from({ length: 80 }, (_, i) => 10 + Math.sin(i / 4) * 1.2 + i * 0.01)
+  const highs = closes.map((c, i) => c + 0.15 + (i % 5) * 0.02)
+  const lows = closes.map((c, i) => c - 0.12 - (i % 3) * 0.02)
+  const { squeeze, momentum } = calc.ttmSqueezeValues(highs, lows, closes)
+  const period = 20
+  const sma = (arr, i) => {
+    let s = 0
+    for (let j = i - period + 1; j <= i; j++) s += arr[j]
+    return s / period
+  }
+  const tr = highs.map((h, i) => i === 0 ? h - lows[i] : Math.max(h - lows[i], Math.abs(h - closes[i - 1]), Math.abs(lows[i] - closes[i - 1])))
+  const boll = calc.bollingerBands(closes, 20, 2)
+  for (let i = period - 1; i < closes.length; i++) {
+    const mid = sma(closes, i)
+    const range = sma(tr, i)
+    const on = boll.lower[i] > mid - 1.5 * range && boll.upper[i] < mid + 1.5 * range
+    assert.equal(squeeze[i], on, `squeeze ${i}`)
+  }
+  const delta = closes.map((c, i) => {
+    if (i < period - 1) return null
+    let hh = -Infinity, ll = Infinity
+    for (let j = i - period + 1; j <= i; j++) {
+      if (highs[j] > hh) hh = highs[j]
+      if (lows[j] < ll) ll = lows[j]
+    }
+    return c - ((hh + ll) / 2 + sma(closes, i)) / 2
+  })
+  // 窗口末端拟合值 = 截距 + 斜率 × (period - 1)，斜率与截距由最小二乘得到
+  for (let i = period * 2 - 2; i < closes.length; i++) {
+    let sx = 0, sy = 0, sxx = 0, sxy = 0
+    for (let k = 0; k < period; k++) {
+      const y = delta[i - period + 1 + k]
+      sx += k; sy += y; sxx += k * k; sxy += k * y
+    }
+    const slope = (period * sxy - sx * sy) / (period * sxx - sx * sx)
+    const intercept = (sy - slope * sx) / period
+    near(momentum[i], intercept + slope * (period - 1), 1e-8)
+  }
+  assert.ok(momentum.slice(0, period * 2 - 2).every(v => v == null))
 })
 
 test('威斯波浪：相邻波段不重叠，锚点成交量不被重复计入也不覆盖上一段峰值', () => {
@@ -240,6 +310,85 @@ test('枢轴点：日内周期取上一交易日聚合高低收，日线及以�
   near(calc.pivotPointsValues(highs, lows, closes).pp[1], (11 + 9 + 10) / 3)
 })
 
+test('分时 VWAP 按交易日重置，锚定 VWAP 从最近转折点起算', () => {
+  const highs = [10, 12, 11, 13, 20, 18]
+  const lows = [9, 10, 10, 11, 16, 15]
+  const closes = [10, 11, 10.5, 12, 18, 16]
+  const vols = [100, 100, 100, 100, 100, 300]
+  const days = ['2026-01-02', '2026-01-02', '2026-01-02', '2026-01-03', '2026-01-03', '2026-01-03']
+  const rows = closes.map((close, i) => ({ close, amount: close * vols[i] }))
+  const session = calc.sessionVwapValues(highs, lows, closes, vols, days, rows)
+  near(session[0], 10)
+  near(session[1], (10 * 100 + 11 * 100) / 200)
+  near(session[3], 12)
+  near(session[5], (12 * 100 + 18 * 100 + 16 * 300) / 500)
+
+  const anchored = calc.anchoredVwapValues(highs, lows, closes, vols, rows)
+  const { zigzag } = calc.zigzagValues(highs, lows, closes, 5)
+  let anchor = 0
+  zigzag.forEach((v, i) => { if (v != null) anchor = i })
+  assert.equal(anchored[anchor - 1] ?? null, anchor === 0 ? anchored[0] : null)
+  let pv = 0
+  let vv = 0
+  for (let i = anchor; i < closes.length; i++) {
+    pv += closes[i] * vols[i]
+    vv += vols[i]
+    near(anchored[i], pv / vv)
+  }
+})
+
+test('开盘区间在前 30 根 1 分钟线内扩展，之后保持到收盘', () => {
+  const highs = Array.from({ length: 40 }, (_, i) => 10 + i * 0.1)
+  const lows = highs.map(h => h - 0.2)
+  const days = Array(40).fill('2026-01-02')
+  const { high, low } = calc.openingRangeValues(highs, lows, days, '1')
+  near(high[0], highs[0])
+  near(high[10], highs[10])
+  near(high[29], highs[29])
+  near(high[39], highs[29])
+  near(low[39], lows[0])
+  assert.equal(calc.openingRangeValues(highs, lows, days, '101').high[0], null)
+})
+
+test('缺口识别向上跳空，价格回到缺口下沿视为回补', () => {
+  const highs = [10, 10.2, 12, 11.5, 10.6]
+  const lows = [9.5, 9.8, 11, 10.4, 9.9]
+  const gaps = calc.gapEvents(highs, lows)
+  assert.equal(gaps.length, 1)
+  assert.equal(gaps[0].index, 2)
+  assert.equal(gaps[0].dir, 1)
+  assert.equal(gaps[0].filled, true)
+  const openGap = calc.gapEvents([10, 12], [9.5, 11])
+  assert.equal(openGap[0].filled, false)
+})
+
+test('布林 %B 在中轨为 0.5，带宽为正；NATR 与 Fisher 预热后给出有限值', () => {
+  const closes = Array.from({ length: 40 }, (_, i) => 10 + Math.sin(i / 3))
+  const highs = closes.map(c => c + 0.3)
+  const lows = closes.map(c => c - 0.3)
+  const { pctB, bandwidth } = calc.bollingerStatsValues(closes)
+  const { upper, mid, lower } = calc.bollingerBands(closes, 20, 2)
+  const i = 39
+  near(pctB[i], (closes[i] - lower[i]) / (upper[i] - lower[i]))
+  near(bandwidth[i], (upper[i] - lower[i]) / Math.abs(mid[i]) * 100)
+  const natr = calc.natrValues(highs, lows, closes)
+  const { fisher, trigger } = calc.fisherValues(highs, lows)
+  assert.equal(natr.length, closes.length)
+  assert.ok(Number.isFinite(natr[i]))
+  assert.ok(Number.isFinite(fisher[i]))
+  assert.ok(Number.isFinite(trigger[i]))
+  assert.equal(natr[0], null)
+  assert.equal(fisher[0], null)
+})
+
+test('资金费率按不超过当前 K 线时间的最近一点对齐', () => {
+  const aligned = calc.alignStepSeries([100, 150, 200, 260], [
+    { timeSec: 120, value: 0.01 },
+    { timeSec: 240, value: -0.02 },
+  ])
+  assert.deepEqual(aligned, [null, 0.01, 0.01, -0.02])
+})
+
 test('时间解析：斜杠日期、紧凑 8 位日期与横线日期同口径', () => {
   assert.equal(timeMod.extractYmdDatePart('2026/12/25 09:30'), '2026-12-25')
   assert.equal(timeMod.extractYmdDatePart('20261225'), '2026-12-25')
@@ -287,4 +436,104 @@ test('买卖点与指标末值与 Go 侧一致', () => {
     }
   }
   if (process.env.UPDATE_PARITY) writeFileSync(file, `[\n${cases.map(c => JSON.stringify(c)).join(',\n')}\n]\n`)
+})
+
+test('未收盘 K 线会被丢掉，收盘后保留', () => {
+  const cryptoOpen = Date.parse('2026-12-26T13:00:00+08:00')
+  assert.equal(closedMod.isBarForming('2026-12-26 13:00', '1', 'ok:BTC-USDT-SWAP', cryptoOpen + 30_000), true)
+  assert.equal(closedMod.isBarForming('2026-12-26 13:00', '1', 'ok:BTC-USDT-SWAP', cryptoOpen + 60_000), false)
+
+  const ashareEnd = Date.parse('2026-12-26T13:01:00+08:00')
+  assert.equal(closedMod.isBarForming('2026-12-26 13:01', '1', '600519.SH', ashareEnd - 1_000), true)
+  assert.equal(closedMod.isBarForming('2026-12-26 13:01', '1', '600519.SH', ashareEnd), false)
+
+  const beforeClose = Date.parse('2026-12-25T14:59:00+08:00')
+  const afterClose = Date.parse('2026-12-25T15:00:00+08:00')
+  assert.equal(closedMod.isBarForming('2026-12-25', '101', '600519.SH', beforeClose), true)
+  assert.equal(closedMod.isBarForming('2026-12-25', '101', '600519.SH', afterClose), false)
+
+  const rows = [{ day: '2026-12-26 13:00' }, { day: '2026-12-26 13:01' }]
+  const kept = closedMod.dropFormingRows(rows, '1', 'ok:BTC-USDT-SWAP', Date.parse('2026-12-26T13:01:30+08:00'))
+  assert.equal(kept.length, 1)
+  assert.equal(kept[0].day, '2026-12-26 13:00')
+})
+
+test('开盘区间突破与 Fisher 穿越只看已收盘序列', () => {
+  const highs = []
+  const lows = []
+  const closes = []
+  const days = []
+  for (let i = 0; i < 40; i++) {
+    const base = 10 + (i < 30 ? 0 : (i - 30) * 0.4)
+    highs.push(base + 0.2)
+    lows.push(base - 0.2)
+    closes.push(base)
+    days.push('2026-12-26')
+  }
+  // 前 30 根构成 1 分钟开盘区间，之后收盘抬升并在最后一根突破上沿
+  closes[38] = 10.1
+  closes[39] = 10.8
+  highs[39] = 10.9
+  const orb = extraMod.detectOpenRangeBreak(highs, lows, closes, days, '1')
+  assert.equal(orb?.kind, 'buy')
+
+  const fisherHit = extraMod.detectFisherCross(highs, lows)
+  assert.ok(fisherHit == null || fisherHit.kind === 'buy' || fisherHit.kind === 'sell')
+
+  // 突破发生在前一根时，最新一根没有再次上穿，仍应补报
+  closes[37] = 10.1
+  closes[38] = 10.8
+  highs[38] = 10.9
+  closes[39] = 10.9
+  highs[39] = 11.0
+  const lagged = extraMod.detectOpenRangeBreak(highs, lows, closes, days, '1')
+  assert.equal(lagged?.kind, 'buy')
+  assert.equal(lagged?.i, 38)
+})
+
+test('周线和加密日线按各自收盘时刻判断', () => {
+  const mondayMorning = Date.parse('2026-12-28T10:00:00+08:00')
+  assert.equal(closedMod.isBarForming('2026-12-25', '102', '600519.SH', mondayMorning), false)
+  assert.equal(closedMod.isBarForming('2026-12-25', '102', '600519.SH', Date.parse('2026-12-25T14:59:00+08:00')), true)
+  assert.equal(closedMod.isBarForming('2026-12-25', '102', '600519.SH', Date.parse('2026-12-25T15:00:00+08:00')), false)
+
+  const okxAfterMidnight = Date.parse('2026-12-27T00:30:00+08:00')
+  assert.equal(closedMod.isBarForming('2026-12-26', '101', 'ok:BTC-USDT-SWAP', okxAfterMidnight), false)
+  assert.equal(closedMod.isBarForming('2026-12-26', '101', 'bn:BTCUSDT', okxAfterMidnight), true)
+  assert.equal(closedMod.isBarForming('2026-12-26', '101', 'bn:BTCUSDT', Date.parse('2026-12-27T08:00:00+08:00')), false)
+
+  assert.equal(closedMod.isBarForming('2026-12-21', '102', 'bn:BTCUSDT', Date.parse('2026-12-26T12:00:00+08:00')), true)
+  assert.equal(closedMod.isBarForming('2026-12-21', '102', 'bn:BTCUSDT', Date.parse('2026-12-28T08:00:00+08:00')), false)
+})
+
+test('资金费率只在进入极值时提醒，持仓量不变不算背离', () => {
+  const entered = extraMod.detectFundingExtreme([
+    { timeSec: 1, value: 0.01 },
+    { timeSec: 2, value: 0.08 },
+  ])
+  assert.equal(entered?.kind, 'sell')
+  const stayed = extraMod.detectFundingExtreme([
+    { timeSec: 2, value: 0.08 },
+    { timeSec: 3, value: 0.09 },
+  ])
+  assert.equal(stayed, null)
+  const flatOi = extraMod.detectOiDivergence([10, 11, 12], [100, 100, 100])
+  assert.equal(flatOi, null)
+  const diverge = extraMod.detectOiDivergence([10, 11, 12], [100, 110, 90])
+  assert.equal(diverge?.kind, 'sell')
+})
+
+test('买卖点指定路由后不再计入未选路由', () => {
+  const closes = []
+  for (let i = 0; i < 80; i++) closes.push(100 + Math.sin(i / 4) * 8 + (i % 9 === 0 ? -6 : 0))
+  const highs = closes.map((c) => c + 1.2)
+  const lows = closes.map((c) => c - 1.2)
+  const vols = closes.map((_, i) => 1000 + (i % 5) * 400)
+  const all = calc.buySellPointsValues(highs, lows, closes, vols, { minScore: 1, minGroups: 1, intraday: true })
+  const rsiOnly = calc.buySellPointsValues(highs, lows, closes, vols, {
+    minScore: 1, minGroups: 1, intraday: true, routes: ['rsiCross'], mode: 'any',
+  })
+  const reasons = [...rsiOnly.buys, ...rsiOnly.sells].flatMap((p) => p.reasons || [])
+  assert.ok(reasons.every((r) => r === 'RSI上穿30' || r === 'RSI下穿70'), reasons.join(','))
+  assert.ok(all.buys.length + all.sells.length >= rsiOnly.buys.length + rsiOnly.sells.length)
 })

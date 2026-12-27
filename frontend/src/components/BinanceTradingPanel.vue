@@ -6,12 +6,12 @@
 // - 账户/交易接口走 Env 版绑定，显式传入 props.simulated 指定环境，不读取设置页「模拟盘」全局开关：
 //   simulated=true 用币安测试网（testnet.binancefuture.com，密钥在测试网单独申请），
 //   false 用实盘密钥（真实资金，页面红色警示）。
-import { computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { createChart, CandlestickSeries, HistogramSeries, LineSeries, ColorType } from 'lightweight-charts'
-import { emaFinite } from './kline/calc'
-import { priceDecimalsFor } from './kline/format'
-import { NButton, NTag, useMessage } from 'naive-ui'
-import { GetBinanceTradingOverviewEnv, GetBinanceCandleListEnv, GetBinanceLeverageMapEnv, GetBinanceWalletEnv, GetBinanceAccountConfigVMEnv, GetBinancePositionListEnv, GetBinanceOpenOrdersEnv, GetBinanceHistoryOrdersEnv, GetBinanceFillsHistoryEnv, SubmitBinanceOrderEnv, RevokeBinanceOrderEnv, CloseBinancePositionEnv, SetBinanceLeverageEnv } from '../../wailsjs/go/main/TradeService'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useMessage } from 'naive-ui'
+import { GetBinanceTradingOverviewEnv, GetBinanceLeverageMapEnv, GetBinanceWalletEnv, GetBinanceAccountConfigVMEnv, GetBinancePositionListEnv, GetBinanceOpenOrdersEnv, GetBinanceHistoryOrdersEnv, GetBinanceFillsHistoryEnv, SubmitBinanceOrderEnv, RevokeBinanceOrderEnv, CloseBinancePositionEnv, SetBinanceLeverageEnv } from '../../wailsjs/go/main/TradeService'
+import { fmtNum, fmtPx, roundToStep, trimNum, pnlColor as pnlColorBy } from './binance/binancePanelFormat'
+import { createBinancePosColumns, createBinanceOpenOrderColumns, createBinanceHistoryOrderColumns } from './binance/binancePanelColumns'
+import { useBinancePanelChart } from './binance/useBinancePanelChart'
 
 const props = defineProps({
   darkTheme: { type: Boolean, default: false },
@@ -44,8 +44,8 @@ const historyOrders = ref<any[]>([])
 const form = reactive({
   side: 'buy' as 'buy' | 'sell',
   ordType: 'limit' as 'limit' | 'market',
-  px: '' as string,
-  sz: '' as string,
+  px: null as number | null,
+  sz: null as number | null,
   pct: 0,
   lever: '', // 杠杆：''=账户默认；选择后立即同步到交易所（范围 1~合约 maxLeverage）
   positionSide: 'LONG' as 'LONG' | 'SHORT', // 双向持仓账户的仓位方向（单向账户隐藏该项，后端自动 BOTH）
@@ -130,16 +130,21 @@ const minQty = computed(() => Number(curSpec.value?.minQty) || 0)
 const tickSize = computed(() => Number(curSpec.value?.tickSize) || 0.1)
 const minNotional = computed(() => Number(curSpec.value?.minNotional) || 0)
 
+/** 生效杠杆：优先所选杠杆，未选时按常见默认 3x 保守估算 */
+function effectiveLever(): number {
+  return Math.max(Number(form.lever) || 3, 1)
+}
+
 const estValue = computed(() => {
   const sz = Number(form.sz)
-  if (!Number.isFinite(sz) || sz <= 0 || !lastPrice.value) return 0
-  return sz * lastPrice.value
+  const refPx = form.ordType === 'limit' && Number(form.px) > 0 ? Number(form.px) : lastPrice.value
+  if (!Number.isFinite(sz) || sz <= 0 || !refPx) return 0
+  return sz * refPx
 })
 
 const estMargin = computed(() => {
-  // 按所选杠杆估算保证金（名义价值/杠杆）；未选杠杆时按常见默认 3x 近似，实际以下单校验为准
-  const lever = Number(form.lever) || 3
-  return estValue.value / lever
+  // 按生效杠杆估算保证金（名义价值/杠杆）
+  return estValue.value / effectiveLever()
 })
 
 // 合约规格提示（stepSize 仅用于提示文案；minQty/minNotional 在提交时校验）
@@ -148,29 +153,6 @@ const specHint = computed(() => {
   if (!s) return ''
   return `步进 ${trimNum(stepSize.value)} · 最小 ${trimNum(minQty.value)} ${s.baseAsset || ''} · 最小名义 ${trimNum(minNotional.value)} USDT`
 })
-
-function fmtNum(v: any, digits = 4) {
-  const n = Number(v)
-  if (!Number.isFinite(n)) return '--'
-  return n.toLocaleString('en-US', { maximumFractionDigits: digits })
-}
-
-/** 价格列显示：<1 → 6 位小数（小价格合约），否则 4 位 */
-function fmtPx(v: any) {
-  const n = Number(v)
-  if (!Number.isFinite(n)) return fmtNum(v)
-  return fmtNum(v, Math.abs(n) < 1 ? 6 : 4)
-}
-
-function roundToStep(value: number, step: number) {
-  if (!Number.isFinite(value) || value <= 0 || step <= 0) return 0
-  return Math.floor(value / step) * step
-}
-
-function trimNum(v: number) {
-  if (!v) return ''
-  return String(Number(v.toFixed(8)))
-}
 
 /** 按合约数量精度显示数量（币安数量是基础币口径，小币种精度可达 8 位） */
 function qtyDigits(symbol: string): number {
@@ -222,8 +204,8 @@ function filterOptions(pattern: string, option: any) {
 
 function onSymbolChange(sym: string) {
   selectedSymbol.value = sym
-  form.px = ''
-  form.sz = ''
+  form.px = null
+  form.sz = null
   form.pct = 0
   // 杠杆按合约逐个生效：切换合约时把已选杠杆静默同步到新合约（失败仅提示，不回退选择）
   if (form.lever) applyLeverage(sym, form.lever, true)
@@ -234,26 +216,96 @@ function onSymbolChange(sym: string) {
 function onOrdTypeChange(t: string) {
   form.ordType = t
   if (t === 'market') {
-    form.px = ''
+    form.px = null
   } else if (!form.px && lastPrice.value) {
-    form.px = trimNum(lastPrice.value)
+    form.px = lastPrice.value
   }
 }
 
-// 百分比滑块 → 市价按最新价、限价按委托价换算基础币数量（保守按无杠杆名义价值）
-function onPctChange(v: number) {
-  form.pct = v
+// 点击最新价弹出的快捷操作（ticker 大号价 / K线工具栏价各自独立显隐）
+const quickMenuShow = ref(false)
+const quickMenuKlineShow = ref(false)
+
+function closeQuickMenus() {
+  quickMenuShow.value = false
+  quickMenuKlineShow.value = false
+}
+
+/** 最新价填入价格框（NInputNumber 仅接受 number|null，传字符串会显示为空） */
+function fillLatestPrice() {
+  closeQuickMenus()
+  if (!lastPrice.value) return
+  form.ordType = 'limit'
+  form.px = lastPrice.value
+}
+
+/** 最新价快捷市价下单：已填数量则沿用；未填时自动按可用余额/杠杆/最新价计算最大数量 */
+async function quickMarketOrder(side: 'buy' | 'sell') {
+  closeQuickMenus()
+  const prevType = form.ordType
+  form.ordType = 'market'
+  form.side = side
+  if (!(Number(form.sz) > 0)) {
+    const auto = calcPctSz(100)
+    if (!(auto > 0)) {
+      form.ordType = prevType
+      message.warning('可用余额不足或低于最小下单量，无法自动计算数量')
+      return
+    }
+    form.pct = 100
+    form.sz = auto
+  }
+  try {
+    await submitOrder()
+  } finally {
+    form.ordType = prevType
+  }
+}
+
+/**
+ * 按可用余额百分比自动计算下单数量（基础币）：
+ * 可用 USDT × 百分比 × 杠杆 ÷ 参考价，向下取整到 stepSize 并满足最小数量
+ */
+function calcPctSz(v: number): number {
+  const pct = Math.max(0, Math.min(100, Number(v) || 0))
+  if (pct <= 0) return 0
   const refPx = form.ordType === 'limit' ? Number(form.px) : lastPrice.value
-  if (!refPx || refPx <= 0 || !availUSDT.value) return
-  const budget = (availUSDT.value * v) / 100
+  if (!refPx || refPx <= 0 || !availUSDT.value) return 0
+  const budget = (availUSDT.value * pct) / 100 * effectiveLever()
   let sz = roundToStep(budget / refPx, stepSize.value)
   sz = Number(sz.toFixed(qtyPrecision.value))
-  if (sz < minQty.value) {
-    form.sz = ''
-    return
-  }
-  form.sz = trimNum(sz)
+  return sz >= minQty.value ? sz : 0
 }
+
+/** 自动计算的最大可下单数量（100% 可用余额） */
+const maxSz = computed(() => calcPctSz(100))
+
+/** 数量输入框占位：自动展示当前参数下的最大可下单数量 */
+const szPlaceholder = computed(() => {
+  if (maxSz.value > 0) {
+    return `最大可${form.side === 'buy' ? '买' : '卖'} ${fmtQtyStr(maxSz.value)} ${curSpec.value?.baseAsset || '币'}`
+  }
+  return '下单数量（基础币）'
+})
+
+function onPctChange(v: number) {
+  form.pct = v
+  const sz = calcPctSz(v)
+  form.sz = sz > 0 ? sz : null
+}
+
+/** 用户手动改动数量时取消百分比联动，避免自动计算覆盖手填值 */
+function onSzManualInput() {
+  form.pct = 0
+}
+
+// 交易参数变化时自动重算数量（仅当用户已选择比例档位时；手填数量会把 pct 复位为 0）
+watch(
+  () => [form.side, form.lever, form.ordType, form.px, availUSDT.value, selectedSymbol.value],
+  () => {
+    if (form.pct > 0) onPctChange(form.pct)
+  },
+)
 
 // 仓位快捷档位：1/4、1/3、1/2、全仓（按可用余额百分比换算数量）
 const pctQuick = [
@@ -430,7 +482,7 @@ const feeStats = computed(() => {
 
 /** 盈亏着色：涨红跌绿，与面板方向列一致 */
 function pnlColor(v: number) {
-  return v > 0 ? upColor.value : v < 0 ? downColor.value : 'inherit'
+  return pnlColorBy(v, upColor.value, downColor.value)
 }
 
 function refreshAll() {
@@ -597,268 +649,27 @@ function onSplitDown(e: MouseEvent) {
   e.preventDefault()
 }
 
-const BAR_LEVELS = ['1m', '3m', '5m', '15m', '30m', '1H', '2H', '4H', '6H', '12H', '1D', '1W', '1M']
-const klineBar = ref('15m')
-const klineLoading = ref(false)
 const chartRef = ref<HTMLElement | null>(null)
-let chart: any = null
-let candleSeries: any = null
-let volumeSeries: any = null
-const showEMA = ref(true)
-const EMA_LEVELS = [
-  { p: 7, color: '#f59e0b' },
-  { p: 25, color: '#3b82f6' },
-  { p: 99, color: '#a855f7' },
-]
-let emaSeries: any[] = []
-let lastTimes: number[] = []
-let lastCloses: number[] = []
-// 本地 K 线缓存（升序）：轮询只拉最近一小段，与缓存合并后增量更新，不再每轮全量 setData
-let candleCache: any[] = []
-let volumeCache: any[] = []
-let candleKey = ''
-/** 增量更新路径单次最多回放的尾部根数上限（超过则退回全量 setData） */
-const MAX_TAIL_UPDATE_BARS = 10
-/** 主图价格刻度当前小数位：小价格合约（<1）动态升到 6 位，避免刻度被 2 位精度舍入 */
-let chartPriceDecimals = 0
-const upVolColor = computed(() => (upColorMode.value ? 'rgba(208,48,80,0.45)' : 'rgba(24,160,88,0.45)'))
-const downVolColor = computed(() => (upColorMode.value ? 'rgba(24,160,88,0.45)' : 'rgba(208,48,80,0.45)'))
-
-/** 按最新收盘价同步主图价格刻度精度（minMove 与 precision 一致） */
-function syncChartPricePrecision(bars: any[]) {
-  if (!candleSeries || !bars?.length) return
-  const d = priceDecimalsFor(bars[bars.length - 1].close)
-  if (d === chartPriceDecimals) return
-  chartPriceDecimals = d
-  candleSeries.applyOptions({
-    priceFormat: { type: 'price', precision: d, minMove: Math.pow(10, -d) },
-  })
-}
-
-function chartColors() {
-  const dark = props.darkTheme
-  return {
-    text: dark ? '#9ca3af' : '#666666',
-    grid: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
-    bg: dark ? '#101014' : '#ffffff',
-  }
-}
-
-function initChart() {
-  if (!chartRef.value || chart) return
-  const c = chartColors()
-  chart = createChart(chartRef.value, {
-    height: 300,
-    autoSize: true,
-    layout: { background: { type: ColorType.Solid, color: c.bg }, textColor: c.text, fontSize: 11 },
-    grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-    rightPriceScale: { borderColor: c.grid },
-    timeScale: { borderColor: c.grid, timeVisible: true, secondsVisible: false, rightOffset: 8 },
-    crosshair: { mode: 0 },
-  })
-  candleSeries = chart.addSeries(CandlestickSeries, {
-    upColor: upColor.value,
-    downColor: downColor.value,
-    borderVisible: false,
-    wickUpColor: upColor.value,
-    wickDownColor: downColor.value,
-  })
-  volumeSeries = chart.addSeries(HistogramSeries, {
-    priceFormat: { type: 'volume' },
-    priceScaleId: 'vol',
-    lastValueVisible: false,
-    priceLineVisible: false,
-  })
-  chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
-  loadCandles()
-}
-
-/** 涨跌色习惯切换后重绘图表着色（蜡烛框色在 series options，成交量颜色在数据点里） */
-function applyChartColors() {
-  if (candleSeries) {
-    candleSeries.applyOptions({ upColor: upColor.value, downColor: downColor.value, wickUpColor: upColor.value, wickDownColor: downColor.value })
-    if (volumeSeries && volumeCache.length && volumeCache.length === candleCache.length) {
-      volumeCache = volumeCache.map((v: any, i: number) => ({
-        ...v,
-        color: candleCache[i] && candleCache[i].close >= candleCache[i].open ? upVolColor.value : downVolColor.value,
-      }))
-      volumeSeries.setData(volumeCache)
-    }
-  }
-}
-
-function toLine(times: number[], vals: any[]): any[] {
-  const out: any[] = []
-  for (let i = 0; i < vals.length && i < times.length; i++) {
-    const v = vals[i]
-    if (v == null || !Number.isFinite(Number(v))) continue
-    out.push({ time: times[i], value: Number(v) })
-  }
-  return out
-}
-
-function ensureEmaSeries() {
-  if (!chart || emaSeries.length) return
-  emaSeries = EMA_LEVELS.map((c) =>
-    chart.addSeries(LineSeries, {
-      color: c.color,
-      lineWidth: 1,
-      title: `EMA${c.p}`,
-      lastValueVisible: false,
-      priceLineVisible: false,
-      crosshairMarkerVisible: false,
-    }, 0),
-  )
-}
-
-function removeEmaSeries() {
-  if (!chart) return
-  emaSeries.forEach((s) => chart.removeSeries(s))
-  emaSeries = []
-}
-
-function applyIndicators() {
-  if (!chart || !candleSeries || !lastCloses.length) return
-  if (showEMA.value) {
-    ensureEmaSeries()
-    EMA_LEVELS.forEach((c, i) => {
-      emaSeries[i]?.setData(toLine(lastTimes, emaFinite(lastCloses, c.p)))
-    })
-  }
-}
-
-function onToggleEMA() {
-  showEMA.value = !showEMA.value
-  if (!showEMA.value) removeEmaSeries()
-  else applyIndicators()
-}
-
-async function loadCandles() {
-  if (!selectedSymbol.value || !candleSeries) return
-  // 品种/周期变化时重置缓存走全量；同品种同周期的轮询走增量
-  const key = `${selectedSymbol.value}|${klineBar.value}`
-  const fullLoad = key !== candleKey
-  if (fullLoad) {
-    candleKey = key
-    candleCache = []
-    volumeCache = []
-  }
-  klineLoading.value = fullLoad || !candleCache.length
-  try {
-    // 首次/切换品种拉 200 根建仓；轮询只拉最近 30 根（最后一根在变动 + 可能新收线），请求体积约为原来的 15%
-    const limit = candleCache.length ? 30 : 200
-    const list = await GetBinanceCandleListEnv(props.simulated, selectedSymbol.value, klineBar.value, limit)
-    const bars = []
-    const vols = []
-    for (const c of list || []) {
-      if (!c.ts || c.ts <= 0) continue
-      const time = Math.floor(c.ts / 1000)
-      bars.push({ time, open: c.open, high: c.high, low: c.low, close: c.close })
-      vols.push({
-        time,
-        value: c.volCcy > 0 ? c.volCcy : c.vol,
-        color: c.close >= c.open ? upVolColor.value : downVolColor.value,
-      })
-    }
-    bars.sort((a: any, b: any) => a.time - b.time)
-    if (!bars.length) return
-    if (!candleCache.length) {
-      candleCache = bars
-      volumeCache = vols
-      syncChartPricePrecision(candleCache)
-      candleSeries.setData(bars)
-      volumeSeries.setData(vols)
-      // 默认视图：展示最近 ~120 根，右侧留 8 根空白不贴边（EMA99 预热线也在窗口内）；用户可自由缩放平移
-      chart?.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - 120), to: bars.length - 1 + 8 })
-      lastTimes = bars.map((b: any) => b.time)
-      lastCloses = bars.map((b: any) => b.close)
-      applyIndicators()
-      return
-    }
-    // 合并进缓存，返回值：'none'=无变化跳过重绘；'tail'=只更新/追加了尾部（可增量）；'full'=结构变化需全量
-    const prevLen = candleCache.length
-    const res = mergeCandles(bars, vols)
-    if (res === 'none') return
-    lastTimes = candleCache.map((b) => b.time)
-    lastCloses = candleCache.map((b) => b.close)
-    syncChartPricePrecision(candleCache)
-    if (res === 'tail') {
-      // series.update() 只允许改末根或追加，回放必须从「合并前的最后一根」开始
-      //（覆盖：进行中末根变动 + 其后新收线追加），不打断用户缩放/平移
-      const fromIdx = Math.max(0, prevLen - 1)
-      const count = candleCache.length - fromIdx
-      if (count <= MAX_TAIL_UPDATE_BARS) {
-        for (let i = fromIdx; i < candleCache.length; i++) {
-          candleSeries.update(candleCache[i])
-          volumeSeries.update(volumeCache[i])
-        }
-        return
-      }
-    }
-    candleSeries.setData(candleCache)
-    volumeSeries.setData(volumeCache)
-    applyIndicators()
-  } catch (e) {
-    console.error('loadCandles error:', e)
-  } finally {
-    klineLoading.value = false
-  }
-}
-
-/** 把轮询取回的最近一段 K 线合并进本地缓存（缓存与新数据均按时间升序）。
- * 返回 'none'=无变化 / 'tail'=只动末根或追加（可增量） / 'full'=结构变化需全量重绘 */
-function mergeCandles(bars: any[], vols: any[]): 'none' | 'tail' | 'full' {
-  const lastT = candleCache[candleCache.length - 1].time
-  const firstT = bars[0].time
-  if (firstT > lastT) {
-    // 无重叠（如应用长时间挂起后恢复，轮询窗口整体前移）：追加进缓存后走全量重绘，避免缓存冻结
-    candleCache.push(...bars)
-    volumeCache.push(...vols)
-    return 'full'
-  }
-  let changed = false
-  let tailOnly = true
-  let j = 0
-  // 对齐：跳过缓存中新窗口之前的部分，从重叠区开始逐根比对
-  let i = 0
-  while (i < candleCache.length && candleCache[i].time < firstT) i++
-  while (j < bars.length) {
-    const nb = bars[j]
-    const nv = vols[j]
-    if (i >= candleCache.length) {
-      candleCache.push(nb)
-      volumeCache.push(nv)
-      changed = true
-      i++
-      j++
-      continue
-    }
-    const ob = candleCache[i]
-    if (ob.time === nb.time) {
-      const changedVol = volumeCache[i].value !== nv.value
-      if (ob.open !== nb.open || ob.high !== nb.high || ob.low !== nb.low || ob.close !== nb.close || changedVol) {
-        candleCache[i] = nb
-        volumeCache[i] = nv
-        changed = true
-        // 改写的是历史中间根（非末根）时不能走增量 update()（lightweight-charts 只允许动末根/追加）
-        if (i < candleCache.length - 1) tailOnly = false
-      }
-      i++
-      j++
-      continue
-    }
-    // 时间交叉（缓存该位置的时间与新数据不一致）→ 数据结构异常，保守全量
-    return 'full'
-  }
-  if (!changed) return 'none'
-  return tailOnly ? 'tail' : 'full'
-}
-
-function onBarChange(b: string) {
-  if (klineBar.value === b) return
-  klineBar.value = b
-  loadCandles()
-}
+const {
+  BAR_LEVELS,
+  klineBar,
+  klineLoading,
+  showEMA,
+  initChart,
+  loadCandles,
+  onBarChange,
+  onToggleEMA,
+  applyChartColors,
+  destroyChart,
+} = useBinancePanelChart({
+  chartRef,
+  selectedSymbol,
+  upColorMode,
+  upColor,
+  downColor,
+  getSimulated: () => props.simulated,
+  getDarkTheme: () => props.darkTheme,
+})
 
 // ===== 生命周期 =====
 // ===== 轮询定时器：页签非激活时暂停，激活时恢复，避免模拟盘/实盘两个面板实例同时轮询翻倍请求 =====
@@ -924,13 +735,7 @@ onBeforeUnmount(() => {
   window.removeEventListener(COLORChangeEvent, syncColorMode)
   window.removeEventListener('resize', updateNarrowLayout)
   stopTimers()
-  if (chart) {
-    emaSeries = []
-    chart.remove()
-    chart = null
-    candleSeries = null
-    volumeSeries = null
-  }
+  destroyChart()
 })
 
 // ===== 订单列表分页：默认 10 条，滚动到底部加载更多 =====
@@ -971,129 +776,23 @@ function rowProps(r: any) {
   }
 }
 
-const posColumns = [
-  { title: '合约', key: 'symbol', width: 130, render: (r: any) => r.symbol },
-  {
-    title: '方向', key: 'positionSide', width: 70,
-    render: (r: any) => {
-      // 双向持仓 positionSide 直接 LONG/SHORT；单向持仓（BOTH）按持仓量正负判多空
-      const long = r.positionSide === 'LONG' || (r.positionSide !== 'SHORT' && Number(r.positionAmt) >= 0)
-      return h(NTag, { size: 'tiny', bordered: false, type: long ? (upColorMode.value ? 'error' : 'success') : (upColorMode.value ? 'success' : 'error') },
-        { default: () => (long ? '多' : '空') })
-    },
-  },
-  { title: '数量(币)', key: 'positionAmt', width: 100, render: (r: any) => fmtNum(Math.abs(Number(r.positionAmt)), qtyDigits(r.symbol)) },
-  { title: '开仓均价', key: 'entryPrice', width: 100, render: (r: any) => fmtPx(r.entryPrice) },
-  { title: '标记价格', key: 'markPrice', width: 100, render: (r: any) => fmtPx(r.markPrice) },
-  {
-    title: '未实现盈亏', key: 'unRealizedProfit', width: 120,
-    render: (r: any) => {
-      const v = Number(r.unRealizedProfit)
-      // 保证金口径收益率 = 未实现盈亏 / (名义成本/杠杆)；成本 = |持仓量|×开仓均价
-      const cost = Math.abs(Number(r.positionAmt)) * Number(r.entryPrice)
-      const lever = Number(r.leverage) || 1
-      const ratio = cost > 0 ? (v * Math.max(lever, 1) / cost) * 100 : 0
-      const color = v > 0 ? upColor.value : v < 0 ? downColor.value : undefined
-      return h('span', { style: { color, fontSize: '12px' } }, `${v >= 0 ? '+' : ''}${fmtNum(v, 2)} (${ratio.toFixed(2)}%)`)
-    },
-  },
-  { title: '杠杆', key: 'leverage', width: 60, render: (r: any) => `${Number(r.leverage) || '--'}x` },
-  { title: '保证金模式', key: 'marginType', width: 80, render: (r: any) => (r.marginType === 'cross' ? '全仓' : r.marginType === 'isolated' ? '逐仓' : r.marginType || '--') },
-  { title: '名义价值', key: 'notional', width: 90, render: (r: any) => fmtNum(r.notional, 2) },
-  { title: '强平价', key: 'liquidationPrice', width: 100, render: (r: any) => (Number(r.liquidationPrice) > 0 ? fmtPx(r.liquidationPrice) : '--') },
-  {
-    title: '操作', key: 'op', width: 80,
-    render: (r: any) => h(NButton, {
-      size: 'tiny', type: 'warning', quaternary: true,
-      onClick: () => closePosition(r),
-    }, { default: () => '市价平仓' }),
-  },
-]
-
-const ORDER_STATUS_TEXT: Record<string, string> = {
-  NEW: '待成交',
-  PARTIALLY_FILLED: '部分成交',
-  FILLED: '已成交',
-  CANCELED: '已撤销',
-  REJECTED: '已拒绝',
-  EXPIRED: '已过期',
+const posColumns = createBinancePosColumns({
+  upColorMode,
+  upColor,
+  downColor,
+  qtyDigits,
+  closePosition,
+})
+const orderColumnCtx = {
+  upColor,
+  downColor,
+  qtyDigits,
+  ordFillMap,
+  orderLever,
+  cancelOrder,
 }
-const ORDER_TYPE_TEXT: Record<string, string> = {
-  LIMIT: '限价',
-  MARKET: '市价',
-  STOP_MARKET: '止损市价',
-  TAKE_PROFIT_MARKET: '止盈市价',
-}
-
-/** 订单时间 → MM-DD HH:mm:ss */
-function fmtTime(ms: number) {
-  const n = Number(ms)
-  if (!n) return '--'
-  const d = new Date(n)
-  const p = (x: number) => String(x).padStart(2, '0')
-  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-}
-
-const orderColumns = (history: boolean) => [
-  { title: '合约', key: 'symbol', width: 130, render: (r: any) => r.symbol },
-  // 历史委托在合约后先展示每笔已实现盈亏（扣 USDT 手续费的净额）与收益率（fills 聚合，无明细时显示 --）
-  ...(history
-    ? [
-        {
-          title: '盈亏', key: 'pnl', width: 105,
-          render: (r: any) => {
-            const e = ordFillMap.value.get(String(r.orderId))
-            if (!e || e.notional <= 0) return '--'
-            const net = e.pnl - e.fee
-            return h('span', { style: { color: pnlColor(net), fontWeight: 600 } },
-              `${net >= 0 ? '+' : ''}${net.toFixed(4)}`)
-          },
-        },
-        {
-          title: '收益率', key: 'pnlRate', width: 90,
-          render: (r: any) => {
-            const e = ordFillMap.value.get(String(r.orderId))
-            if (!e || e.notional <= 0) return '--'
-            const net = e.pnl - e.fee
-            // 保证金口径：净盈亏 / (名义价值/杠杆)，杠杆放大收益率
-            const rate = (net * orderLever(r.symbol) / e.notional) * 100
-            return h('span', { style: { color: pnlColor(rate) } },
-              `${rate >= 0 ? '+' : ''}${rate.toFixed(2)}%`)
-          },
-        },
-      ]
-    : []),
-  {
-    title: '方向', key: 'side', width: 70,
-    render: (r: any) => h(NTag, { size: 'tiny', bordered: false, type: String(r.side).toUpperCase() === 'BUY' ? 'error' : 'success' },
-      { default: () => (String(r.side).toUpperCase() === 'BUY' ? '买入' : '卖出') }),
-  },
-  { title: '类型', key: 'type', width: 90, render: (r: any) => ORDER_TYPE_TEXT[String(r.type || '').toUpperCase()] || r.type },
-  { title: '委托价', key: 'price', width: 90, render: (r: any) => (Number(r.price) > 0 ? fmtPx(r.price) : '市价') },
-  { title: '触发价', key: 'stopPrice', width: 90, render: (r: any) => (Number(r.stopPrice) > 0 ? fmtPx(r.stopPrice) : '--') },
-  { title: '数量(币)', key: 'origQty', width: 90, render: (r: any) => fmtNum(r.origQty, qtyDigits(r.symbol)) },
-  { title: '已成交', key: 'executedQty', width: 90, render: (r: any) => fmtNum(r.executedQty, qtyDigits(r.symbol)) },
-  { title: '成交均价', key: 'avgPrice', width: 90, render: (r: any) => (Number(r.avgPrice) > 0 ? fmtPx(r.avgPrice) : '--') },
-  { title: '状态', key: 'status', width: 80, render: (r: any) => ORDER_STATUS_TEXT[String(r.status || '').toUpperCase()] || r.status },
-  {
-    title: '只减仓', key: 'reduceOnly', width: 70,
-    render: (r: any) => (r.reduceOnly
-      ? h(NTag, { size: 'tiny', bordered: false, type: 'warning' }, { default: () => '只减仓' })
-      : '--'),
-  },
-  { title: '订单号', key: 'orderId', width: 110, ellipsis: true, render: (r: any) => String(r.orderId || '') },
-  { title: '时间', key: 'updateTime', width: 110, render: (r: any) => fmtTime(r.updateTime) },
-]
-
-const openOrderColumns = [
-  ...orderColumns(false),
-  {
-    title: '操作', key: 'op', width: 70,
-    render: (r: any) => h(NButton, { size: 'tiny', quaternary: true, type: 'error', onClick: () => cancelOrder(r) },
-      { default: () => '撤单' }),
-  },
-]
-const historyOrderColumns = orderColumns(true)
+const openOrderColumns = createBinanceOpenOrderColumns(orderColumnCtx)
+const historyOrderColumns = createBinanceHistoryOrderColumns(orderColumnCtx)
 </script>
 
 <template>
@@ -1123,7 +822,16 @@ const historyOrderColumns = orderColumns(true)
             </div>
 
             <div class="ticker-line">
-              <span class="last" :class="chg24h >= 0 ? 'up' : 'down'">{{ fmtPx(curTicker?.lastPrice) }}</span>
+              <n-popover v-model:show="quickMenuShow" trigger="click" placement="bottom-start" :show-arrow="false">
+                <template #trigger>
+                  <span class="last last-clickable" :class="chg24h >= 0 ? 'up' : 'down'" title="点击：市价买入 / 市价卖出 / 填入最新价">{{ fmtPx(curTicker?.lastPrice) }}</span>
+                </template>
+                <div class="quick-trade">
+                  <button type="button" class="qt-btn" :style="{ color: upColor, borderColor: upColor }" @click="quickMarketOrder('buy')">市价买入</button>
+                  <button type="button" class="qt-btn" :style="{ color: downColor, borderColor: downColor }" @click="quickMarketOrder('sell')">市价卖出</button>
+                  <button type="button" class="qt-btn" @click="fillLatestPrice">填入限价</button>
+                </div>
+              </n-popover>
               <span class="chg" :class="chg24h >= 0 ? 'up' : 'down'">{{ chg24h >= 0 ? '+' : '' }}{{ chg24h.toFixed(2) }}%</span>
             </div>
             <div class="ticker-sub">
@@ -1165,7 +873,7 @@ const historyOrderColumns = orderColumns(true)
                 style="width: 100%;"
               >
                 <template #suffix>
-                  <n-button text size="tiny" @click="form.px = curTicker?.lastPrice || ''">最新</n-button>
+                  <n-button text size="tiny" @click.stop="fillLatestPrice" @mousedown.stop>最新</n-button>
                 </template>
               </n-input-number>
             </div>
@@ -1197,8 +905,9 @@ const historyOrderColumns = orderColumns(true)
                 size="small"
                 :step="stepSize"
                 :min="0"
-                placeholder="下单数量（基础币）"
+                :placeholder="szPlaceholder"
                 style="width: 100%;"
+                @update:value="onSzManualInput"
               />
               <span v-if="specHint" class="spec-hint">{{ specHint }}</span>
             </div>
@@ -1286,7 +995,16 @@ const historyOrderColumns = orderColumns(true)
               <div class="kline-toolbar">
                 <div class="kline-symbol">
                   <span class="sym-name">{{ selectedSymbol }}</span>
-                  <span v-if="lastPrice" class="sym-last" :style="{ color: chg24h >= 0 ? upColor : downColor }">{{ fmtPx(lastPrice) }}</span>
+                  <n-popover v-if="lastPrice" v-model:show="quickMenuKlineShow" trigger="click" placement="bottom-start" :show-arrow="false">
+                    <template #trigger>
+                      <span class="sym-last sym-last-clickable" :style="{ color: chg24h >= 0 ? upColor : downColor }" title="点击：市价买入 / 市价卖出 / 填入最新价">{{ fmtPx(lastPrice) }}</span>
+                    </template>
+                    <div class="quick-trade">
+                      <button type="button" class="qt-btn" :style="{ color: upColor, borderColor: upColor }" @click="quickMarketOrder('buy')">市价买入</button>
+                      <button type="button" class="qt-btn" :style="{ color: downColor, borderColor: downColor }" @click="quickMarketOrder('sell')">市价卖出</button>
+                      <button type="button" class="qt-btn" @click="fillLatestPrice">填入限价</button>
+                    </div>
+                  </n-popover>
                   <span class="sym-chg" :style="{ color: chg24h >= 0 ? upColor : downColor }">{{ chg24h >= 0 ? '+' : '' }}{{ chg24h.toFixed(2) }}%</span>
                 </div>
                 <div class="bar-levels">
@@ -1366,525 +1084,4 @@ const historyOrderColumns = orderColumns(true)
   </div>
 </template>
 
-<style scoped>
-.binance-trade-panel {
-  height: 100%;
-  min-height: 0;
-  box-sizing: border-box;
-  overflow: hidden;
-  padding: 4px 2px;
-  /* 涨跌语义色：默认红涨绿跌（A股习惯）；.color-intl 反转为绿涨红跌（跟随账户栏颜色习惯开关） */
-  --up-c: #d03050;
-  --down-c: #18a058;
-}
-
-.binance-trade-panel.color-intl {
-  --up-c: #18a058;
-  --down-c: #d03050;
-}
-
-.panel-inner {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.binance-trade-panel :deep(.n-spin-container),
-.binance-trade-panel :deep(.n-spin-content) {
-  height: 100%;
-  min-height: 0;
-}
-
-/* 面板顶部环境说明：模拟盘=测试网提示（蓝），实盘=真实资金警示（红） */
-.env-note {
-  flex-shrink: 0;
-  margin: 0 2px 6px;
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.env-note.sim {
-  color: #2080f0;
-  border: 1px dashed rgba(32, 128, 240, 0.4);
-}
-
-.env-note.live {
-  color: #e05252;
-  border: 1px dashed rgba(224, 82, 82, 0.5);
-}
-
-.trade-layout {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  gap: 12px;
-  align-items: stretch;
-}
-
-.order-card {
-  width: 300px;
-  height: 100%;
-  min-height: 0;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding-right: 2px;
-  box-sizing: border-box;
-  scrollbar-width: none;
-}
-.order-card::-webkit-scrollbar {
-  display: none;
-}
-
-.row {
-  display: flex;
-  gap: 8px;
-}
-
-.ticker-line {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.ticker-line .last {
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.ticker-line .chg {
-  font-size: 13px;
-}
-
-.up {
-  color: var(--up-c);
-}
-
-.down {
-  color: var(--down-c);
-}
-
-.ticker-sub {
-  display: flex;
-  gap: 10px;
-  font-size: 11px;
-  opacity: 0.75;
-}
-
-.avail-line {
-  display: flex;
-  gap: 6px;
-  font-size: 12px;
-  opacity: 0.9;
-}
-
-.side-btns {
-  display: flex;
-  gap: 8px;
-}
-
-.side-btn {
-  flex: 1;
-  padding: 8px 0;
-  border-radius: 4px;
-  border: 1px solid transparent;
-  cursor: pointer;
-  font-size: 13px;
-  background: transparent;
-  opacity: 0.55;
-}
-
-.side-btn.buy {
-  border-color: var(--up-c);
-  color: var(--up-c);
-}
-
-.side-btn.sell {
-  border-color: var(--down-c);
-  color: var(--down-c);
-}
-
-.side-btn.buy.active {
-  background: var(--up-c);
-  color: #fff;
-  opacity: 1;
-}
-
-.side-btn.sell.active {
-  background: var(--down-c);
-  color: #fff;
-  opacity: 1;
-}
-
-.type-tabs {
-  display: flex;
-  gap: 14px;
-  font-size: 13px;
-  align-items: center;
-}
-
-.type-tabs span {
-  cursor: pointer;
-  opacity: 0.6;
-  padding-bottom: 2px;
-}
-
-.type-tabs span.active {
-  opacity: 1;
-  font-weight: 600;
-  border-bottom: 2px solid #18a058;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.field .label {
-  font-size: 12px;
-  opacity: 0.7;
-}
-
-/* 合约规格提示（步进/最小下单量/最小名义价值） */
-.spec-hint {
-  font-size: 10px;
-  opacity: 0.55;
-  line-height: 1.4;
-}
-
-/* 双向持仓账户的仓位方向按钮 */
-.pos-side-btns {
-  display: flex;
-  gap: 4px;
-}
-
-/* 仓位快捷档位/仓位方向按钮 */
-.pct-quick {
-  display: flex;
-  gap: 4px;
-  margin: 4px 0 2px;
-}
-
-.pct-btn {
-  flex: 1;
-  padding: 2px 0;
-  font-size: 11px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.pct-btn:hover {
-  border-color: #18a058;
-  color: #18a058;
-}
-
-.pct-btn.active {
-  background: #18a058;
-  border-color: #18a058;
-  color: #fff;
-}
-
-.est-line {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  opacity: 0.8;
-}
-
-.tpsl {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.tpsl-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.submit-btn {
-  padding: 10px 0;
-  border: none;
-  border-radius: 4px;
-  color: #fff;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.submit-btn.buy {
-  background: var(--up-c);
-}
-
-.submit-btn.sell {
-  background: var(--down-c);
-}
-
-.submit-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-/* 实盘环境警示（真实资金） */
-.live-warn {
-  font-size: 11px;
-  color: #e05252;
-  line-height: 1.5;
-  text-align: center;
-}
-
-.right-area {
-  flex: 1;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow: hidden;
-}
-
-.account-bar {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  font-size: 13px;
-  flex-shrink: 0;
-}
-
-.refresh-ctrl {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 12px;
-  color: #888;
-}
-
-/* 已实现盈亏统计条 */
-.trade-stats {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  font-size: 12px;
-  padding: 5px 10px;
-  border: 1px solid rgba(128, 128, 128, 0.25);
-  border-radius: 6px;
-  flex-shrink: 0;
-}
-
-.trade-stats b {
-  font-weight: 600;
-}
-
-.trade-stats .wl {
-  font-style: normal;
-  opacity: 0.65;
-  margin-left: 4px;
-}
-
-.trade-stats .hint {
-  font-style: normal;
-  opacity: 0.55;
-  margin-left: auto;
-  font-size: 11px;
-}
-
-.trade-stats .hint + .hint {
-  margin-left: 0;
-}
-
-/* ===== K 线图区（与 OKX 交易面板同款样式） ===== */
-.kline-symbol {
-  display: inline-flex;
-  gap: 8px;
-  align-items: baseline;
-  margin-right: 4px;
-  min-width: 0;
-}
-
-.kline-symbol .sym-name {
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.kline-symbol .sym-last {
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.kline-symbol .sym-chg {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.kline-block {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 0 0 70%;
-  min-height: 240px;
-}
-
-.kline-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap; /* 窄窗口下品种行情与周期按钮换行显示，避免挤压溢出 */
-}
-
-.bar-levels {
-  display: flex;
-  gap: 2px;
-  flex-wrap: wrap;
-}
-
-.bar-btn {
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: 3px;
-  opacity: 0.65;
-  color: inherit;
-}
-
-.bar-btn.active {
-  background: #18a058;
-  color: #fff;
-  opacity: 1;
-}
-
-.ind-levels {
-  display: flex;
-  gap: 2px;
-  margin-left: auto;
-}
-
-.ind-btn.ema.active {
-  background: #f59e0b;
-  color: #fff;
-  opacity: 1;
-}
-
-.kline-chart {
-  width: 100%;
-  flex: 1;
-  min-height: 0;
-}
-
-/* K 线区与订单区之间的拖拽分割手柄 */
-.split-handle {
-  flex: 0 0 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: row-resize;
-  margin: -2px 0;
-}
-
-.split-handle .grip {
-  width: 42px;
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(128, 128, 128, 0.35);
-  transition: background 0.15s;
-}
-
-.split-handle:hover .grip,
-.split-handle:active .grip {
-  background: #18a058;
-}
-
-.trade-tabs {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.trade-tabs :deep(.n-tabs-pane-wrapper) {
-  flex: 1;
-  min-height: 0;
-}
-
-.trade-tabs :deep(.n-tab-pane) {
-  height: 100%;
-  padding: 8px 0 4px;
-}
-
-.orders-scroll {
-  height: 100%;
-  overflow: auto;
-}
-
-.load-hint {
-  text-align: center;
-  font-size: 11px;
-  opacity: 0.55;
-  padding: 6px 0 2px;
-}
-
-.trade-tabs :deep(.n-data-table-th) {
-  font-size: 12px;
-}
-
-.trade-tabs :deep(.n-data-table-td) {
-  font-size: 12px;
-}
-
-@media (max-width: 900px) {
-  .binance-trade-panel {
-    overflow-y: auto;
-  }
-
-  .panel-inner {
-    height: auto;
-  }
-
-  .trade-layout {
-    flex-direction: column;
-  }
-
-  .order-card {
-    width: 100%;
-    height: auto;
-    overflow: visible;
-  }
-
-  .right-area {
-    height: auto;
-  }
-
-  .kline-block {
-    flex: none;
-  }
-
-  .kline-chart {
-    flex: none;
-    height: 320px;
-  }
-
-  .trade-tabs {
-    flex: none;
-  }
-
-  .orders-scroll {
-    max-height: 420px;
-  }
-}
-</style>
+<style scoped src="./binance/binance-trading-panel.css"></style>

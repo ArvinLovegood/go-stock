@@ -1,6 +1,5 @@
 <script setup>
-import { GetStockEastMoneyKLine, GetStockEastMoneyKLinePage, GetStockKLineWithFallback, GetStockKLinePageWithFallback, GetStockOrderFlow, GetStockOrderFlowPriceDist, Follow, UnFollow, GetFollowList, GetGroupList, AddStockGroup, AddGroup } from '../../wailsjs/go/main/StockService'
-import { EventsEmit } from '../../wailsjs/runtime'
+import { GetStockEastMoneyKLine, GetStockEastMoneyKLinePage, GetStockKLineWithFallback, GetStockKLinePageWithFallback, GetFollowList } from '../../wailsjs/go/main/StockService'
 import {
   CandlestickSeries,
   createChart,
@@ -10,29 +9,33 @@ import {
   LineStyle,
   MismatchDirection,
 } from 'lightweight-charts'
-import { NAlert, NButton, NDropdown, NDrawer, NDrawerContent, NFlex, NInput, NModal, NSelect, NSpin, NTag, NText, NTooltip, useMessage } from 'naive-ui'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import {
-  smaValues, emaFinite, emaLeadingNull, weightedMaValues, bollingerBands, obvValues,
-  macdBundle, kdjBundle, rsiBundle, atrValues, vwapValues, mfiValues, kamaValues,
-  keltnerChannelValues, supertrendValues, ichimokuValues, cciValues, ttmSqueezeValues,
-  sarValues, donchianChannelValues, adxValues, williamsRValues, stochRsiValues,
-  cmfValues, aroonValues, cmoValues, forceIndexValues, pivotPointsValues, demaValues,
-  zigzagValues, satsValues, alligatorValues, aoValues, hullMaValues, adValues,
-  trixValues, rocValues, fractalValues, chopValues, elderRayValues, chaikinOscValues,
-  vwapBandsValues, massIndexValues, ulcerIndexValues, coppockValues, temaValues, smiValues, smcValues,
-  trixSlopeValues, temaSlopeValues, temaSlopeBundle,
-  tdSequentialValues, bbiValues, limitPriceLines, weisWaveValues, divergenceValues, limitBandEvidence,
-  buySellPointsValues, temaTurnPointsValues,
-  biasValues, candlePatternsValues, rsValues,
-} from './kline/calc'
+import { NButton, NFlex, NInput, NModal, NText, useMessage } from 'naive-ui'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { bbiValues, limitPriceLines, limitBandEvidence } from './kline/calc'
 import { makeToggle } from './kline/indicators/toggle'
 import KlineIndicatorSidebar from './kline/KlineIndicatorSidebar.vue'
+import KlineSignalSummary from './kline/KlineSignalSummary.vue'
+import KlineOrderFlowBar from './kline/KlineOrderFlowBar.vue'
+import KlineOrderFlowHeatmap from './kline/KlineOrderFlowHeatmap.vue'
+import KlineAiDrawer from './kline/KlineAiDrawer.vue'
+import KlineToolbar from './kline/KlineToolbar.vue'
+import KlineCrosshairStrip from './kline/KlineCrosshairStrip.vue'
+import KlineChipPanel from './kline/KlineChipPanel.vue'
+import { useKlineFollow } from './kline/useKlineFollow'
+import { useKlineOrderFlow } from './kline/useKlineOrderFlow'
+import { useKlineBoards } from './kline/useKlineBoards'
+import { useKlineIndicatorSettings } from './kline/useKlineIndicatorSettings'
+import { useKlineChipPanel } from './kline/useKlineChipPanel'
+import { useKlineRsBenchmark } from './kline/useKlineRsBenchmark'
+import { buildKlineAiPrompt } from './kline/klineAiPrompt'
+import { toEastMoneyCode } from './kline/codeConvert'
+import { evaluateIndicatorSignals } from './kline/indicatorSignals'
+import { isBarForming } from './kline/closedBars'
 import { useKlinePrimitives } from './kline/useKlinePrimitives'
 import { useKlineDrawing } from './kline/useKlineDrawing'
 import { useLongPositionDrag } from './kline/useLongPositionDrag'
 import { useKlineIndicators } from './kline/useKlineIndicators'
-import { reversalSignals } from './kline/reversal'
+import { useKlineCryptoDerivatives } from './kline/useKlineCryptoDerivatives'
 import { parseNumStr, formatPrice2, formatVolumeCn, formatAmountCn, formatPctField, formatSigned2, priceDecimalsFor } from './kline/format'
 import { createMeasurePrimitive } from './kline/measurePrimitive'
 import { createWavePrimitive } from './kline/wavePrimitive'
@@ -41,9 +44,9 @@ import { createTDSequentialPrimitive } from './kline/tdSequentialPrimitive'
 import { createDivergencePrimitive } from './kline/divergencePrimitive'
 import { createBuySellPrimitive } from './kline/buySellPrimitive'
 import { createTemaTurnPrimitive } from './kline/temaTurnPrimitive'
-import { createMassZonePrimitive, massAdaptiveThresholds } from './kline/massZonePrimitive'
+import { createMassZonePrimitive } from './kline/massZonePrimitive'
 import { createSmiZonePrimitive } from './kline/smiZonePrimitive'
-import { createDrawingHost, DRAWING_TOOLS } from './kline/drawingManagerHost'
+import { createDrawingHost } from './kline/drawingManagerHost'
 import { extractOHLCV } from './kline/bars'
 import { resolveStockName } from './kline/stockName'
 import {
@@ -64,7 +67,7 @@ import {
   CLR_RISE, CLR_FALL, DAILY_LIKE_KLT, CN_TZ,
   HISTORY_PAGE_SIZE, BARS_BEFORE_LOAD_MORE, DEFAULT_VISIBLE_BARS,
   DEFAULT_RIGHT_LOGICAL_GAP, SHOW_CHIP_TOOLBAR_BUTTON, INTERVALS,
-  ADJUST_OPTIONS, DEFAULT_ADJUST, BUY_SELL_SCORE_OPTIONS,
+  DEFAULT_ADJUST, BUY_SELL_SCORE_OPTIONS,
 } from './kline/constants'
 
 const props = defineProps({
@@ -160,62 +163,20 @@ const adjustFlagForRequest = computed(() => {
   return DAILY_LIKE_KLT.has(activeKlt.value) ? activeAdjust.value : ''
 })
 
-// ===== 关注功能（参考 stock.vue） =====
 const message = useMessage()
-/** 当前股票是否已关注 */
-const isFollowed = ref(false)
-/** 关注操作进行中 */
-const followLoading = ref(false)
-/** 分组列表 */
-const followGroupList = ref([])
-/** 新建分组弹窗 */
-const addGroupShow = ref(false)
-const addGroupName = ref('')
-/** 新建分组后待关注的股票内部代码（null 表示非关注流程打开的弹窗） */
-const pendingFollowCode = ref(null)
-/** 关注下拉选项：默认（不分组）+ 各分组 + 新建分组 */
-const followGroupOptions = computed(() => {
-  const opts = [{ label: '默认（不分组）', key: 0 }]
-  followGroupList.value.forEach(g => opts.push({ label: g.name, key: g.ID }))
-  opts.push({ type: 'divider', key: 'divider' })
-  opts.push({ label: '新建分组', key: 'new' })
-  return opts
-})
-
-/** 东方财富格式代码转应用内部代码（如 000001.SZ → sh000001），与 stock.vue 一致 */
-function fromEastMoneyCode(emCode) {
-  if (!emCode) return ''
-  const c = String(emCode).trim().toUpperCase()
-  if (c.endsWith('.SH')) return 'sh' + c.slice(0, -3)
-  if (c.endsWith('.SZ')) return 'sz' + c.slice(0, -3)
-  if (c.endsWith('.BJ')) return 'bj' + c.slice(0, -3)
-  if (c.endsWith('.HK')) return 'hk' + c.slice(0, -3).toLowerCase()
-  if (c.endsWith('.US')) return 'us' + c.slice(0, -3).toLowerCase()
-  return c.toLowerCase()
-}
-
-/** 应用内部代码转东方财富格式（如 sh000001 → 000001.SH、gb_aapl → AAPL.US），用于 props.code 为空时从自选列表取票 */
-function toEastMoneyCode(internalCode) {
-  if (!internalCode) return ''
-  const c = String(internalCode).trim()
-  if (c.startsWith('sh')) return c.slice(2) + '.SH'
-  if (c.startsWith('sz')) return c.slice(2) + '.SZ'
-  if (c.startsWith('bj')) return c.slice(2) + '.BJ'
-  if (c.startsWith('hk')) return c.slice(2) + '.HK'
-  if (c.startsWith('gb_')) return c.slice(3).toUpperCase() + '.US'
-  if (c.startsWith('us')) return c.slice(2).toUpperCase() + '.US'
-  if (c.startsWith('bn:')) return c.toUpperCase() // 币安合约代码原样
-  return c
-}
+const {
+  isFollowed,
+  followLoading,
+  followGroupOptions,
+  addGroupShow,
+  addGroupName,
+  refreshFollowStatus,
+  handleFollowSelect,
+  saveAddGroup,
+  unfollowStock,
+} = useKlineFollow({ getCode: () => effectiveCode(), message })
 
 // ===== 快捷指数切换：一键切到常用大盘指数，再点一次回到原标的 =====
-const QUICK_INDEXES = [
-  { key: 'sh000001', code: '000001.SH', label: '上证指数' },
-  { key: 'sz399006', code: '399006.SZ', label: '创业板指' },
-  { key: 'sh000680', code: '000680.SH', label: '科创综指' },
-  { key: 'sh000688', code: '000688.SH', label: '科创50' },
-  { key: 'bj899050', code: '899050.BJ', label: '北证50' },
-]
 /** 切换/取消快捷指数：保持当前周期不变，重载数据并重启轮询 */
 async function onQuickIndexSelect(item) {
   if (boardViewCode.value) {
@@ -258,67 +219,12 @@ async function maybeResolveStockName() {
 /** 工具栏展示名/代码：跟随当前生效标的（快捷指数覆盖时显示指数名） */
 const displayCode = computed(() => effectiveCode())
 const displayName = computed(() => effectiveName())
-// ===== 板块/概念 tag（通达信 MAC 所属板块接口：名称与涨跌幅一体，仅 A 股） =====
-import { GetTdxSymbolBelongBoard } from '../../wailsjs/go/main/StockService'
-import { GetAiConfigs } from '../../wailsjs/go/main/AgentService'
-import { SaveImage, SaveNewsAIMarkdown, ShareText } from '../../wailsjs/go/main/SystemService'
-import { shareToDanmuChat, isShareInFlight } from '../utils/danmuShare'
-import { klineAiStore, startKlineAiTask, abortKlineAiTask, ensureKlineAiStreamListener, getActiveKlineAiTask, createFollowUpBlock, persistKlineAiPrefs } from './kline/aiAnalysisStore'
-import { AsyncMdPreview } from '../utils/mdEditorAsync'
-const boardQuotesRef = ref([])
-/** 仅 A 股请求所属板块（000721.SZ / sh000001 / 600519 等格式） */
-const isAshareCode = (code) => /^(SH|SZ|BJ)?\d{6}(\.(SH|SZ|BJ))?$/.test(String(code || '').toUpperCase())
-// MAC 返回的 BoardType 为数字代码文本，实测口径：12=行业、4=概念、5=风格、3=地区
-const boardIndustries = computed(() => boardQuotesRef.value.filter((it) => it.boardType === '12' || /HY|行业/i.test(String(it.boardType || ''))))
-const boardConcepts = computed(() => boardQuotesRef.value.filter((it) => it.boardType === '4' || /GN|概念/i.test(String(it.boardType || ''))))
-const displayIndustry = computed(() => boardIndustries.value[0]?.boardName || '')
-const displayConcepts = computed(() => boardConcepts.value.slice(0, 4).map((it) => it.boardName))
-const extraConceptCount = computed(() => Math.max(0, boardConcepts.value.length - 4))
-const allConceptsText = computed(() => boardConcepts.value.map((it) => it.boardName).join('、'))
-function pctFor(name) {
-  const it = boardQuotesRef.value.find((x) => x.boardName === name)
-  if (!it || !it.preClose) return undefined
-  return (it.price - it.preClose) / it.preClose * 100
-}
-const pctTextFor = (name) => {
-  const p = pctFor(name)
-  return p === undefined ? '' : ` ${p > 0 ? '+' : ''}${p.toFixed(2)}%`
-}
-const tagTypeFor = (name) => {
-  const p = pctFor(name)
-  if (p === undefined) return 'default'
-  return p > 0 ? 'error' : p < 0 ? 'success' : 'default'
-}
-async function loadBoardQuotes() {
-  // 板块K线视图下保留个股的板块 tag（可继续切换其它板块或点关闭返回）
-  if (boardViewCode.value) return
-  const code = displayCode.value
-  if (!code || !isAshareCode(code)) {
-    boardQuotesRef.value = []
-    return
-  }
-  try {
-    const list = await GetTdxSymbolBelongBoard(code)
-    boardQuotesRef.value = Array.isArray(list) ? list : []
-  } catch { /* 涨幅获取失败静默，tag 只显示名称 */ boardQuotesRef.value = [] }
-}
-watch(displayCode, (code) => { if (code) loadBoardQuotes() })
-// ===== 板块K线视图：点击板块/概念 tag 切换查看该板块指数 K 线（通达信 880/881 板块代码，走 MAC 数据源） =====
-/** 点击板块/概念 tag：切入该板块 K 线；再次点击当前板块 tag 返回个股 */
-function onBoardTagClick(boardName) {
-  const item = boardQuotesRef.value.find((x) => x.boardName === boardName)
-  if (!item?.boardCode) return
-  const code = `${item.boardCode}.SH` // 通达信 880/881 板块指数挂在沪市
-  if (boardViewCode.value === code) {
-    exitBoardView()
-    return
-  }
+function enterBoardView(code, name) {
   boardViewCode.value = code
-  boardViewName.value = boardName
+  boardViewName.value = name
   loadData()
   setupPoll()
 }
-/** 退出板块K线视图，回到个股 */
 function exitBoardView() {
   if (!boardViewCode.value) return
   boardViewCode.value = ''
@@ -326,6 +232,22 @@ function exitBoardView() {
   loadData()
   setupPoll()
 }
+const {
+  displayIndustry,
+  displayConcepts,
+  extraConceptCount,
+  allConceptsText,
+  pctFor,
+  pctTextFor,
+  tagTypeFor,
+  loadBoardQuotes,
+  onBoardTagClick,
+} = useKlineBoards({
+  getDisplayCode: () => displayCode.value,
+  getBoardViewCode: () => boardViewCode.value,
+  enterBoardView,
+  exitBoardView,
+})
 async function resolveFirstFollowedStock() {
   if (resolvingDefault) return true
   resolvingDefault = true
@@ -352,709 +274,26 @@ async function resolveFirstFollowedStock() {
   }
 }
 
-/** 刷新当前股票的关注状态 */
-async function refreshFollowStatus() {
-  const code = effectiveCode()
-  if (!code) {
-    isFollowed.value = false
-    return
-  }
-  const internalCode = fromEastMoneyCode(code)
-  try {
-    const [list, groups] = await Promise.all([GetFollowList(0), GetGroupList()])
-    followGroupList.value = groups || []
-    const followed = (list || []).some(item => {
-      // followList 中 StockCode 为内部格式（如 sh000001、gb_aapl）
-      if (item.StockCode === internalCode) return true
-      // 美股 gb_ 前缀兼容：usAAPL → gb_aapl
-      if (internalCode.startsWith('us') && item.StockCode === 'gb_' + internalCode.slice(2).toLowerCase()) return true
-      return false
-    })
-    isFollowed.value = followed
-  } catch (e) {
-    // 静默失败，不阻断 K 线图渲染
-    isFollowed.value = false
-  }
-}
+const aiDrawerRef = ref(null)
 
-/** 下拉选择分组后关注；key='new' 时打开新建分组弹窗 */
-function handleFollowSelect(key) {
-  if (key === 'new') {
-    const code = effectiveCode()
-    if (!code) {
-      message.error('请输入有效股票代码')
-      return
-    }
-    pendingFollowCode.value = fromEastMoneyCode(code)
-    addGroupName.value = ''
-    addGroupShow.value = true
-    return
-  }
-  doFollowStock(Number(key))
-}
-
-/** 新建分组并关注当前股票 */
-function saveAddGroup() {
-  const name = addGroupName.value.trim()
-  if (!name) {
-    message.warning('请输入分组名称')
-    return
-  }
-  AddGroup({ name, sort: 1 }).then(result => {
-    message.info(result)
-    addGroupShow.value = false
-    GetGroupList().then(gList => {
-      followGroupList.value = gList || []
-      EventsEmit('groupListChanged')
-      // 创建成功后执行关注+加分组
-      if (pendingFollowCode.value) {
-        const created = (gList || []).find(g => g.name === name)
-        pendingFollowCode.value = null
-        if (created) {
-          doFollowStock(created.ID)
-        }
-      }
-    })
-  }).catch(err => message.error('新建分组失败: ' + (err?.message || err)))
-}
-
-/** 关注并加入分组（groupId=0 表示不分组） */
-function doFollowStock(groupId) {
-  const code = effectiveCode()
-  if (!code) {
-    message.error('请输入有效股票代码')
-    return
-  }
-  if (followLoading.value) return
-  followLoading.value = true
-  const internalCode = fromEastMoneyCode(code)
-  Follow(internalCode).then(result => {
-    if (result === '关注成功') {
-      isFollowed.value = true
-      const groupName = followGroupList.value.find(g => g.ID === groupId)?.name || ''
-      message.success(groupId > 0 ? `已关注，并加入分组「${groupName}」` : '关注成功')
-      // 加入分组
-      if (groupId > 0) {
-        // Follow 后美股 code 被归一化为 gb_ 格式，AddStockGroup 需用同格式
-        let groupCode = internalCode
-        if (internalCode.startsWith('us')) {
-          groupCode = 'gb_' + internalCode.slice(2).toLowerCase()
-        }
-        AddStockGroup(groupId, groupCode).then(() => {
-          GetGroupList().then(gList => { followGroupList.value = gList || [] })
-        }).catch(err => message.error('加入分组失败: ' + (err?.message || err)))
-      }
-    } else {
-      message.error(result)
-    }
-  }).catch(err => message.error('关注失败: ' + (err?.message || err))).finally(() => {
-    followLoading.value = false
-  })
-}
-
-/** 取消关注 */
-function unfollowStock() {
-  const code = effectiveCode()
-  if (!code || followLoading.value) return
-  followLoading.value = true
-  const internalCode = fromEastMoneyCode(code)
-  UnFollow(internalCode).then(result => {
-    message.success(result)
-    isFollowed.value = false
-  }).catch(err => message.error('取消关注失败: ' + (err?.message || err))).finally(() => {
-    followLoading.value = false
-  })
-}
-
-// ===== AI 分析：把当前标的的行情/K线/板块快照交给 AI，判断位置与操作建议 =====
-// 状态存放在模块级 klineAiStore（见 ./kline/aiAnalysisStore.js）：
-// 多任务并行——每个分析任务独立存放在 store.tasks，关闭抽屉/切换页面/切换标的不影响后台任务；
-// 面板通过 store.activeTaskId 在任务间切换查看。这里用 computed 桥接成本组件模板使用的名字。
-const aiState = klineAiStore
-const aiPanelShow = computed({
-  get: () => aiState.show,
-  set: v => { aiState.show = v },
-})
-/** 面板正在查看的任务 */
-const aiActiveTask = computed(() => getActiveKlineAiTask())
-/** 面板查看的任务与当前标的是否不同 */
-const aiTaskMismatch = computed(() => {
-  const t = aiActiveTask.value
-  return !!(t && t.code && t.code !== effectiveCode())
-})
-/** 面板是否有可展示的任务 */
-const aiPanelActive = computed(() => !!aiActiveTask.value)
-/** 面板绑定当前任务的状态/输出 */
-const aiLoading = computed(() => !!aiActiveTask.value?.loading)
-const aiResult = computed(() => aiActiveTask.value?.result || '')
-const aiStatus = computed(() => aiActiveTask.value?.status || '')
-/** 任务切换下拉选项 */
-const aiTaskOptions = computed(() => aiState.tasks.map(t => ({
-  label: `${t.name || t.code}${t.loading ? '（分析中）' : t.status === '已中止' ? '（已中止）' : ''}`,
-  value: t.id,
-})))
-const aiActiveTaskId = computed({
-  get: () => aiState.activeTaskId,
-  set: v => { aiState.activeTaskId = v },
-})
-const aiConfigs = computed(() => aiState.configs)
-const aiConfigId = computed({
-  get: () => aiState.configId,
-  set: v => { aiState.configId = v },
-})
-const aiConfigOptions = computed(() => aiConfigs.value.map(c => ({ label: c.name, value: c.ID })))
-const aiMode = computed({
-  get: () => aiState.mode,
-  set: v => { aiState.mode = v },
-})
-// 记住用户上次选择的模型/模式：变更即持久化，下次打开面板自动恢复
-// 注意：必须在 aiConfigId/aiMode 声明之后——watch 的 sources 数组注册时立即求值，声明在前会触发 TDZ ReferenceError
-watch([aiConfigId, aiMode], () => persistKlineAiPrefs())
-const aiModeOptions = [
-  // 图标与 AI 助手模式选择保持同款风格（⚡快速 🔬DeepAgents）
-  { label: '⚡ 快速总结（不查数据）', value: 'summary' },
-  { label: '🔧 带工具（可查实时数据）', value: 'tools' },
-  { label: '💡 带工具+深度思考', value: 'deep' },
-  { label: '🔬 DeepAgent（深度智能体）', value: 'deepagent' },
-]
-/** 抽屉宽度与 AI 助手抽屉一致：78vw，最大 1100px */
-const aiDrawerWidth = computed(() => Math.round(Math.min(window.innerWidth * 0.78, 1100)))
-
-const AI_ANALYSIS_PROMPT = `请基于我提供的数据快照，以资深A股操盘手的视角分析该标的，重点回答：
-1. **位置研判**：当前价格处于什么位置（阶段高位/中继/低位），前期涨幅是否已充分调整、是否调整到位？结合均线系统、支撑压力位、量价关系和筹码结构说明依据。
-2. **买入判断**：当前位置是否适合买入？给出明确结论（可买/观望/不可买）与理由，如果可买，给出理想的介入价格区间和触发条件。
-3. **操作建议**：具体的操作计划——建议仓位比例、止损价位与止损逻辑、止盈目标区间、加仓/减仓的触发条件。
-4. **风险提示**：主要风险点与证伪信号。
-
-要求：
-- 结论必须明确、可执行，不要模棱两可；数据不足的部分如实说明，不要编造。
-- 直接输出 Markdown；最后一行注明「以上分析由 AI 生成，仅供参考，不构成投资建议」。`
-
-/** 打开分析面板：不自动发起分析，先加载模型配置供选择 */
-function openAiPanel() {
-  aiPanelShow.value = true
-  ensureKlineAiStreamListener()
-  forceAiDrawerOnTop()
-  if (!aiConfigs.value.length) {
-    GetAiConfigs().then(list => {
-      aiState.configs = list || []
-      // 恢复上次选择的模型（localStorage）；已选模型不在列表中（配置被删）时回退到第一个
-      const ids = aiState.configs.map(c => c.ID)
-      if (!aiConfigId.value || !ids.includes(aiConfigId.value)) {
-        aiConfigId.value = aiState.configs[0]?.ID || 0
-      }
-    }).catch(() => {})
-  }
-}
-
-/**
- * 兜底强制置顶：本组件可能嵌在 AI 助手的 K线弹窗（NModal z-index=10010）内，
- * 实测此时抽屉容器仍可能被压在弹窗之下（naive-ui 容器分层在嵌套 teleport 场景不可靠）。
- * 打开抽屉后直接在 DOM 上找到本抽屉容器强制 z-index=10060（以模式选择器的标记类定位），
- * 多次重试覆盖 LazyTeleport 挂载与过渡动画的时序；无论容器落在 body 还是弹窗内都有效。
- */
-/** 全量层级快照：body 下所有浮层容器的 z-index，用于定位盖住抽屉/菜单的元素 */
-function logBodyLayers(tag) {
-  const snapshot = Array.from(document.body.children)
-    .map(el => {
-      const cls = String(el.className || '').split(' ')[0] || el.tagName
-      return `${cls}:${el.style.zIndex || getComputedStyle(el).zIndex}`
-    })
-    .join(' | ')
-  console.warn(`[kline-ai] body layers (${tag}):`, snapshot)
-}
-
-function forceAiDrawerOnTop() {
-  const apply = () => {
-    document.querySelectorAll('.n-drawer-container').forEach(el => {
-      if (!el.querySelector('.lw-ai-mode-select')) return
-      const current = el.style.zIndex || getComputedStyle(el).zIndex
-      if (current !== '10060') {
-        console.warn('[kline-ai] force drawer container z-index:', current, '-> 10060, parent=', el.parentElement?.className || el.parentElement?.tagName)
-        el.style.zIndex = '10060'
-      }
-      logBodyLayers('drawer open')
-    })
-  }
-  nextTick(apply)
-  setTimeout(apply, 100)
-  setTimeout(apply, 400)
-}
-
-// 抽屉显隐日志：区分"抽屉被关闭"与"抽屉被遮挡"两种现象
-watch(aiPanelShow, v => console.warn('[kline-ai] drawer show =', v))
-// 下拉菜单开合日志：抓菜单打开瞬间的 body 层级快照，确认菜单是否被 teleport 出抽屉
-function onAiMenuToggle(show) {
-  if (!show) return
-  console.warn('[kline-ai] select menu opened')
-  nextTick(() => {
-    logBodyLayers('menu open')
-    // 精确诊断：抽屉容器/抽屉本体的几何与视觉状态（定位是否被 transform 移出屏幕、是否被隐藏）
-    const dumpEl = el => {
-      if (!el) return null
-      const cs = getComputedStyle(el)
-      const r = el.getBoundingClientRect()
-      return { rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)], display: cs.display, vis: cs.visibility, op: cs.opacity, transform: cs.transform, z: el.style.zIndex || cs.zIndex }
-    }
-    document.querySelectorAll('.n-drawer-container').forEach(el => {
-      if (!el.querySelector('.lw-ai-mode-select')) return
-      console.warn('[kline-ai] drawer container state:', dumpEl(el), 'drawer body:', dumpEl(el.querySelector('.n-drawer')))
-    })
-    // 命中检测：抽屉内容区中心点最上层是什么元素（直接回答"谁盖住了抽屉"）
-    const drawers = Array.from(document.querySelectorAll('.n-drawer')).filter(el => el.querySelector('.lw-ai-mode-select'))
-    if (drawers.length) {
-      const r = drawers[0].getBoundingClientRect()
-      const px = Math.round(r.x + r.width / 2), py = Math.round(r.y + Math.min(120, r.height / 2))
-      console.warn('[kline-ai] hit-test at', [px, py], ':', document.elementsFromPoint(px, py).slice(0, 8).map(e => String(e.className && e.className.toString ? e.className.toString() : e.tagName).split(' ')[0]))
-    }
-    document.querySelectorAll('.n-base-select-menu').forEach(menu => {
-      const follower = menu.closest('.v-binder-follower-container')
-      const inDrawer = !!menu.closest('.n-drawer-container')
-      console.warn('[kline-ai] select menu:', { inDrawer, followerParent: follower?.parentElement?.className || 'none', followerZ: follower?.style.zIndex || '?' })
-    })
-    console.warn('[kline-ai] menu count:', document.querySelectorAll('.n-base-select-menu').length)
-  })
-}
-
-/** 组装数据快照：基本信息 + 近30根K线 + 板块概念涨幅 + 持仓参数 */
 function buildAiPrompt() {
-  const code = displayCode.value || effectiveCode()
-  const name = displayName.value || internalName.value || ''
-  const kltLabel = (INTERVALS.find(it => it.klt === activeKlt.value) || {}).label || activeKlt.value
-  const lines = []
-  lines.push(`# 标的：${name}（${code}）`)
-  lines.push(`- 分析周期：${kltLabel}${adjustFlagForRequest.value ? `（复权：${{ qfq: '前复权', hfq: '后复权', none: '不复权' }[adjustFlagForRequest.value] || adjustFlagForRequest.value}）` : ''}`)
-  // 最新一根 K 线作为当前快照
-  const rows = mergedRawRows
-  if (rows.length) {
-    const last = rows[rows.length - 1]
-    lines.push(`- 最新K线：${last.day} 开盘 ${last.open} 最高 ${last.high} 最低 ${last.low} 收盘 ${last.close} 涨跌幅 ${last.changePercent}% 成交量 ${last.volume}`)
-  }
-  // 近30根K线明细（时间升序）
-  if (rows.length) {
-    lines.push('')
-    lines.push('## 近30根K线（时间 开 高 低 收 涨跌幅% 成交量）')
-    rows.slice(-30).forEach(r => {
-      lines.push(`${r.day} ${r.open} ${r.high} ${r.low} ${r.close} ${r.changePercent} ${r.volume}`)
-    })
-  }
-  // 板块/概念归属与当日涨幅（通达信 MAC 数据）
-  const boardParts = []
-  if (displayIndustry.value) boardParts.push(`${displayIndustry.value}${pctTextFor(displayIndustry.value).trim() || '（涨幅未知）'}`)
-  displayConcepts.value.forEach(c => boardParts.push(`${c}${pctTextFor(c).trim() || '（涨幅未知）'}`))
-  if (boardParts.length) {
-    lines.push('')
-    lines.push('## 所属板块/概念（含当日涨跌幅）')
-    lines.push(boardParts.join('、'))
-  }
-  // 持仓参数（用户填了才带上）
-  const num = v => (v === undefined || v === null || v === '' ? null : Number(v))
-  const cost = num(props.costPrice)
-  const entry = num(props.longEntryPrice)
-  const stop = num(props.longStopLossPrice)
-  const tp = num(props.longTakeProfitPrice)
-  if (cost != null || entry != null || stop != null || tp != null) {
-    lines.push('')
-    lines.push('## 我的持仓参考')
-    if (entry != null) lines.push(`- 开仓价：${entry}`)
-    if (cost != null) lines.push(`- 成本价：${cost}`)
-    if (stop != null) lines.push(`- 当前止损价：${stop}`)
-    if (tp != null) lines.push(`- 当前止盈价：${tp}`)
-  }
-  lines.push('')
-  lines.push('## 分析请求')
-  lines.push(AI_ANALYSIS_PROMPT)
-  return lines.join('\n')
-}
-
-/** 开始分析：对当前标的发起新任务（多任务并行，不影响已有任务） */
-async function startAiAnalysis() {
-  const code = effectiveCode()
-  if (!code) return
-  // 模型配置：优先用已选中的，未选则取列表第一个
-  if (!aiConfigId.value && aiConfigs.value.length) {
-    aiConfigId.value = aiConfigs.value[0].ID
-  }
-  if (!aiConfigId.value) {
-    message.error('请先选择AI模型配置（可在设置中添加）')
-    return
-  }
-  const cfgId = aiConfigId.value
-  aiPanelShow.value = true
-  ensureKlineAiStreamListener()
-  const name = displayName.value || internalName.value || ''
-  const prompt = buildAiPrompt()
-  startKlineAiTask({ code, name, prompt, historyJson: '', cfgId })
-}
-
-/** 中止面板当前查看的分析任务（可取消底层请求） */
-function abortAiAnalysis() {
-  abortKlineAiTask()
-}
-
-// ==================== 导出与分享（参考资讯AI解读） ====================
-const aiContentRef = ref(null)
-/** 分享到聊天室的进行中状态：长文本转图片上传耗时，按钮 loading 防重复点击 */
-const shareDanmuLoading = ref(false)
-
-/** 构建导出/分享用的完整 Markdown 文本（主分析 + 全部追问），针对面板当前任务 */
-function buildExportMarkdown() {
-  const task = aiActiveTask.value
-  const name = task?.name || displayName.value || ''
-  const code = task?.code || effectiveCode()
-  let s = `# AI分析 · ${name}（${code}）\n\n`
-  s += (task?.result || '') + '\n\n'
-  ;(task?.followUps || []).forEach(b => {
-    s += `**追问：** ${b.q}\n\n${b.a}\n\n`
-  })
-  s += '---\n\n以上内容由 go-stock AI 分析生成，仅供参考，不构成投资建议。\n\n'
-  s += '[go-stock - AI赋能股票分析](https://github.com/ArvinLovegood/go-stock)\n'
-  return s
-}
-
-/** 面板当前任务的导出文件名后缀 */
-function aiExportNameSuffix() {
-  const task = aiActiveTask.value
-  return `AI分析-${task?.name || task?.code || displayName.value || effectiveCode()}`
-}
-
-/** 导出 Markdown 文件（系统保存对话框） */
-function saveAiMarkdown() {
-  SaveNewsAIMarkdown(aiExportNameSuffix(), buildExportMarkdown()).then(result => {
-    if (result && result.includes('已保存至')) {
-      message.success(result)
-    } else {
-      message.info(result || '已取消保存')
-    }
-  }).catch(err => {
-    message.error('导出Markdown失败: ' + (err?.message ?? err))
+  return buildKlineAiPrompt({
+    code: displayCode.value || effectiveCode(),
+    name: displayName.value || internalName.value || '',
+    activeKlt: activeKlt.value,
+    adjustFlag: adjustFlagForRequest.value,
+    rows: mergedRawRows,
+    industry: displayIndustry.value,
+    concepts: displayConcepts.value,
+    pctTextFor,
+    costPrice: props.costPrice,
+    longEntryPrice: props.longEntryPrice,
+    longStopLossPrice: props.longStopLossPrice,
+    longTakeProfitPrice: props.longTakeProfitPrice,
   })
 }
 
-/** 导出图片：对分析内容区整体截图（含追问），展开父级滚动限制后恢复 */
-function saveAiImage() {
-  const element = aiContentRef.value
-  if (!element) {
-    message.error('无法找到分析内容')
-    return
-  }
-  const savedStyles = []
-  let el = element
-  while (el && el !== document.body) {
-    const style = getComputedStyle(el)
-    if (style.overflow === 'hidden' || style.overflowY === 'hidden' || style.overflowY === 'auto' || style.overflowY === 'scroll') {
-      savedStyles.push({el, overflow: el.style.overflow, overflowY: el.style.overflowY, height: el.style.height, maxHeight: el.style.maxHeight, scrollTop: el.scrollTop})
-      el.style.overflow = 'visible'
-      el.style.overflowY = 'visible'
-      el.style.height = 'auto'
-      el.style.maxHeight = 'none'
-      el.scrollTop = 0
-    }
-    el = el.parentElement
-  }
-  const restore = () => {
-    savedStyles.forEach(({el, overflow, overflowY, height, maxHeight, scrollTop}) => {
-      el.style.overflow = overflow
-      el.style.overflowY = overflowY
-      el.style.height = height
-      el.style.maxHeight = maxHeight
-      el.scrollTop = scrollTop
-    })
-  }
-  nextTick(async () => {
-    try {
-      // 明暗主题检测：文字亮度高说明是暗色主题（浅色文字），背景应铺深色，否则浅色文字会隐形
-      const previewEl = element.querySelector('.md-editor-preview') || element
-      const rgb = (getComputedStyle(previewEl).color.match(/\d+/g) || []).map(Number)
-      const luminance = rgb.length >= 3 ? 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] : 0
-      const isDark = props.darkTheme || luminance > 140
-      const bg = isDark ? '#1e1e1e' : '#ffffff'
-      const savedBg = element.style.background
-      element.style.background = bg
-      const {default: html2canvas} = await import('html2canvas')
-      const canvas = await html2canvas(element, {
-        useCORS: true,
-        scale: 2,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: bg
-      })
-      element.style.background = savedBg
-      restore()
-      const base64 = canvas.toDataURL('image/png')
-      const result = await SaveImage(aiExportNameSuffix(), base64)
-      if (result) {
-        message.success(result)
-      }
-    } catch (err) {
-      restore()
-      message.error('导出图片失败: ' + (err?.message ?? err))
-    }
-  })
-}
-
-/** 分享到弹幕聊天室：发送完整分析 Markdown（含追问） */
-async function shareAiToDanmu() {
-  if (isShareInFlight()) {
-    message.warning('分享正在处理中，请稍候')
-    return
-  }
-  shareDanmuLoading.value = true
-  try {
-    await shareToDanmuChat(buildExportMarkdown())
-  } finally {
-    shareDanmuLoading.value = false
-  }
-}
-
-/** 分享到社区网站 */
-function shareAiToCommunity() {
-  ShareText(buildExportMarkdown(), aiExportNameSuffix()).then(result => {
-    message.info(result || '分享失败')
-  }).catch(err => {
-    message.error('分享失败: ' + (err?.message ?? err))
-  })
-}
-
-const aiShareTargetOptions = [
-  { label: '分享到社区网站', key: 'community' },
-  { label: '分享到项目公告和通知', key: 'danmu' },
-]
-
-function onAiShareTargetSelect(key) {
-  if (key === 'danmu') {
-    shareAiToDanmu()
-  } else {
-    shareAiToCommunity()
-  }
-}
-
-// ==================== 追问（多轮上下文） ====================
-/** 追问输入内容 */
-const followUpInput = ref('')
-
-// ===== 自动滚动：流式输出时内容区跟随最新内容 =====
-const aiScrollRef = ref(null)
-watch(
-  () => {
-    const t = aiActiveTask.value
-    return [t?.result || '', (t?.followUps || []).map(b => b.a).join('\n'), aiActiveTaskId.value]
-  },
-  () => {
-    // 仅在面板打开且流式输出中自动滚动，用户翻阅历史时不打扰
-    if (!aiPanelShow.value || !aiLoading.value) return
-    nextTick(() => {
-      const el = aiScrollRef.value
-      if (el) el.scrollTop = el.scrollHeight
-    })
-  },
-)
-
-// ===== 思考过程：默认折叠，展开后小区域自动滚动 =====
-const aiThinkingExpanded = ref(false)
-const aiThinkRef = ref(null)
-// 切换任务时恢复折叠
-watch(aiActiveTaskId, () => { aiThinkingExpanded.value = false })
-/** 折叠条实时预览：思考内容最新一行（随流式增量实时刷新） */
-const aiLatestThinkingLine = computed(() => {
-  const s = (aiActiveTask.value?.thinking || '').trimEnd()
-  if (!s) return ''
-  const idx = s.lastIndexOf('\n')
-  const line = (idx >= 0 ? s.slice(idx + 1) : s).trim()
-  return line.length > 80 ? line.slice(0, 80) + '…' : line
-})
-watch(
-  () => aiActiveTask.value?.thinking || '',
-  () => {
-    if (!aiPanelShow.value || !aiLoading.value || !aiThinkingExpanded.value) return
-    nextTick(() => {
-      const el = aiThinkRef.value
-      if (el) el.scrollTop = el.scrollHeight
-    })
-  },
-)
-
-/** 构建追问用的多轮上下文（首轮快照提示词 + 主分析 + 历次追问） */
-function buildFollowUpHistory(task) {
-  const history = [{role: 'user', content: task.lastPrompt}]
-  history.push({role: 'assistant', content: task.result})
-  task.followUps.forEach(b => {
-    history.push({role: 'user', content: "请基于以上分析与对话，回答我的追问：\n" + b.q})
-    history.push({role: 'assistant', content: b.a})
-  })
-  return history
-}
-
-/** 追问思考块：最新一行预览（截断 80 字符） */
-function fuThinkingPreview(s) {
-  const str = (s || '').trimEnd()
-  if (!str) return ''
-  const idx = str.lastIndexOf('\n')
-  const line = (idx >= 0 ? str.slice(idx + 1) : str).trim()
-  return line.length > 80 ? line.slice(0, 80) + '…' : line
-}
-
-/** 追问思考是否输出中：该块是最后一轮且任务仍在追问流式输出 */
-function fuThinkingActive(task, i) {
-  return !!task && task.loading && task.followUpStreaming && i === task.followUps.length - 1
-}
-
-// 追问思考自动滚动：思考增量到达时，把最后一个展开的追问思考块滚到底部
-watch(() => {
-  const t = aiActiveTask.value
-  const last = t?.followUps?.[t.followUps.length - 1]
-  return last?.thinking || ''
-}, () => {
-  if (!aiPanelShow.value || !aiLoading.value) return
-  nextTick(() => {
-    const root = aiContentRef.value
-    if (!root) return
-    const bodies = root.querySelectorAll('.lw-ai-think__body--inner')
-    const el = bodies[bodies.length - 1]
-    // 仅对可见（已展开）的块滚动
-    if (el && el.offsetParent !== null) el.scrollTop = el.scrollHeight
-  })
-})
-
-/** 发送追问（Enter 触发）：针对面板当前查看的任务继续追问 */
-function sendFollowUp() {  const task = aiActiveTask.value
-  const q = followUpInput.value.trim()
-  if (!task || !q || aiLoading.value) return
-  if (!aiConfigId.value) {
-    message.error('请先选择AI模型配置')
-    return
-  }
-  followUpInput.value = ''
-  ensureKlineAiStreamListener()
-  task.followUps.push(createFollowUpBlock(q))
-  task.followUpStreaming = true
-  // 追问始终针对该任务自己的标的，多轮历史由该任务自身的对话构成
-  startKlineAiTask({
-    code: task.code,
-    name: task.name,
-    prompt: q,
-    historyJson: JSON.stringify(buildFollowUpHistory(task)),
-    cfgId: aiConfigId.value,
-    task,
-  })
-}
-
-/** 重新分析：重做面板当前查看的任务（替换旧任务条目） */
-function restartActiveAiTask() {
-  const task = aiActiveTask.value
-  if (!task || task.loading) return
-  if (!aiConfigId.value) {
-    message.error('请先选择AI模型配置')
-    return
-  }
-  startKlineAiTask({
-    code: task.code,
-    name: task.name,
-    prompt: task.lastPrompt,
-    historyJson: '',
-    cfgId: aiConfigId.value,
-    replaceTaskId: task.id,
-  })
-}
-
-const showMA = ref(false)
-const showBOLL = ref(false)
-const showOBV = ref(false)
-const showMACD = ref(false)
-const showKDJ = ref(false)
-const showRSI = ref(false)
-const showATR = ref(false)
-const showVWAP = ref(false)
-const showMFI = ref(false)
-const showKAMA = ref(false)
-const showKeltner = ref(false)
-const showSupertrend = ref(false)
-const showEMA = ref(false)
-const showIchimoku = ref(false)
-const showCCI = ref(false)
-const showTTMSqueeze = ref(false)
-const showSAR = ref(false)
-const showDonchian = ref(false)
-const showADX = ref(false)
-const showWilliamsR = ref(false)
-const showStochRSI = ref(false)
-const showCMF = ref(false)
-const showAroon = ref(false)
-const showCMO = ref(false)
-const showForceIndex = ref(false)
-const showPivot = ref(false)
-const showDEMA = ref(false)
-const showZigZag = ref(false)
-const showSATS = ref(false)
-const showAvgAmp = ref(false)
-const showAlligator = ref(false)
-const showAO = ref(false)
-const showHullMA = ref(false)
-const showAD = ref(false)
-const showTRIX = ref(false)
-const showTRIXSlope = ref(false)
-const showROC = ref(false)
-const showFractal = ref(false)
-const showCHOP = ref(false)
-const showElderRay = ref(false)
-const showChaikinOsc = ref(false)
-const showVWAPBands = ref(false)
-const showMassIndex = ref(false)
-const showUlcerIndex = ref(false)
-const showCoppock = ref(false)
-const showTEMA = ref(false)
-const showTEMASlope = ref(false)
-const showSMI = ref(false)
-const showSignalRatio = ref(false)
-const showSMC = ref(false)
-/** BIAS 乖离率（副图 6/12/24 三线，A股本土经典） */
-const showBias = ref(false)
-/** K线形态识别（主图打点：吞没/锤头/启明星/红三兵等） */
-const showCandlePatterns = ref(false)
-const showFalseBreak = ref(false)
-const showRsiSwing = ref(false)
-const showExhaustion = ref(false)
-const showDoubleReversal = ref(false)
-/** RS 相对强度（个股/基准指数，副图双线） */
-const showRS = ref(false)
-/** 获利盘比例（筹码分布派生副图曲线） */
-const showChipProfit = ref(false)
-/** 多周期共振评分（日K→周线、周K→月线，副图柱） */
-const showMtfScore = ref(false)
-const showChip = ref(false)
-const showVolumeProfile = ref(false)
-/** 筹码分布（分笔口径，随主图时间范围）：数据聚合与拉取见 getChipData / loadChipDist；开关状态持久化 */
-const showChipDist = ref(false)
-try { showChipDist.value = localStorage.getItem('kline-chipdist-show') === '1' } catch {}
-/** 神奇九转 TD Sequential 数字标记（primitive） */
-const showTDSequential = ref(false)
-/** BBI 多空指标（主图叠加线） */
-const showBBI = ref(false)
-/** 涨跌停价位线（昨收锚定 price line） */
-const showLimitLines = ref(false)
-/** 自动背离（主图连线 primitive + 指标源选择） */
-const showDivergence = ref(false)
-/** 背离检测的指标源：'rsi' | 'macd' | 'kdj'（默认 RSI，经典 A 股教材口径） */
-const divergenceSource = ref('rsi')
-/** Weis Wave 威斯波浪（副图 histogram） */
-const showWeisWave = ref(false)
-/** 「买卖点预测」主图箭头标注（多指标共振） */
-const showBuySell = ref(false)
-/** 出现新的买卖点时播放提示音（默认开；仅「买卖点」开启时生效） */
-const buySellAlertSound = ref(true)
-/** 买卖点共振阈值：4=灵敏 6=标准 7=严格（等权计数制：命中的信号路数需 >= 该值，满分 15） */
-const buySellMinScore = ref(6)
-const buySellScoreLabel = computed(
-  () => BUY_SELL_SCORE_OPTIONS.find(o => o.value === buySellMinScore.value)?.label || '标准',
-)
-/** 「TEMA 斜率转折」独立买卖点标注（预警/确认双阶段，与 14 路共振体系互不影响） */
-const showTemaTurn = ref(false)
-/** 出现新的「T确」（TEMA 温和确认）时播放提示音（默认开；仅 TEMA 转折 开启时生效） */
-const temaTurnAlertSound = ref(true)
-
-// ===== 技术指标设置持久化（保存上次选择，避免每次进入重新选） =====
-const PERSIST_KEY = 'kline-indicator-settings'
-const PERSISTED_INDICATOR_REFS = [
+const {
   showMA, showBOLL, showOBV, showMACD, showKDJ, showRSI, showATR, showVWAP,
   showMFI, showKAMA, showKeltner, showSupertrend, showEMA, showIchimoku,
   showCCI, showTTMSqueeze, showSAR, showDonchian, showADX, showWilliamsR,
@@ -1063,93 +302,40 @@ const PERSISTED_INDICATOR_REFS = [
   showHullMA, showAD, showTRIX, showTRIXSlope, showROC, showFractal,
   showCHOP, showElderRay, showChaikinOsc, showVWAPBands, showMassIndex,
   showUlcerIndex, showCoppock, showTEMA, showTEMASlope, showSMI, showSignalRatio, showSMC,
-  showBias, showCandlePatterns, showRS, showChipProfit, showMtfScore,
-  showChip, showVolumeProfile, showTDSequential, showBBI, showLimitLines,
-  showDivergence, showWeisWave, showBuySell, showTemaTurn, buySellAlertSound, temaTurnAlertSound,
-  showFalseBreak, showRsiSwing, showExhaustion, showDoubleReversal,
-]
-const PERSISTED_INDICATOR_KEYS = [
-  'showMA', 'showBOLL', 'showOBV', 'showMACD', 'showKDJ', 'showRSI', 'showATR', 'showVWAP',
-  'showMFI', 'showKAMA', 'showKeltner', 'showSupertrend', 'showEMA', 'showIchimoku',
-  'showCCI', 'showTTMSqueeze', 'showSAR', 'showDonchian', 'showADX', 'showWilliamsR',
-  'showStochRSI', 'showCMF', 'showAroon', 'showCMO', 'showForceIndex', 'showPivot',
-  'showDEMA', 'showZigZag', 'showSATS', 'showAvgAmp', 'showAlligator', 'showAO',
-  'showHullMA', 'showAD', 'showTRIX', 'showTRIXSlope', 'showROC', 'showFractal',
-  'showCHOP', 'showElderRay', 'showChaikinOsc', 'showVWAPBands', 'showMassIndex',
-  'showUlcerIndex', 'showCoppock', 'showTEMA', 'showTEMASlope', 'showSMI', 'showSignalRatio', 'showSMC',
-  'showBias', 'showCandlePatterns', 'showRS', 'showChipProfit', 'showMtfScore',
-  'showChip', 'showVolumeProfile', 'showTDSequential', 'showBBI', 'showLimitLines',
-  'showDivergence', 'showWeisWave', 'showBuySell', 'showTemaTurn', 'buySellAlertSound', 'temaTurnAlertSound',
-  'showFalseBreak', 'showRsiSwing', 'showExhaustion', 'showDoubleReversal',
-]
-const PERSISTED_KLT_SET = new Set(INTERVALS.map(it => it.klt))
+  showFVG,
+  showBias, showCandlePatterns, showFalseBreak, showRsiSwing, showExhaustion, showDoubleReversal,
+  showRS, showChipProfit, showMtfScore, showChip, showVolumeProfile,
+  showTDSequential, showBBI, showLimitLines, showDivergence, divergenceSource,
+  showWeisWave, showBuySell, buySellAlertSound, buySellMinScore, buySellScoreLabel,
+  showTemaTurn, temaTurnAlertSound,
+  showHullTurn, hullTurnAlertSound,
+  showSessionVwap, showAnchoredVwap, showVolMa, showTurnover, showOpenRange, showAutoFib,
+  showBollStats, showNatr, showGaps, showFisher, showFunding, showOpenInterest,
+} = useKlineIndicatorSettings({ activeKlt })
 
-function loadIndicatorSettings() {
-  try {
-    const raw = localStorage.getItem(PERSIST_KEY)
-    if (!raw) return
-    const data = JSON.parse(raw) || {}
-    PERSISTED_INDICATOR_KEYS.forEach((key, i) => {
-      if (typeof data[key] === 'boolean') PERSISTED_INDICATOR_REFS[i].value = data[key]
-    })
-    // activeKlt 校验合法值，避免脏数据导致周期异常
-    if (typeof data.activeKlt === 'string' && PERSISTED_KLT_SET.has(data.activeKlt)) {
-      activeKlt.value = data.activeKlt
-    }
-    // 背离指标源（rsi/macd/kdj）
-    if (typeof data.divergenceSource === 'string' && ['rsi', 'macd', 'kdj'].includes(data.divergenceSource)) {
-      divergenceSource.value = data.divergenceSource
-    }
-    // 买卖点共振阈值（15 路等权制 4/6/7）；旧档值不在新档位时落默认「标准 6」——
-    // 旧加权制 2/3/4 一次性 +1 迁移（2→3、3→4、4→5）；旧 9/10 路 3/5 落默认、4 语义由「标准」变「灵敏」
-    if (BUY_SELL_SCORE_OPTIONS.some(o => o.value === data.buySellMinScore)) {
-      buySellMinScore.value = data.buySellMinScore
-    } else if (data.buySellEqw !== true && [2, 3, 4].includes(data.buySellMinScore)) {
-      const migrated = data.buySellMinScore + 1
-      if (BUY_SELL_SCORE_OPTIONS.some(o => o.value === migrated)) buySellMinScore.value = migrated
-    }
-  } catch {}
-}
+/** 筹码分布（分笔口径，随主图时间范围）：数据聚合与拉取见 getChipData / loadChipDist；开关状态持久化 */
+const showChipDist = ref(false)
+try { showChipDist.value = localStorage.getItem('kline-chipdist-show') === '1' } catch {}
 
-let persistTimer = null
-function persistIndicatorSettings() {
-  if (persistTimer) clearTimeout(persistTimer)
-  persistTimer = setTimeout(() => {
-    persistTimer = null
-    try {
-      const data = { activeKlt: activeKlt.value, divergenceSource: divergenceSource.value, buySellMinScore: buySellMinScore.value, buySellEqw: true }
-      PERSISTED_INDICATOR_KEYS.forEach((key, i) => {
-        data[key] = PERSISTED_INDICATOR_REFS[i].value
-      })
-      localStorage.setItem(PERSIST_KEY, JSON.stringify(data))
-    } catch {}
-  }, 200)
-}
-
-// setup 阶段加载上次设置（在 onMounted/loadData 之前，syncIndicators 会按这些值渲染）
-loadIndicatorSettings()
-
-// 任一指标开关或周期变化时防抖保存
-watch(
-  [...PERSISTED_INDICATOR_REFS, activeKlt, divergenceSource, buySellMinScore],
-  () => persistIndicatorSettings(),
-)
-
-const chipBins = ref(80)
-const chipCanvasRef = ref(null)
-const chipItems = ref([])
-const chipMeta = ref({ avgCost: 0, profitRatio: 0, current: 0, hoverDate: '', minPrice: 0, maxPrice: 0 })
+const {
+  chipItems,
+  chipMeta,
+  toggleChip,
+  updateChipFromHover,
+} = useKlineChipPanel({
+  showChip,
+  getMergedRawRows: () => mergedRawRows,
+  getHoverRawRow: () => hoverRawRow.value,
+  getDefaultLatestRawRow: () => defaultLatestRawRow.value,
+})
 let lastCrosshairPoint = null
-const WAVE_MODE_OPTIONS = [
-  { value: 'impulse5', label: '5浪' },
-  { value: 'predict3', label: '3浪预测' },
-]
 let bbiSeries = null
 let limitPriceLineHandles = []
 const suppressLongPriceEmit = ref(false)
 
 /** 已合并的后端原始 K 线（按时间升序） */
 let mergedRawRows = []
+let klineOrderFlowApi = null
 /** 每次 mergedRawRows 变更后递增，供 computed 感知变化 */
 const mergedRawRowsVersion = ref(0)
 
@@ -1164,6 +350,8 @@ const {
   syncDivergencePrimitive,
   syncBuySellPrimitive,
   syncTemaTurnPrimitive,
+  syncHullTurnPrimitive,
+  syncFvgPrimitive,
   syncAllPrimitives,
   detachAllPrimitives,
   getVolumeProfileBars,
@@ -1177,8 +365,8 @@ const {
   activeKlt,
   showVolumeProfile,
   showChipDist,
-  getChipData,
-  getVpvrHoverIndex: () => vpvrHoverIndex.value,
+  getChipData: (i0, i1) => klineOrderFlowApi.getChipData(i0, i1),
+  getVpvrHoverIndex: () => klineOrderFlowApi.vpvrHoverIndex.value,
   showTDSequential,
   showMassIndex,
   showSMI,
@@ -1189,6 +377,9 @@ const {
   buySellAlertSound,
   showTemaTurn,
   temaTurnAlertSound,
+  showHullTurn,
+  hullTurnAlertSound,
+  showFVG,
 })
 
 let isWaveDragActiveFn = () => false
@@ -1278,6 +469,53 @@ const showOrderFlow = ref(false)
 // 订单流开关持久化：重启后默认恢复上次状态（数据由 mergedRawRowsVersion watcher 自动加载）
 try { showOrderFlow.value = localStorage.getItem('kline-orderflow-show') === '1' } catch {}
 
+const { fundingPoints, oiPoints } = useKlineCryptoDerivatives({
+  showFunding,
+  showOpenInterest,
+  activeKlt,
+  getCode: () => effectiveCode(),
+  syncIndicators: () => syncIndicators(),
+})
+
+klineOrderFlowApi = useKlineOrderFlow({
+  getCode: () => effectiveCode(),
+  getMergedRawRows: () => mergedRawRows,
+  mergedRawRowsVersion,
+  activeKlt,
+  showOrderFlow,
+  showChipDist,
+  showVolumeProfile,
+  getDefaultLatestRawRow: () => defaultLatestRawRow.value,
+  message,
+  syncIndicators: () => syncIndicators(),
+  getVolumeProfileBars: () => getVolumeProfileBars(),
+  requestChipDistRedraw: () => requestChipDistRedraw(),
+  requestVolumeProfileRedraw: () => requestVolumeProfileRedraw(),
+  syncChipDistPrimitive: () => syncChipDistPrimitive(),
+})
+const {
+  orderFlowLoading,
+  orderFlowError,
+  orderFlowResult,
+  orderFlowVisibleRange,
+  orderFlowHoverBucket,
+  orderFlowDerived,
+  setOrderFlowDerived,
+  orderFlowAlertSound,
+  toggleOrderFlowAlertSound,
+  showOrderFlowHeatmap,
+  orderFlowHeatmapData,
+  openOrderFlowHeatmap,
+  updateChipDistHover,
+  updateVpvrHover,
+  toggleChipDist,
+  orderFlowAvailable,
+  orderFlowSummary,
+  toggleOrderFlow,
+  orderFlowBucketForRawRow,
+  loadOrderFlow,
+} = klineOrderFlowApi
+
 const {
   ind,
   tearDownAllSubPanes,
@@ -1294,8 +532,11 @@ const {
   syncBBISeries: () => syncBBISeries(),
   syncLimitPriceLines: () => syncLimitPriceLines(),
   rsBenchCloseMap: () => rsBenchCloseMap(),
-  getOrderFlowResult: () => orderFlowResult.value,
-  getOrderFlowDerived: () => orderFlowDerived,
+  getOrderFlowResult: () => klineOrderFlowApi.orderFlowResult.value,
+  getOrderFlowDerived: () => klineOrderFlowApi.orderFlowDerived,
+  fundingPoints,
+  oiPoints,
+  isCryptoCode: () => isBinanceCode.value || isBitgetCode.value || isOKXCode.value,
   flags: {
     showMA, showEMA, showBOLL, showVWAP, showKAMA, showKeltner, showSupertrend,
     showIchimoku, showSAR, showDonchian, showPivot, showDEMA, showZigZag,
@@ -1309,6 +550,8 @@ const {
     showChipProfit, showMtfScore,
     showFalseBreak, showRsiSwing, showExhaustion, showDoubleReversal,
     showOrderFlow,
+    showSessionVwap, showAnchoredVwap, showVolMa, showTurnover, showOpenRange, showAutoFib,
+    showBollStats, showNatr, showGaps, showFisher, showFunding, showOpenInterest,
   },
 })
 
@@ -1323,7 +566,7 @@ const indicatorStates = computed(() => ({
   falseBreak: showFalseBreak.value, rsiSwing: showRsiSwing.value, exhaustion: showExhaustion.value,
   doubleReversal: showDoubleReversal.value, tdSequential: showTDSequential.value,
   divergence: showDivergence.value, massIndex: showMassIndex.value, coppock: showCoppock.value,
-  temaTurn: showTemaTurn.value, smc: showSMC.value, fractal: showFractal.value,
+  temaTurn: showTemaTurn.value, hullTurn: showHullTurn.value, smc: showSMC.value, fvg: showFVG.value, fractal: showFractal.value,
   zigzag: showZigZag.value, sar: showSAR.value, bias: showBias.value,
   candlePatterns: showCandlePatterns.value,
   macd: showMACD.value, kdj: showKDJ.value, rsi: showRSI.value, cci: showCCI.value,
@@ -1339,6 +582,10 @@ const indicatorStates = computed(() => ({
   signalRatio: showSignalRatio.value, rs: showRS.value, mtfScore: showMtfScore.value,
   chip: showChip.value,
   orderFlow: showOrderFlow.value,
+  sessionVwap: showSessionVwap.value, anchoredVwap: showAnchoredVwap.value, volMa: showVolMa.value,
+  turnover: showTurnover.value, openRange: showOpenRange.value, autoFib: showAutoFib.value,
+  bollStats: showBollStats.value, natr: showNatr.value, gaps: showGaps.value, fisher: showFisher.value,
+  funding: showFunding.value, openInterest: showOpenInterest.value,
 }))
 
 function onToggleIndicator(key) {
@@ -1353,7 +600,7 @@ function onToggleIndicator(key) {
     falseBreak: toggleFalseBreak, rsiSwing: toggleRsiSwing, exhaustion: toggleExhaustion,
     doubleReversal: toggleDoubleReversal, tdSequential: toggleTDSequential,
     divergence: toggleDivergence, massIndex: toggleMassIndex, coppock: toggleCoppock,
-    temaTurn: toggleTemaTurn, smc: toggleSMC, fractal: toggleFractal,
+    temaTurn: toggleTemaTurn, hullTurn: toggleHullTurn, smc: toggleSMC, fvg: toggleFVG, fractal: toggleFractal,
     zigzag: toggleZigZag, sar: toggleSAR, bias: toggleBias,
     candlePatterns: toggleCandlePatterns,
     macd: toggleMACD, kdj: toggleKDJ, rsi: toggleRSI, cci: toggleCCI,
@@ -1370,6 +617,10 @@ function onToggleIndicator(key) {
     chip: toggleChip,
     // 订单流：主图子窗格开关（toggleOrderFlow 在下方订单流区块定义）
     orderFlow: toggleOrderFlow,
+    sessionVwap: toggleSessionVwap, anchoredVwap: toggleAnchoredVwap, volMa: toggleVolMa,
+    turnover: toggleTurnover, openRange: toggleOpenRange, autoFib: toggleAutoFib,
+    bollStats: toggleBollStats, natr: toggleNatr, gaps: toggleGaps, fisher: toggleFisher,
+    funding: toggleFunding, openInterest: toggleOpenInterest,
   }
   map[key]?.()
 }
@@ -1448,71 +699,6 @@ function formatVolumeRatio(v) {
   const n = Number(v)
   return Number.isFinite(n) ? n.toFixed(2) : '--'
 }
-
-function toLineData(times, values) {
-  const arr = []
-  for (let i = 0; i < times.length; i++) {
-    const v = values[i]
-    if (v != null && Number.isFinite(v)) arr.push({ time: times[i], value: v })
-  }
-  return arr
-}
-
-/** 单根 K 的近似「成本中枢」：优先日 VWAP（成交额/量），否则典型价，夹在 [L,H] */
-import { chipBarCostCenter, addChipVolumeKernel, calcChipDistribution, profitRatioSeries } from './kline/chip'
-import { mtfScoreBundle } from './kline/multiTimeframe'
-
-function drawChipCanvas() {
-  const canvas = chipCanvasRef.value
-  if (!canvas) return
-  const ctx = canvas.getContext('2d')
-  const dpr = window.devicePixelRatio || 1
-  const rect = canvas.getBoundingClientRect()
-  const w = rect.width
-  const h = rect.height
-  canvas.width = w * dpr
-  canvas.height = h * dpr
-  ctx.scale(dpr, dpr)
-  ctx.clearRect(0, 0, w, h)
-  const isDark = props.darkTheme
-  ctx.fillStyle = isDark ? '#141414' : '#ffffff'
-  ctx.fillRect(0, 0, w, h)
-  const items = chipItems.value
-  if (!items.length) return
-  const maxRatio = Math.max(...items.map((it) => it.ratio || 0), 1e-9)
-  const barMaxW = w - 4
-  const barH = Math.max(1, h / items.length)
-  const cur = chipMeta.value.current || 0
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i]
-    const y = i * barH
-    const bw = Math.max(0, (it.ratio / maxRatio) * barMaxW)
-    const isProfit = it.price <= cur
-    if (isProfit) {
-      ctx.fillStyle = isDark ? 'rgba(239, 83, 80, 0.7)' : 'rgba(239, 83, 80, 0.6)'
-    } else {
-      ctx.fillStyle = isDark ? 'rgba(38, 166, 154, 0.7)' : 'rgba(38, 166, 154, 0.6)'
-    }
-    ctx.fillRect(w - bw, y, bw, barH - 0.5)
-  }
-  if (cur > 0) {
-    const minP = chipMeta.value.minPrice || 0
-    const maxP = chipMeta.value.maxPrice || 0
-    if (maxP > minP && cur >= minP && cur <= maxP) {
-      const curY = ((cur - minP) / (maxP - minP)) * h
-      ctx.strokeStyle = isDark ? '#fbbf24' : '#d97706'
-      ctx.lineWidth = 1
-      ctx.setLineDash([4, 3])
-      ctx.beginPath()
-      ctx.moveTo(0, curY)
-      ctx.lineTo(w, curY)
-      ctx.stroke()
-      ctx.setLineDash([])
-    }
-  }
-}
-
-
 
 function formatCrosshairTime(time) {
   const ms = chartTimeToUtcMs(time)
@@ -1647,619 +833,6 @@ const crosshairPanel = computed(() => {
   }
 })
 
-function evaluateIndicatorSignals(endIdx) {
-  const rows = mergedRawRows
-  if (!rows || rows.length < 2) return []
-
-  // 截取到 endIdx（含），使指标计算基于该 K 线位置的数据
-  const sliced = endIdx != null && endIdx >= 0 && endIdx < rows.length - 1
-    ? rows.slice(0, endIdx + 1)
-    : rows
-  const { times, opens, closes, highs, lows, vols, days, rows: acceptedRows } = extractOHLCV(sliced)
-  const n = times.length
-  if (n < 2) return []
-
-  const last = (arr) => {
-    for (let i = arr.length - 1; i >= 0; i--) {
-      if (arr[i] != null && Number.isFinite(arr[i])) return arr[i]
-    }
-    return null
-  }
-  const prev = (arr) => {
-    let cnt = 0
-    for (let i = arr.length - 1; i >= 0; i--) {
-      if (arr[i] != null && Number.isFinite(arr[i])) {
-        cnt++
-        if (cnt === 2) return arr[i]
-      }
-    }
-    return null
-  }
-  const signals = []
-
-  // ── Trend indicators ──
-
-  // MA
-  {
-    const m5 = smaValues(closes, 5)
-    const m10 = smaValues(closes, 10)
-    const m20 = smaValues(closes, 20)
-    const m60 = smaValues(closes, 60)
-    const v5 = last(m5), v10 = last(m10), v20 = last(m20), v60 = last(m60)
-    if (v5 != null && v10 != null && v20 != null && v60 != null) {
-      if (v5 > v10 && v10 > v20 && v20 > v60) signals.push({ name: 'MA', signal: 'bullish' })
-      else if (v5 < v10 && v10 < v20 && v20 < v60) signals.push({ name: 'MA', signal: 'bearish' })
-      else if ((v5 > v20 && v10 < v60) || (v5 < v20 && v10 > v60)) signals.push({ name: 'MA', signal: 'oscillating' })
-      else signals.push({ name: 'MA', signal: 'neutral' })
-    }
-  }
-
-  // EMA
-  {
-    const e12 = emaFinite(closes, 12)
-    const e21 = emaFinite(closes, 21)
-    const v12 = last(e12), v21 = last(e21)
-    if (v12 != null && v21 != null) {
-      if (v12 > v21) signals.push({ name: 'EMA', signal: 'bullish' })
-      else if (v12 < v21) signals.push({ name: 'EMA', signal: 'bearish' })
-      else signals.push({ name: 'EMA', signal: 'neutral' })
-    }
-  }
-
-  // BOLL
-  {
-    const { upper, mid, lower } = bollingerBands(closes, 20, 2)
-    const vU = last(upper), vM = last(mid), vL = last(lower), c = closes[n - 1]
-    if (vU != null && vM != null && vL != null) {
-      if (c > vU) signals.push({ name: 'BOLL', signal: 'bullish' })
-      else if (c < vL) signals.push({ name: 'BOLL', signal: 'bearish' })
-      else if (c > vM) signals.push({ name: 'BOLL', signal: 'oscillating' })
-      else signals.push({ name: 'BOLL', signal: 'neutral' })
-    }
-  }
-
-  // VWAP
-  {
-    const vw = vwapValues(highs, lows, closes, vols, 20)
-    const v = last(vw), c = closes[n - 1]
-    if (v != null) {
-      if (c > v) signals.push({ name: 'VWAP', signal: 'bullish' })
-      else if (c < v) signals.push({ name: 'VWAP', signal: 'bearish' })
-      else signals.push({ name: 'VWAP', signal: 'neutral' })
-    }
-  }
-
-  // DEMA
-  {
-    const d = demaValues(closes, 21)
-    const v = last(d), c = closes[n - 1]
-    if (v != null) {
-      if (c > v) signals.push({ name: 'DEMA', signal: 'bullish' })
-      else if (c < v) signals.push({ name: 'DEMA', signal: 'bearish' })
-      else signals.push({ name: 'DEMA', signal: 'neutral' })
-    }
-  }
-
-  // TEMA
-  {
-    const t = temaValues(closes, 21)
-    const v = last(t), c = closes[n - 1]
-    if (v != null) {
-      if (c > v) signals.push({ name: 'TEMA', signal: 'bullish' })
-      else if (c < v) signals.push({ name: 'TEMA', signal: 'bearish' })
-      else signals.push({ name: 'TEMA', signal: 'neutral' })
-    }
-  }
-
-  // TEMA 斜率（趋势反转点）
-  {
-    const slope = temaSlopeValues(closes, 21)
-    const v = last(slope)
-    if (v != null) {
-      if (v > 0) signals.push({ name: 'TEMA斜率', signal: 'bullish' })
-      else if (v < 0) signals.push({ name: 'TEMA斜率', signal: 'bearish' })
-      else signals.push({ name: 'TEMA斜率', signal: 'neutral' })
-    }
-  }
-
-  // KAMA
-  {
-    const k = kamaValues(closes, 10, 2, 30)
-    const v = last(k), c = closes[n - 1], pv = prev(k)
-    if (v != null && pv != null) {
-      if (c > v && v > pv) signals.push({ name: 'KAMA', signal: 'bullish' })
-      else if (c < v && v < pv) signals.push({ name: 'KAMA', signal: 'bearish' })
-      else signals.push({ name: 'KAMA', signal: 'neutral' })
-    }
-  }
-
-  // HullMA
-  {
-    const h = hullMaValues(closes, 9)
-    const v = last(h), pv = prev(h)
-    if (v != null && pv != null) {
-      if (v > pv) signals.push({ name: 'HullMA', signal: 'bullish' })
-      else if (v < pv) signals.push({ name: 'HullMA', signal: 'bearish' })
-      else signals.push({ name: 'HullMA', signal: 'neutral' })
-    }
-  }
-
-  // Keltner
-  {
-    const { upper: kU, mid: kM, lower: kL } = keltnerChannelValues(highs, lows, closes, 20, 10, 1.5)
-    const vU = last(kU), vM = last(kM), vL = last(kL), c = closes[n - 1]
-    if (vU != null && vL != null) {
-      if (c > vU) signals.push({ name: 'Keltner', signal: 'bullish' })
-      else if (c < vL) signals.push({ name: 'Keltner', signal: 'bearish' })
-      else signals.push({ name: 'Keltner', signal: 'oscillating' })
-    }
-  }
-
-  // SuperTrend
-  {
-    const { supertrend: stVal, direction } = supertrendValues(highs, lows, closes, 10, 3)
-    const d = last(direction)
-    // direction=0 表示 ATR 预热不足、方向尚未形成，不能当成中性信号
-    if (d === 1) signals.push({ name: 'SuperTrend', signal: 'bullish' })
-    else if (d === -1) signals.push({ name: 'SuperTrend', signal: 'bearish' })
-  }
-
-  // Ichimoku
-  {
-    const { tenkan, kijun, spanA, senkouB } = ichimokuValues(highs, lows, closes)
-    const vT = last(tenkan), vK = last(kijun), vSA = last(spanA), vSB = last(senkouB), c = closes[n - 1]
-    if (vT != null && vK != null && vSA != null && vSB != null) {
-      const cloudTop = Math.max(vSA, vSB)
-      const cloudBot = Math.min(vSA, vSB)
-      if (c > cloudTop && vT > vK) signals.push({ name: 'Ichimoku', signal: 'bullish' })
-      else if (c < cloudBot && vT < vK) signals.push({ name: 'Ichimoku', signal: 'bearish' })
-      else if (c >= cloudBot && c <= cloudTop) signals.push({ name: 'Ichimoku', signal: 'oscillating' })
-      else signals.push({ name: 'Ichimoku', signal: 'neutral' })
-    }
-  }
-
-  // SAR
-  {
-    const { sar, direction } = sarValues(highs, lows, closes, 0.02, 0.2)
-    const d = last(direction)
-    if (d === 1) signals.push({ name: 'SAR', signal: 'bullish' })
-    else if (d === -1) signals.push({ name: 'SAR', signal: 'bearish' })
-  }
-
-  // Donchian
-  {
-    const { upper, mid, lower } = donchianChannelValues(highs, lows, 20)
-    const vU = last(upper), vL = last(lower), c = closes[n - 1]
-    if (vU != null && vL != null) {
-      if (c >= vU) signals.push({ name: 'Donchian', signal: 'bullish' })
-      else if (c <= vL) signals.push({ name: 'Donchian', signal: 'bearish' })
-      else signals.push({ name: 'Donchian', signal: 'oscillating' })
-    }
-  }
-
-  // Alligator
-  {
-    const { jaw, teeth, lips } = alligatorValues(highs, lows, closes)
-    const vJ = last(jaw), vT = last(teeth), vL = last(lips)
-    if (vJ != null && vT != null && vL != null) {
-      if (vL > vT && vT > vJ) signals.push({ name: 'Alligator', signal: 'bullish' })
-      else if (vL < vT && vT < vJ) signals.push({ name: 'Alligator', signal: 'bearish' })
-      else signals.push({ name: 'Alligator', signal: 'oscillating' })
-    }
-  }
-
-  // ZigZag
-  {
-    const { directions } = zigzagValues(highs, lows, closes, 5)
-    let zzDir = 0
-    for (let i = directions.length - 1; i >= 0; i--) {
-      if (directions[i] === 1 || directions[i] === -1) { zzDir = directions[i]; break }
-    }
-    if (zzDir === -1) signals.push({ name: 'ZigZag', signal: 'bullish' })
-    else if (zzDir === 1) signals.push({ name: 'ZigZag', signal: 'bearish' })
-    else signals.push({ name: 'ZigZag', signal: 'neutral' })
-  }
-
-  // SATS
-  {
-    const { direction } = satsValues(highs, lows, closes, vols)
-    const d = last(direction)
-    if (d === 1) signals.push({ name: 'SATS', signal: 'bullish' })
-    else if (d === -1) signals.push({ name: 'SATS', signal: 'bearish' })
-  }
-
-  // Pivot
-  {
-    const { pp, s1, r1 } = pivotPointsValues(highs, lows, closes, days)
-    const vPP = last(pp), vS1 = last(s1), vR1 = last(r1), c = closes[n - 1]
-    if (vPP != null && vR1 != null && vS1 != null) {
-      if (c > vR1) signals.push({ name: 'Pivot', signal: 'bullish' })
-      else if (c < vS1) signals.push({ name: 'Pivot', signal: 'bearish' })
-      else if (c > vPP) signals.push({ name: 'Pivot', signal: 'oscillating' })
-      else signals.push({ name: 'Pivot', signal: 'neutral' })
-    }
-  }
-
-  // VWAPBands
-  {
-    const { vwap: vbM, upper: vbU, lower: vbL } = vwapBandsValues(highs, lows, closes, vols)
-    const vU = last(vbU), vL = last(vbL), c = closes[n - 1]
-    if (vU != null && vL != null) {
-      if (c > vU) signals.push({ name: 'VWAPBands', signal: 'bullish' })
-      else if (c < vL) signals.push({ name: 'VWAPBands', signal: 'bearish' })
-      else signals.push({ name: 'VWAPBands', signal: 'oscillating' })
-    }
-  }
-
-  // ── Momentum / oscillator indicators ──
-
-  // MACD
-  {
-    const { dif, dea, hist } = macdBundle(closes)
-    const vDif = last(dif), vDea = last(dea), vHist = last(hist), pHist = prev(hist)
-    if (vDif != null && vDea != null && vHist != null) {
-      // 柱 = 2×(DIF−DEA)，若先判 DIF 与 DEA 大小则后面两类永远不可达；先判零轴上下与柱体反向（零轴上死叉/零轴下金叉）
-      if ((vDif > 0 && vHist < 0) || (vDif < 0 && vHist > 0)) signals.push({ name: 'MACD', signal: 'oscillating' })
-      else if (vDif > vDea) signals.push({ name: 'MACD', signal: 'bullish' })
-      else if (vDif < vDea) signals.push({ name: 'MACD', signal: 'bearish' })
-      else signals.push({ name: 'MACD', signal: 'neutral' })
-    }
-  }
-
-  // RSI
-  {
-    const rsi = rsiBundle(closes, 14)
-    const v = last(rsi)
-    if (v != null) {
-      if (v > 70) signals.push({ name: 'RSI', signal: 'oscillating' })
-      else if (v < 30) signals.push({ name: 'RSI', signal: 'oscillating' })
-      else if (v > 50) signals.push({ name: 'RSI', signal: 'bullish' })
-      else signals.push({ name: 'RSI', signal: 'bearish' })
-    }
-  }
-
-  // KDJ
-  {
-    const { K, D, J } = kdjBundle(highs, lows, closes, 9)
-    const vK = last(K), vD = last(D), vJ = last(J)
-    if (vK != null && vD != null && vJ != null) {
-      if (vJ > vK && vK > vD && vK < 80) signals.push({ name: 'KDJ', signal: 'bullish' })
-      else if (vJ < vK && vK < vD && vK > 20) signals.push({ name: 'KDJ', signal: 'bearish' })
-      else if (vK > 80) signals.push({ name: 'KDJ', signal: 'bearish' })
-      else if (vK < 20) signals.push({ name: 'KDJ', signal: 'bullish' })
-      else signals.push({ name: 'KDJ', signal: 'oscillating' })
-    }
-  }
-
-  // CCI
-  {
-    const cci = cciValues(highs, lows, closes, 20)
-    const v = last(cci)
-    if (v != null) {
-      if (v > 100) signals.push({ name: 'CCI', signal: 'bullish' })
-      else if (v < -100) signals.push({ name: 'CCI', signal: 'bearish' })
-      else signals.push({ name: 'CCI', signal: 'oscillating' })
-    }
-  }
-
-  // Williams %R
-  {
-    const wr = williamsRValues(highs, lows, closes, 14)
-    const v = last(wr)
-    if (v != null) {
-      if (v < -80) signals.push({ name: 'W%R', signal: 'bullish' })
-      else if (v > -20) signals.push({ name: 'W%R', signal: 'bearish' })
-      else signals.push({ name: 'W%R', signal: 'oscillating' })
-    }
-  }
-
-  // StochRSI
-  {
-    const { k, d } = stochRsiValues(closes, 14, 14, 3, 3)
-    const vK = last(k), vD = last(d)
-    if (vK != null && vD != null) {
-      if (vK < 20 && vD < 20 && vK > vD) signals.push({ name: 'StochRSI', signal: 'bullish' })
-      else if (vK > 80 && vD > 80 && vK < vD) signals.push({ name: 'StochRSI', signal: 'bearish' })
-      else signals.push({ name: 'StochRSI', signal: 'oscillating' })
-    }
-  }
-
-  // ADX
-  {
-    const { adx, diP, diM } = adxValues(highs, lows, closes, 14)
-    const vAdx = last(adx), vP = last(diP), vM = last(diM)
-    if (vAdx != null && vP != null && vM != null) {
-      if (vAdx > 25 && vP > vM) signals.push({ name: 'ADX', signal: 'bullish' })
-      else if (vAdx > 25 && vP < vM) signals.push({ name: 'ADX', signal: 'bearish' })
-      else signals.push({ name: 'ADX', signal: 'oscillating' })
-    }
-  }
-
-  // Aroon
-  {
-    const { up, down } = aroonValues(highs, lows, 25)
-    const vU = last(up), vD = last(down)
-    if (vU != null && vD != null) {
-      if (vU > 70 && vD < 30) signals.push({ name: 'Aroon', signal: 'bullish' })
-      else if (vD > 70 && vU < 30) signals.push({ name: 'Aroon', signal: 'bearish' })
-      else signals.push({ name: 'Aroon', signal: 'oscillating' })
-    }
-  }
-
-  // CMO
-  {
-    const cmo = cmoValues(closes, 14)
-    const v = last(cmo)
-    if (v != null) {
-      if (v > 50) signals.push({ name: 'CMO', signal: 'bullish' })
-      else if (v < -50) signals.push({ name: 'CMO', signal: 'bearish' })
-      else signals.push({ name: 'CMO', signal: 'oscillating' })
-    }
-  }
-
-  // TRIX
-  {
-    const trix = trixValues(closes, 15)
-    const signal = emaLeadingNull(trix, 9)
-    const vT = last(trix), vS = last(signal)
-    if (vT != null && vS != null) {
-      if (vT > vS) signals.push({ name: 'TRIX', signal: 'bullish' })
-      else if (vT < vS) signals.push({ name: 'TRIX', signal: 'bearish' })
-      else signals.push({ name: 'TRIX', signal: 'neutral' })
-    }
-  }
-
-  // ROC
-  {
-    const roc = rocValues(closes, 12)
-    const v = last(roc)
-    if (v != null) {
-      if (v > 0) signals.push({ name: 'ROC', signal: 'bullish' })
-      else if (v < 0) signals.push({ name: 'ROC', signal: 'bearish' })
-      else signals.push({ name: 'ROC', signal: 'neutral' })
-    }
-  }
-
-  // Coppock
-  {
-    const cp = coppockValues(closes)
-    const v = last(cp), pv = prev(cp)
-    if (v != null && pv != null) {
-      if (v > 0 && pv <= 0) signals.push({ name: 'Coppock', signal: 'bullish' })
-      else if (v < 0) signals.push({ name: 'Coppock', signal: 'bearish' })
-      else signals.push({ name: 'Coppock', signal: 'neutral' })
-    }
-  }
-
-  // SMI
-  {
-    const { smi: smiData, signal: smiSig } = smiValues(highs, lows, closes)
-    const vSmi = last(smiData), vSig = last(smiSig)
-    if (vSmi != null && vSig != null) {
-      if (vSmi > vSig && vSmi > 0) signals.push({ name: 'SMI', signal: 'bullish' })
-      else if (vSmi < vSig && vSmi < 0) signals.push({ name: 'SMI', signal: 'bearish' })
-      else signals.push({ name: 'SMI', signal: 'oscillating' })
-    }
-  }
-
-  // AO
-  {
-    const ao = aoValues(highs, lows)
-    const v = last(ao), pv = prev(ao)
-    if (v != null && pv != null) {
-      if (v > 0 && v > pv) signals.push({ name: 'AO', signal: 'bullish' })
-      else if (v < 0 && v < pv) signals.push({ name: 'AO', signal: 'bearish' })
-      else if (v > 0 && v < pv) signals.push({ name: 'AO', signal: 'oscillating' })
-      else signals.push({ name: 'AO', signal: 'neutral' })
-    }
-  }
-
-  // ── Volume indicators ──
-
-  // OBV
-  {
-    const obv = obvValues(closes, vols)
-    const v = last(obv), pv = prev(obv)
-    if (v != null && pv != null) {
-      if (v > pv) signals.push({ name: 'OBV', signal: 'bullish' })
-      else if (v < pv) signals.push({ name: 'OBV', signal: 'bearish' })
-      else signals.push({ name: 'OBV', signal: 'neutral' })
-    }
-  }
-
-  // MFI
-  {
-    const mfi = mfiValues(highs, lows, closes, vols, 14)
-    const v = last(mfi)
-    if (v != null) {
-      if (v > 80) signals.push({ name: 'MFI', signal: 'oscillating' })
-      else if (v < 20) signals.push({ name: 'MFI', signal: 'oscillating' })
-      else if (v > 50) signals.push({ name: 'MFI', signal: 'bullish' })
-      else signals.push({ name: 'MFI', signal: 'bearish' })
-    }
-  }
-
-  // CMF
-  {
-    const cmf = cmfValues(highs, lows, closes, vols, 20)
-    const v = last(cmf)
-    if (v != null) {
-      if (v > 0.05) signals.push({ name: 'CMF', signal: 'bullish' })
-      else if (v < -0.05) signals.push({ name: 'CMF', signal: 'bearish' })
-      else signals.push({ name: 'CMF', signal: 'oscillating' })
-    }
-  }
-
-  // A/D
-  {
-    const ad = adValues(highs, lows, closes, vols)
-    const v = last(ad), pv = prev(ad)
-    if (v != null && pv != null) {
-      if (v > pv) signals.push({ name: 'A/D', signal: 'bullish' })
-      else if (v < pv) signals.push({ name: 'A/D', signal: 'bearish' })
-      else signals.push({ name: 'A/D', signal: 'neutral' })
-    }
-  }
-
-  // ForceIndex
-  {
-    const fi = forceIndexValues(closes, vols, 13)
-    const v = last(fi)
-    if (v != null) {
-      if (v > 0) signals.push({ name: 'FI', signal: 'bullish' })
-      else if (v < 0) signals.push({ name: 'FI', signal: 'bearish' })
-      else signals.push({ name: 'FI', signal: 'neutral' })
-    }
-  }
-
-  // ChaikinOsc
-  {
-    const co = chaikinOscValues(highs, lows, closes, vols, 3, 10)
-    const v = last(co), pv = prev(co)
-    if (v != null && pv != null) {
-      if (v > 0 && v > pv) signals.push({ name: 'ChaikinOsc', signal: 'bullish' })
-      else if (v < 0 && v < pv) signals.push({ name: 'ChaikinOsc', signal: 'bearish' })
-      else signals.push({ name: 'ChaikinOsc', signal: 'oscillating' })
-    }
-  }
-
-  // ── Volatility indicators ──
-
-  // ATR
-  {
-    const atr = atrValues(highs, lows, closes, 14)
-    const v = last(atr), pv = prev(atr)
-    if (v != null && pv != null) {
-      if (v > pv) signals.push({ name: 'ATR', signal: 'oscillating' })
-      else signals.push({ name: 'ATR', signal: 'neutral' })
-    }
-  }
-
-  // CHOP
-  {
-    const chop = chopValues(highs, lows, closes, 14)
-    const v = last(chop)
-    if (v != null) {
-      if (v > 61.8) signals.push({ name: 'CHOP', signal: 'oscillating' })
-      else signals.push({ name: 'CHOP', signal: 'neutral' })
-    }
-  }
-
-  // MassIndex
-  {
-    const mi = massIndexValues(highs, lows)
-    const th = massAdaptiveThresholds(mi)
-    const v = last(mi), pv = prev(mi)
-    if (v != null && pv != null) {
-      // 自适应阈值：越过进入线后跌破离开线才算反转确认（与主图竖带同口径）
-      if (pv >= th.enter && v < th.exit) signals.push({ name: 'MassIndex', signal: 'bullish' })
-      else signals.push({ name: 'MassIndex', signal: 'neutral' })
-    }
-  }
-
-  // UlcerIndex
-  {
-    const ui = ulcerIndexValues(closes)
-    const v = last(ui)
-    if (v != null) {
-      if (v < 5) signals.push({ name: 'UlcerIndex', signal: 'bullish' })
-      else if (v > 15) signals.push({ name: 'UlcerIndex', signal: 'bearish' })
-      else signals.push({ name: 'UlcerIndex', signal: 'neutral' })
-    }
-  }
-
-  // TTMSqueeze
-  {
-    const { squeeze, momentum } = ttmSqueezeValues(highs, lows, closes)
-    // squeeze 是布尔序列（last 只认有限数值，会把 false/true 全部过滤成 null），直接取末根
-    const sq = squeeze.length ? squeeze[squeeze.length - 1] : null
-    const mo = last(momentum)
-    if (sq != null && mo != null) {
-      if (!sq && mo > 0) signals.push({ name: 'TTM', signal: 'bullish' })
-      else if (!sq && mo < 0) signals.push({ name: 'TTM', signal: 'bearish' })
-      else if (sq) signals.push({ name: 'TTM', signal: 'oscillating' })
-      else signals.push({ name: 'TTM', signal: 'neutral' })
-    }
-  }
-
-  // ElderRay
-  {
-    const { bullPower, bearPower } = elderRayValues(highs, lows, closes, 13)
-    const bP = last(bullPower), brP = last(bearPower)
-    if (bP != null && brP != null) {
-      if (bP > 0 && bP > brP) signals.push({ name: 'ElderRay', signal: 'bullish' })
-      else if (brP < 0 && brP < bP) signals.push({ name: 'ElderRay', signal: 'bearish' })
-      else signals.push({ name: 'ElderRay', signal: 'oscillating' })
-    }
-  }
-
-  // ── BIAS 乖离率：BIAS6 极端值判超买超卖，BIAS24 判中期多空 ──
-  {
-    const b6 = biasValues(closes, 6)
-    const b24 = biasValues(closes, 24)
-    const v6 = last(b6), v24 = last(b24)
-    if (v6 != null && v24 != null) {
-      if (v6 > 8) signals.push({ name: 'BIAS', signal: 'bearish' })
-      else if (v6 < -8) signals.push({ name: 'BIAS', signal: 'bullish' })
-      else if (v24 > 0) signals.push({ name: 'BIAS', signal: 'bullish' })
-      else if (v24 < 0) signals.push({ name: 'BIAS', signal: 'bearish' })
-      else signals.push({ name: 'BIAS', signal: 'neutral' })
-    }
-  }
-
-  // ── K线形态：最后一根 K 线命中形态才输出 ──
-  {
-    const pats = candlePatternsValues(opens, highs, lows, closes)
-    const lastIdx = n - 1
-    const bullHit = pats.bullish.find((p) => p.idx === lastIdx)
-    const bearHit = pats.bearish.find((p) => p.idx === lastIdx)
-    if (bullHit) signals.push({ name: bullHit.name, signal: 'bullish' })
-    else if (bearHit) signals.push({ name: bearHit.name, signal: 'bearish' })
-    else signals.push({ name: 'K线形态', signal: 'neutral' })
-  }
-
-  // ── 获利盘比例：筹码换手衰减模型，<10% 超跌 / >90% 抛压 ──
-  {
-    const pr = profitRatioSeries(acceptedRows, 50)
-    const v = pr.ratios.length ? pr.ratios[n - 1] : null
-    if (v != null && Number.isFinite(v)) {
-      if (v <= 0.1) signals.push({ name: '获利盘', signal: 'bullish' })
-      else if (v >= 0.9) signals.push({ name: '获利盘', signal: 'bearish' })
-      else signals.push({ name: '获利盘', signal: 'neutral' })
-    }
-  }
-
-  // ── RS 相对强度：个股/基准指数，RS 上行=跑赢基准 ──
-  {
-    const benchMap = rsBenchCloseMap()
-    const benchCloses = days.map((d) => benchMap.get(d) ?? null)
-    if (benchCloses.some((b) => b != null)) {
-      const rs = rsValues(closes, benchCloses)
-      const v = last(rs), pv = prev(rs)
-      if (v != null && pv != null) {
-        if (v > pv) signals.push({ name: 'RS', signal: 'bullish' })
-        else if (v < pv) signals.push({ name: 'RS', signal: 'bearish' })
-        else signals.push({ name: 'RS', signal: 'neutral' })
-      }
-    }
-  }
-
-  // ── 多周期共振评分：>=60 共振偏多，<=40 共振偏空（仅日K/周K） ──
-  {
-    if (activeKlt.value === '101' || activeKlt.value === '102') {
-      const mtf = mtfScoreBundle(acceptedRows, activeKlt.value === '101' ? 'weekly' : 'monthly')
-      const v = last(mtf.scores)
-      if (v != null) {
-        if (v >= 60) signals.push({ name: '多周期共振', signal: 'bullish' })
-        else if (v <= 40) signals.push({ name: '多周期共振', signal: 'bearish' })
-        else signals.push({ name: '多周期共振', signal: 'neutral' })
-      }
-    }
-  }
-
-  return signals
-}
-
 const indicatorSignalSummary = computed(() => {
   // 依赖 mergedRawRowsVersion 以感知 mergedRawRows 变更
   void mergedRawRowsVersion.value
@@ -2271,7 +844,12 @@ const indicatorSignalSummary = computed(() => {
     const idx = mergedRawRows.findIndex(x => String(x.day || '').replace(/\//g, '-') === curDay)
     if (idx >= 0) endIdx = idx
   }
-  const sigs = evaluateIndicatorSignals(endIdx)
+  // 未悬停时按已收盘 K 线汇总，避免形成中的最后一根把提醒口径带偏
+  if (endIdx == null && mergedRawRows.length) {
+    const last = mergedRawRows[mergedRawRows.length - 1]
+    if (last && isBarForming(last.day, activeKlt.value, effectiveCode())) endIdx = mergedRawRows.length - 2
+  }
+  const sigs = evaluateIndicatorSignals(mergedRawRows, endIdx, { activeKlt: activeKlt.value, benchCloseMap: rsBenchCloseMap() })
   if (!sigs.length) return null
   const counts = { bullish: 0, bearish: 0, neutral: 0, oscillating: 0 }
   for (const s of sigs) {
@@ -3098,6 +1676,7 @@ const toggleTEMASlope = makeToggle(showTEMASlope, syncIndicators)
 const toggleSMI = makeToggle(showSMI, syncIndicators)
 const toggleSignalRatio = makeToggle(showSignalRatio, syncIndicators)
 const toggleSMC = makeToggle(showSMC, syncIndicators)
+const toggleFVG = makeToggle(showFVG, syncFvgPrimitive)
 const toggleBias = makeToggle(showBias, syncIndicators)
 const toggleCandlePatterns = makeToggle(showCandlePatterns, syncIndicators)
 const toggleFalseBreak = makeToggle(showFalseBreak, syncIndicators)
@@ -3108,62 +1687,13 @@ const toggleRS = makeToggle(showRS, syncIndicators)
 const toggleChipProfit = makeToggle(showChipProfit, syncIndicators)
 const toggleMtfScore = makeToggle(showMtfScore, syncIndicators)
 
-// ===== RS 相对强度：基准指数 K 线拉取（按板块自动匹配基准） =====
-const rsBenchRows = ref([])
-const rsBenchKey = ref('')
-const rsBenchLoading = ref(false)
-/**
- * A股个股 → 基准指数代码：沪市主板→上证指数、科创板→科创50、深市主板/中小板→深证成指、
- * 创业板→创业板指、北交所→北证50；港美股/加密/指数本身不适用，返回 null。
- */
-function rsBenchmarkCodeFor(code) {
-  const m = String(code || '').trim().toUpperCase().match(/^(\d{6})\.(SH|SZ|BJ)$/)
-  if (!m) return null
-  const num = m[1]
-  const prefix2 = num.slice(0, 2)
-  if (m[2] === 'SH') return prefix2 === '68' ? '000688.SH' : '000001.SH'
-  if (m[2] === 'SZ') return prefix2 === '30' ? '399006.SZ' : '399001.SZ'
-  if (m[2] === 'BJ') return '899050.BJ'
-  return null
-}
-/** RS 基准行情按 day 键映射（同周期、同复权口径拉取，与主图 K 线逐日对齐） */
-function rsBenchCloseMap() {
-  const map = new Map()
-  for (const r of rsBenchRows.value) {
-    const c = Number(r.close)
-    const d = extractYmdDatePart(String(r.day || '').replace(/\//g, '-'))
-    if (d && Number.isFinite(c) && c > 0) map.set(d, c)
-  }
-  return map
-}
-async function ensureRsBenchmark() {
-  if (!showRS.value || rsBenchLoading.value) return
-  const code = quickIndexCode.value || props.code || internalCode.value
-  const bench = rsBenchmarkCodeFor(code)
-  if (!bench) return
-  const meta = INTERVALS.find((x) => x.klt === activeKlt.value) || INTERVALS[0]
-  const key = `${bench}|${meta.klt}|${adjustFlagForRequest.value}`
-  if (rsBenchKey.value === key) return
-  rsBenchLoading.value = true
-  try {
-    const result = await GetStockKLineWithFallback(bench, '', meta.klt, meta.limit, adjustFlagForRequest.value)
-    const list = Array.isArray(result?.data) ? result.data : []
-    rsBenchRows.value = list
-    rsBenchKey.value = list.length ? key : ''
-    // 基准数据到位后重画，让 RS 曲线从空到有平滑补齐
-    if (showRS.value && list.length) syncIndicators()
-  } catch {
-    rsBenchRows.value = []
-    rsBenchKey.value = ''
-  } finally {
-    rsBenchLoading.value = false
-  }
-}
-watch(
-  () => [showRS.value, activeKlt.value, quickIndexCode.value, props.code, internalCode.value, adjustFlagForRequest.value],
-  () => { ensureRsBenchmark() },
-  { immediate: true },
-)
+const { rsBenchCloseMap } = useKlineRsBenchmark({
+  showRS,
+  activeKlt,
+  getCode: () => quickIndexCode.value || props.code || internalCode.value,
+  adjustFlagForRequest,
+  syncIndicators: () => syncIndicators(),
+})
 const toggleVolumeProfile = makeToggle(showVolumeProfile, syncVolumeProfilePrimitive)
 const toggleTDSequential = makeToggle(showTDSequential, syncTDSequentialPrimitive)
 const toggleBBI = makeToggle(showBBI, syncBBISeries)
@@ -3197,786 +1727,51 @@ function toggleTemaTurnAlertSound() {
     warnIfAudioNotReady('T确提示音')
   }
 }
-/** 循环切换买卖点共振阈值：灵敏(2) → 标准(3) → 严格(4) */
+const toggleHullTurn = makeToggle(showHullTurn, () => {
+  primeAlertAudio()
+  syncHullTurnPrimitive()
+})
+function toggleHullTurnAlertSound() {
+  hullTurnAlertSound.value = !hullTurnAlertSound.value
+  if (hullTurnAlertSound.value) {
+    primeAlertAudio()
+    playTemaConfirmAlertTone('buy')
+    warnIfAudioNotReady('H确提示音')
+  }
+}
+function onMonitorSettingsChanged() {
+  syncBuySellPrimitive()
+}
+const chartBuySellScoreLabel = computed(() => buySellScoreLabel.value)
+/** 循环切换买卖点共振阈值：灵敏 → 标准 → 严格。只改图表自己的档位，监控池灵敏度不受影响。 */
 function cycleBuySellScore() {
   const i = BUY_SELL_SCORE_OPTIONS.findIndex(o => o.value === buySellMinScore.value)
   buySellMinScore.value = BUY_SELL_SCORE_OPTIONS[(i + 1) % BUY_SELL_SCORE_OPTIONS.length].value
   syncBuySellPrimitive()
 }
 const toggleWeisWave = makeToggle(showWeisWave, syncIndicators)
+const toggleSessionVwap = makeToggle(showSessionVwap, syncIndicators)
+const toggleAnchoredVwap = makeToggle(showAnchoredVwap, syncIndicators)
+const toggleVolMa = makeToggle(showVolMa, syncIndicators)
+const toggleTurnover = makeToggle(showTurnover, syncIndicators)
+const toggleOpenRange = makeToggle(showOpenRange, syncIndicators)
+const toggleAutoFib = makeToggle(showAutoFib, syncIndicators)
+const toggleBollStats = makeToggle(showBollStats, syncIndicators)
+const toggleNatr = makeToggle(showNatr, syncIndicators)
+const toggleGaps = makeToggle(showGaps, syncIndicators)
+const toggleFisher = makeToggle(showFisher, syncIndicators)
+const toggleFunding = makeToggle(showFunding, syncIndicators)
+const toggleOpenInterest = makeToggle(showOpenInterest, syncIndicators)
 /** 切换背离指标源（RSI/MACD/KDJ），重新检测+重绘 */
 function setDivergenceSource(src) {
   if (divergenceSource.value === src) return
   divergenceSource.value = src
   syncDivergencePrimitive()
 }
-let chipUpdateTimer = null
-
-function toggleChip() {
-  showChip.value = !showChip.value
-  if (showChip.value) {
-    updateChipFromHover()
-  }
-}
-
-function updateChipFromHover() {
-  if (!showChip.value || !mergedRawRows.length) {
-    chipItems.value = []
-    return
-  }
-  if (chipUpdateTimer) return
-  chipUpdateTimer = setTimeout(() => {
-    chipUpdateTimer = null
-    doUpdateChip()
-  }, 30)
-}
-
-function doUpdateChip() {
-  if (!showChip.value || !mergedRawRows.length) {
-    chipItems.value = []
-    return
-  }
-  const r = hoverRawRow.value ?? defaultLatestRawRow.value
-  let rows = mergedRawRows
-  if (r) {
-    const sk = sortKey(r.day)
-    let hi = mergedRawRows.length
-    for (let i = 0; i < mergedRawRows.length; i++) {
-      if (sortKey(mergedRawRows[i].day) > sk) { hi = i; break }
-    }
-    rows = hi > 0 ? mergedRawRows.slice(0, hi) : mergedRawRows
-  }
-  if (!rows.length) {
-    chipItems.value = []
-    return
-  }
-  const result = calcChipDistribution(rows, chipBins.value)
-  chipItems.value = result.items
-  chipMeta.value = {
-    avgCost: result.avgCost,
-    profitRatio: result.profitRatio,
-    current: result.current,
-    hoverDate: r ? extractYmdDatePart(String(r.day || '').replace(/\//g, '-')) : '',
-    minPrice: result.minPrice || 0,
-    maxPrice: result.maxPrice || 0,
-  }
-  nextTick(() => drawChipCanvas())
-}
-
 function pricePropToInputStr(v) {
   if (v == null) return ''
   return String(v).trim()
 }
-
-// ===== 订单流窗格（分钟 Delta 柱状 + CumDelta 折线，仅 A 股；作为主图子窗格共用 X 轴） =====
-// showOrderFlow 已在 useKlineIndicators 之前声明
-const orderFlowLoading = ref(false)
-const orderFlowError = ref('')
-const orderFlowResult = ref(null)
-let orderFlowReqSeq = 0
-let orderFlowLastSig = ''
-let orderFlowLastFetchAt = 0
-/** 按日缓存（历史日期逐笔不可变）：轮询/重开时只拉缺失日期，当日数据始终实时拉取 */
-const orderFlowDayCache = new Map()
-let orderFlowCacheCode = ''
-/** 主图当前可见逻辑区间（跟随拖动/缩放更新），用于头部统计按可见范围计算 */
-const orderFlowVisibleRange = ref(null)
-/** 十字光标悬停 K 柱对应的订单流桶（离开/空白时为 null，回退显示可见范围统计） */
-const orderFlowHoverBucket = ref(null)
-/** 订单流衍生指标开关（买压线/脉冲/吸收/失衡/背离，持久化到 localStorage） */
-const ORDER_FLOW_DERIVED_KEY = 'orderflow-derived-toggles'
-const orderFlowDerived = reactive({ bp: true, burst: true, absorption: true, imbalance: true, divergence: true })
-try {
-  const savedDerived = JSON.parse(localStorage.getItem(ORDER_FLOW_DERIVED_KEY) || '{}')
-  for (const k of Object.keys(orderFlowDerived)) if (typeof savedDerived[k] === 'boolean') orderFlowDerived[k] = savedDerived[k]
-} catch {}
-function setOrderFlowDerived(key, v) {
-  orderFlowDerived[key] = v
-  try { localStorage.setItem(ORDER_FLOW_DERIVED_KEY, JSON.stringify({ ...orderFlowDerived })) } catch {}
-  // 重建订单流窗格以应用开关
-  syncIndicators()
-}
-/** 订单流新信号提示音（开关持久化） */
-const ORDER_FLOW_ALERT_KEY = 'orderflow-alert-sound'
-const orderFlowAlertSound = ref(false)
-try { orderFlowAlertSound.value = localStorage.getItem(ORDER_FLOW_ALERT_KEY) === '1' } catch {}
-function toggleOrderFlowAlertSound(v) {
-  orderFlowAlertSound.value = v
-  try { localStorage.setItem(ORDER_FLOW_ALERT_KEY, v ? '1' : '0') } catch {}
-}
-/** 已提醒过的信号去重（code|日期|时段|信号组合） */
-const orderFlowAlerted = new Set()
-/** 订单流新信号（最新柱脉冲/吸收/背离）提示音+轻提示；仅在开启「音开」时生效 */
-function checkOrderFlowAlert(code, buckets) {
-  if (!orderFlowAlertSound.value || !buckets.length) return
-  const last = buckets[buckets.length - 1]
-  if (!last || last.time == null) return
-  const signals = []
-  if (last.burst === 1) signals.push('大买脉冲')
-  else if (last.burst === -1) signals.push('大卖脉冲')
-  if (last.absorption === 1) signals.push(`看涨吸收${last.absorptionStrength != null ? last.absorptionStrength + '%' : ''}`)
-  else if (last.absorption === -1) signals.push(`看跌吸收${last.absorptionStrength != null ? last.absorptionStrength + '%' : ''}`)
-  if (last.divergence === 1) signals.push('底背离')
-  else if (last.divergence === -1) signals.push('顶背离')
-  if (!signals.length) return
-  const dedupKey = `${code}|${last.datePart}|${last.timePart || ''}|${signals.join(',')}`
-  if (orderFlowAlerted.has(dedupKey)) return
-  orderFlowAlerted.add(dedupKey)
-  const bullish = last.burst === 1 || last.absorption === 1 || last.divergence === 1
-  try { playTemaConfirmAlertTone(bullish ? 'buy' : 'sell') } catch {}
-  message.warning(`[订单流] ${last.datePart} ${last.timePart || ''} ${signals.join(' / ')}`)
-}
-/** 当日分钟订单流（实时拉取不进缓存，供热力图合并展示） */
-const orderFlowTodayMinutes = ref(null)
-// ===== 时段热力图（近N交易日 × 30分钟时段 的净 Delta 矩阵） =====
-const showOrderFlowHeatmap = ref(false)
-const orderFlowHeatmapData = ref(null)
-// 时段桶起始时间；表头显示为区间（如 10:00-10:30）；首列=开盘集合竞价（09:25 一次性撮合），末列=收盘集合竞价
-const OF_HEAT_SLOTS = ['09:30', '10:00', '10:30', '11:00', '11:30', '13:00', '13:30', '14:00', '14:30', '15:00']
-const OF_HEAT_SLOT_LABELS = ['09:25开盘', '09:30-10:00', '10:00-10:30', '10:30-11:00', '11:00-11:30', '11:30-12:00', '13:00-13:30', '13:30-14:00', '14:00-14:30', '14:30-15:00', '15:00收盘']
-// 桶索引：0=09:25开盘竞价，1~10 与 OF_HEAT_SLOTS 一一对应
-const OF_HEAT_AUCTION_OPEN_IDX = 0
-function orderFlowHeatSlotIdx(timeStr) {
-  const m = String(timeStr || '').match(/^(\d{1,2}):(\d{2})/)
-  if (!m) return -1
-  // 注意：正则捕获组是字符串，必须显式转数字——`m[1]*60 + m[2]` 会因 + 触发字符串拼接（540+"31"="54031"）
-  const mins = Number(m[1]) * 60 + Number(m[2])
-  if (mins >= 565 && mins < 570) return OF_HEAT_AUCTION_OPEN_IDX   // 09:25 开盘集合竞价（一次性撮合大单）
-  if (mins < 570) return -1                       // 其余盘前（09:15~09:24 委托不含成交、更早）
-  if (mins < 690) return 1 + Math.min(3, Math.floor((mins - 570) / 30))  // 09:30~11:25 → 桶1~4
-  if (mins < 720) return 5                        // 11:30
-  if (mins < 780) return -1                       // 午休
-  if (mins < 900) return Math.min(9, 6 + Math.floor((mins - 780) / 30)) // 13:00~14:59 → 桶6~9
-  return 10                                       // 15:00 收盘集合竞价
-}
-function openOrderFlowHeatmap() {
-  const dates = []
-  for (const key of orderFlowDayCache.keys()) {
-    const d = key.slice(key.indexOf('|') + 1)
-    if (d && !dates.includes(d)) dates.push(d)
-  }
-  dates.sort()
-  const today = formatYmdCompactShanghai(Date.now())
-  const todayRows = orderFlowTodayMinutes.value && orderFlowTodayMinutes.value.length ? orderFlowTodayMinutes.value : null
-  if (todayRows && !dates.includes(today)) dates.push(today)
-  const rows = []
-  let maxAbs = 0
-  let maxAuction = 0
-  for (const d of dates) {
-    const cells = new Array(OF_HEAT_SLOT_LABELS.length).fill(0)
-    const slotAmounts = new Array(OF_HEAT_SLOT_LABELS.length).fill(0)
-    const slotVols = new Array(OF_HEAT_SLOT_LABELS.length).fill(0)
-    let dayAmount = 0
-    let dayVol = 0
-    const src = d === today ? todayRows : orderFlowDayCache.get(`${orderFlowCacheCode}|${d}`)
-    for (const m of src || []) {
-      const idx = orderFlowHeatSlotIdx(m.time)
-      if (idx >= 0) {
-        cells[idx] += m.delta || 0
-        slotAmounts[idx] += m.amount || 0
-        slotVols[idx] += (m.buyVol || 0) + (m.sellVol || 0)
-        dayAmount += m.amount || 0
-        dayVol += (m.buyVol || 0) + (m.sellVol || 0)
-      }
-    }
-    // 时段均价（VWAP，供悬停估算成交额）；日均价同理
-    const avgPrices = slotVols.map((v, i) => (v > 0 ? slotAmounts[i] / v : 0))
-    const dayAvgPrice = dayVol > 0 ? dayAmount / dayVol : 0
-    // 当日净量 = 全时段净 Delta 合计
-    let total = 0
-    for (const v of cells) total += v
-    for (const v of cells) if (Math.abs(v) > maxAbs) maxAbs = Math.abs(v)
-    if (Math.abs(total) > maxAbs) maxAbs = Math.abs(total)
-    // 竞价两列（开盘/收盘）成交额标尺：撮合成交无主动方向，净 Delta 恒为 0，改显示成交额
-    for (const idx of [OF_HEAT_AUCTION_OPEN_IDX, OF_HEAT_SLOT_LABELS.length - 1]) {
-      if (slotAmounts[idx] > maxAuction) maxAuction = slotAmounts[idx]
-    }
-    rows.push({ date: d, cells, total, avgPrices, dayAvgPrice, slotAmounts })
-  }
-  // 倒序：最新交易日排最上面，便于优先看近期主力行为
-  rows.reverse()
-  if (!rows.length || !maxAbs) {
-    message.info('暂无订单流历史数据（请先在盘中展开订单流加载）')
-    return
-  }
-  orderFlowHeatmapData.value = { slots: OF_HEAT_SLOT_LABELS, rows, maxAbs, maxAuction }
-  showOrderFlowHeatmap.value = true
-}
-/** 是否竞价列（开盘 09:25 / 收盘 15:00）：显示成交额而非净 Delta */
-function orderFlowIsAuctionSlot(idx) {
-  return idx === OF_HEAT_AUCTION_OPEN_IDX || idx === OF_HEAT_SLOT_LABELS.length - 1
-}
-function orderFlowHeatAuctionStyle(amount, max) {
-  if (!amount || !max) return {}
-  const alpha = Math.min(0.7, 0.1 + (amount / max) * 0.6)
-  return { background: `rgba(148, 163, 184, ${alpha.toFixed(2)})` }
-}
-function orderFlowHeatCellStyle(v, maxAbs) {
-  if (!v || !maxAbs) return {}
-  const alpha = Math.min(0.85, 0.12 + (Math.abs(v) / maxAbs) * 0.73)
-  return { background: v > 0 ? `rgba(239, 68, 68, ${alpha.toFixed(2)})` : `rgba(34, 197, 94, ${alpha.toFixed(2)})` }
-}
-
-// ===== 筹码分布（分笔口径）：按日价位档缓存 + 随主图可见范围聚合 =====
-// 数据源：GetStockOrderFlowPriceDist（逐笔按成交价聚合，历史落库缓存）；无分笔数据的日期用K线OHLC近似补齐
-const chipDistDayCache = new Map() // `${code}|${date}` → undefined=未拉取 / null=无数据（负缓存） / [{price,buyVol,sellVol}]
-let chipDistCacheCode = ''
-let chipDistLastSig = ''
-let chipDistLastFetchAt = 0
-let chipDistReqSeq = 0
-let chipDistInFlight = false // 防重入：进行中不再触发，避免 seq 竞态反复作废在飞批次
-const chipDistVersion = ref(0) // 每批数据到达后递增，触发聚合缓存失效
-const chipDistAggCache = { key: '', data: null }
-/** 十字光标悬停的K柱索引（null=未悬停，筹码统计到可见范围末尾）；悬停时统计到该柱为止 */
-const chipHoverIndex = ref(null)
-/** VPVR 悬停K柱索引（悬停时成交量分布统计截止到该柱） */
-const vpvrHoverIndex = ref(null)
-
-/** chart time → bar 索引（二分查找，未命中返回 null） */
-function chipDistIndexForTime(t) {
-  const bars = getVolumeProfileBars()
-  if (!bars || !bars.times || !bars.times.length || t == null) return null
-  const times = bars.times
-  let lo = 0
-  let hi = times.length - 1
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1
-    if (times[mid] === t) return mid
-    if (times[mid] < t) lo = mid + 1
-    else hi = mid - 1
-  }
-  return null
-}
-
-/** 悬停K柱变化 → 更新筹码统计截止索引并重绘 */
-function updateChipDistHover(t) {
-  if (!showChipDist.value) return
-  const idx = t == null ? null : chipDistIndexForTime(t)
-  if ((chipHoverIndex.value ?? null) === (idx ?? null)) return
-  chipHoverIndex.value = idx
-  chipDistAggCache.key = '' // 截止索引变了，聚合缓存失效
-  requestChipDistRedraw()
-}
-
-/** 悬停K柱变化 → 更新 VPVR 统计截止索引并重绘（与筹码分布一致：悬停时统计到该柱为止） */
-function updateVpvrHover(t) {
-  if (!showVolumeProfile.value) return
-  const idx = t == null ? null : chipDistIndexForTime(t)
-  if ((vpvrHoverIndex.value ?? null) === (idx ?? null)) return
-  vpvrHoverIndex.value = idx
-  requestVolumeProfileRedraw()
-}
-
-/** 主图可见bar区间 [i0,i1] → 价位档聚合（分笔精确 + K线近似混合）；供 chipDistPrimitive 每帧调用 */
-function getChipData(i0, i1) {
-  if (!showChipDist.value || !orderFlowAvailable.value) return null
-  const bars = getVolumeProfileBars()
-  if (!bars || !bars.times || !bars.days) return null
-  const code = String(effectiveCode() || '').trim()
-  if (!code) return null
-  const len = bars.times.length
-  if (i1 > len - 1) i1 = len - 1
-  if (i1 < i0 || i0 < 0) return null
-  // 悬停K柱时筹码统计到该柱为止（经典筹码分布行为）；未悬停用可见范围末尾
-  const hoverIdx = chipHoverIndex.value
-  const effI1 = hoverIdx != null && hoverIdx >= i0 && hoverIdx <= i1 ? hoverIdx : i1
-  const cacheKey = `${mergedRawRowsVersion.value}|${code}|${i0}|${effI1}|${chipDistVersion.value}`
-  if (chipDistAggCache.key === cacheKey) return chipDistAggCache.data
-
-  const levels = new Map()
-  const exactDates = new Set()
-  const approxDates = new Set()
-  const pendingFetch = []
-  // 分笔数据按交易日去重：分钟K多根bar同属一日，同日价位档只累加一次
-  for (let i = i0; i <= effI1; i++) {
-    const d = bars.days[i] || ''
-    if (!d) continue
-    if (exactDates.has(d)) continue
-    const lv = chipDistDayCache.get(`${code}|${d}`)
-    if (lv === undefined) {
-      // 尚未拉取：先近似展示，同时登记待拉取
-      pendingFetch.push(d)
-    }
-    if (lv && lv.length) {
-      exactDates.add(d)
-      for (const e of lv) {
-        const cur = levels.get(e.price)
-        if (cur) { cur.buy += e.buyVol; cur.sell += e.sellVol }
-        else levels.set(e.price, { buy: e.buyVol, sell: e.sellVol })
-      }
-      continue
-    }
-    // 无分笔数据（未拉取或负缓存）→ 该日所有bar用OHLC近似
-    const lo = bars.lows[i]
-    const hi = bars.highs[i]
-    const v = bars.vols[i]
-    if (!Number.isFinite(lo) || !Number.isFinite(hi) || !(v > 0)) continue
-    approxDates.add(d)
-    const isBuy = bars.closes[i] >= bars.opens[i]
-    // 档数随bar振幅自适应（上限16档，避免周/月K产生过多档位）
-    let steps = Math.round((hi - lo) / 0.01)
-    if (!Number.isFinite(steps) || steps < 1) steps = 1
-    if (steps > 16) steps = 16
-    const stepV = v / steps
-    const stepP = (hi - lo) / steps
-    for (let s = 0; s < steps; s++) {
-      const price = Math.round((lo + stepP * (s + 0.5)) * 100) / 100
-      const cur = levels.get(price)
-      if (cur) {
-        if (isBuy) cur.buy += stepV; else cur.sell += stepV
-      } else {
-        levels.set(price, isBuy ? { buy: stepV, sell: 0 } : { buy: 0, sell: stepV })
-      }
-    }
-  }
-  // 缺失日期异步补拉（fire-and-forget，批次到达后 version++ 触发重算）
-  if (pendingFetch.length) loadChipDist()
-  const data = { levels, exactDays: exactDates.size, approxDays: approxDates.size, loading: pendingFetch.length > 0 }
-  chipDistAggCache.key = cacheKey
-  chipDistAggCache.data = data
-  return data
-}
-
-/** 批量拉取主图日期范围内缺失的价位档分布（分批8个并发，历史走后端缓存） */
-async function loadChipDist() {
-  if (!showChipDist.value || !orderFlowAvailable.value) return
-  const code = String(effectiveCode() || '').trim()
-  if (!code) return
-  if (code !== chipDistCacheCode) {
-    chipDistDayCache.clear()
-    chipDistCacheCode = code
-    chipDistAggCache.key = ''
-  }
-  const dateList = orderFlowBuildDateList()
-  if (!dateList.length) return
-  const sig = `${code}|${dateList.join(',')}`
-  if (sig === chipDistLastSig && Date.now() - chipDistLastFetchAt < 60000) return
-  if (chipDistInFlight) return
-  chipDistInFlight = true
-  const seq = ++chipDistReqSeq
-  const today = formatYmdCompactShanghai(Date.now())
-  // 缺失日期倒序（最新交易日优先）：近端价位分布先缓存先渲染（每批到达 version++ 触发重算）
-  const missing = dateList.filter(d => d >= today || chipDistDayCache.get(`${code}|${d}`) === undefined).reverse()
-  if (!missing.length) {
-    chipDistLastSig = sig
-    chipDistLastFetchAt = Date.now()
-    chipDistInFlight = false
-    return
-  }
-  const BATCH = 8
-  try {
-    for (let i = 0; i < missing.length; i += BATCH) {
-      const chunk = missing.slice(i, i + BATCH)
-      const replies = await Promise.all(chunk.map(d => GetStockOrderFlowPriceDist(code, d).catch(() => null)))
-      if (seq !== chipDistReqSeq || !showChipDist.value) return
-      for (let j = 0; j < chunk.length; j++) {
-        const res = replies[j]
-        const arr = res && Array.isArray(res.levels) && res.levels.length
-          ? res.levels.map(e => ({ price: e.price, buyVol: e.buyVol, sellVol: e.sellVol }))
-          : null
-        chipDistDayCache.set(`${code}|${chunk[j]}`, arr)
-      }
-      chipDistVersion.value++
-      chipDistLastSig = sig
-      chipDistLastFetchAt = Date.now()
-    }
-  } finally {
-    chipDistInFlight = false
-  }
-}
-
-function toggleChipDist() {
-  showChipDist.value = !showChipDist.value
-  try { localStorage.setItem('kline-chipdist-show', showChipDist.value ? '1' : '0') } catch {}
-  if (showChipDist.value) {
-    chipDistLastSig = ''
-    chipDistLastFetchAt = 0
-    loadChipDist()
-  } else {
-    chipDistAggCache.key = ''
-    chipDistAggCache.data = null
-  }
-  syncChipDistPrimitive()
-}
-
-/** 仅 A 股显示入口：gb_/hk_/us_ 前缀、.HK/.US 后缀、加密货币前缀一律隐藏 */
-const orderFlowAvailable = computed(() => {
-  const c = String(effectiveCode() || '').trim().toUpperCase()
-  if (!c) return false
-  if (c.startsWith('GB_') || c.startsWith('HK') || c.startsWith('US') || c.startsWith('BN:') || c.startsWith('BT:') || c.startsWith('OK:')) return false
-  const bare = c.replace(/\.(SH|SS|SZ|BJ)$/, '')
-  return /^\d{6}$/.test(bare)
-})
-
-/** 摘要行：主动买/卖占比（按量）+ 大单净额，按主图当前可见范围的桶聚合（拖动/缩放实时跟随）；
- *  尚无可见区间信息时回退为整个窗口的合计 */
-const orderFlowSummary = computed(() => {
-  const buckets = orderFlowResult.value?.buckets || []
-  if (!buckets.length) return null
-  const lr = orderFlowVisibleRange.value
-  let from = 0
-  let to = buckets.length - 1
-  if (lr) {
-    // 桶与主图 bar 一一对应，直接按逻辑索引截取可见区间
-    from = Math.min(Math.max(0, Math.floor(lr.from)), buckets.length - 1)
-    to = Math.min(Math.max(0, Math.ceil(lr.to)), buckets.length - 1)
-    if (from > to) [from, to] = [to, from]
-  }
-  let buy = 0, sell = 0, bigBuy = 0, bigSell = 0, bigBuyAmt = 0, bigSellAmt = 0
-  for (let i = from; i <= to; i++) {
-    const b = buckets[i]
-    buy += b.buyVol || 0
-    sell += b.sellVol || 0
-    bigBuy += b.bigBuyCount || 0
-    bigSell += b.bigSellCount || 0
-    bigBuyAmt += b.bigBuyAmount || 0
-    bigSellAmt += b.bigSellAmount || 0
-  }
-  const total = buy + sell
-  const buyPct = total > 0 ? (buy / total) * 100 : 0
-  const bigCount = bigBuy + bigSell
-  // 可见范围平均多空评分
-  let scoreSum = 0
-  let scoreN = 0
-  for (let i = from; i <= to; i++) {
-    const v = buckets[i].score
-    if (v != null) { scoreSum += v; scoreN++ }
-  }
-  return {
-    buyPct,
-    sellPct: 100 - buyPct,
-    netBig: bigBuyAmt - bigSellAmt,
-    bigBuy,
-    bigSell,
-    // 大单平均单笔规模（主力指纹）：金额/笔数
-    avgBigTrade: bigCount > 0 ? (bigBuyAmt + bigSellAmt) / bigCount : null,
-    avgScore: scoreN > 0 ? scoreSum / scoreN : null,
-  }
-})
-
-function toggleOrderFlow() {
-  showOrderFlow.value = !showOrderFlow.value
-  try { localStorage.setItem('kline-orderflow-show', showOrderFlow.value ? '1' : '0') } catch {}
-  if (showOrderFlow.value) {
-    // 强制重新拉取（收起时已清空结果；历史日期走缓存，代价很小）
-    orderFlowLastSig = ''
-    orderFlowLastFetchAt = 0
-    loadOrderFlow()
-  } else {
-    orderFlowResult.value = null
-    orderFlowError.value = ''
-    orderFlowVisibleRange.value = null
-    orderFlowHoverBucket.value = null
-    // 重建副图窗格：订单流 series 随 teardown 移除，对应窗格消失
-    syncIndicators()
-  }
-}
-
-/** 十字光标悬停 K 柱 → 对应订单流桶（按 datePart+timePart 匹配，与周期聚合口径一致） */
-function orderFlowBucketForRawRow(row) {
-  if (!row) return null
-  const day = String(row.day || '').replace(/\//g, '-')
-  const datePart = extractYmdDatePart(day)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return null
-  const timePart = day.length > 10 ? day.slice(11, 16) : ''
-  const buckets = orderFlowResult.value?.buckets || []
-  for (const b of buckets) {
-    if (b.time == null || b.datePart !== datePart) continue
-    if (timePart && b.timePart && b.timePart !== timePart) continue
-    return b
-  }
-  return null
-}
-
-/** 当前K线周期下的可用交易日列表（mergedRawRows 逐根日期去重，升序）；周期/标的切换后随新数据重建 */
-function orderFlowBuildDateList() {
-  const list = []
-  for (const r of mergedRawRows) {
-    const ymd = extractYmdDatePart(String(r.day || '').replace(/\//g, '-'))
-    if (/^\d{4}-\d{2}-\d{2}$/.test(ymd) && list[list.length - 1] !== ymd) list.push(ymd)
-  }
-  return list
-}
-
-/** 当前K线周期每根bar覆盖的分钟数；0=日K及以上（按日期/区间聚合） */
-function orderFlowPeriodMinutes() {
-  const klt = String(activeKlt.value)
-  if (klt === '1') return 1
-  if (klt === '5') return 5
-  if (klt === '15') return 15
-  if (klt === '30') return 30
-  if (klt === '60') return 60
-  return 0
-}
-
-/** 日期所属周的周一（周K聚合桶键）；按 UTC 解析日历日期，避免 +08:00 零点解析后 UTC 星期前移一天（周一被算成上周一） */
-function orderFlowWeekKey(ymd) {
-  const [y, m, d] = ymd.split('-').map(Number)
-  const dt = new Date(Date.UTC(y, m - 1, d))
-  const wd = dt.getUTCDay() || 7 // 周一=1 … 周日=7
-  dt.setUTCDate(dt.getUTCDate() - (wd - 1))
-  return dt.toISOString().slice(0, 10)
-}
-
-/** 分钟订单流按日期归属的周期聚合桶键：日K按交易日，周/月/季/年按所属区间 */
-function orderFlowBucketKeyOfDate(ymd) {
-  const klt = String(activeKlt.value)
-  if (klt === '102') return orderFlowWeekKey(ymd)
-  if (klt === '103') return ymd.slice(0, 7)
-  if (klt === '104') return `${ymd.slice(0, 4)}-Q${Math.floor((Number(ymd.slice(5, 7)) - 1) / 3) + 1}`
-  if (klt === '106') return ymd.slice(0, 4)
-  return ymd
-}
-
-/** "HH:MM" 差值（分钟，a-b，同日） */
-function orderFlowMinuteDiff(a, b) {
-  const [ah, am] = String(a).split(':').map(Number)
-  const [bh, bm] = String(b).split(':').map(Number)
-  return (ah || 0) * 60 + (am || 0) - ((bh || 0) * 60 + (bm || 0))
-}
-
-/**
- * 把分钟级订单流聚合到当前K线周期的 bar 桶（x 轴与主图对齐）：
- * 分钟K → 每根bar（端点时间标注，分钟m 落入同日最早 end>=m 的bar，集合竞价归首bar）；
- * 日K → 每交易日一桶；周/月/季/年 → 按所属区间合并；桶时间取对应bar的图时间。
- */
-function orderFlowAggregateByPeriod(minuteRows) {
-  const periodMin = orderFlowPeriodMinutes()
-  const buckets = []
-  const bucketByKey = new Map()
-  for (const r of mergedRawRows) {
-    const day = String(r.day || '').replace(/\//g, '-')
-    const datePart = extractYmdDatePart(day)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) continue
-    const timePart = day.length > 10 ? day.slice(11, 16) : ''
-    const key = periodMin > 0 ? (timePart ? datePart + ' ' + timePart : '') : orderFlowBucketKeyOfDate(datePart)
-    if (!key || bucketByKey.has(key)) continue
-    const b = {
-      // 桶时间必须与主图K线 bar 时间完全一致（同一 toChartTime 转换）：
-      // 日K等纯日期 bar 落在北京 12:00（见 eastMoneyKlineFieldToUnixSeconds 的 T12:00 约定），
-      // 若用 00:00 会与 bar 相隔 12h，时间轴每根K线多出一个时间点，逻辑索引整体偏移，
-      // 导致 VPVR/筹码等按「逻辑索引==bars下标」取可见区间的 primitive 全部取空（直方图消失）
-      key, time: toChartTime(r.day),
-      datePart, timePart,
-      close: Number(r.close) || 0,
-      buyVol: 0, sellVol: 0, bigBuyCount: 0, bigSellCount: 0, bigBuyAmount: 0, bigSellAmount: 0, amount: 0,
-    }
-    bucketByKey.set(key, b)
-    buckets.push(b)
-  }
-  if (!buckets.length) return []
-  const minuteBucketsByDate = new Map()
-  if (periodMin > 0) {
-    for (const b of buckets) {
-      if (!minuteBucketsByDate.has(b.datePart)) minuteBucketsByDate.set(b.datePart, [])
-      minuteBucketsByDate.get(b.datePart).push(b)
-    }
-    for (const arr of minuteBucketsByDate.values()) arr.sort((x, y) => orderFlowMinuteDiff(x.timePart, y.timePart))
-  }
-  for (const row of minuteRows) {
-    let b = null
-    if (periodMin > 0) {
-      const cands = minuteBucketsByDate.get(row.date)
-      if (cands) for (const c of cands) { if (orderFlowMinuteDiff(c.timePart, row.time) >= 0) { b = c; break } }
-    } else {
-      b = bucketByKey.get(orderFlowBucketKeyOfDate(row.date))
-    }
-    if (!b) continue
-    // 后端分钟行已是聚合结果：buyVol/sellVol 分开给出（大单口径后端已按单笔≥50万筛过），直接累加
-    b.amount += row.amount || 0
-    b.buyVol += row.buyVol || 0
-    b.sellVol += row.sellVol || 0
-    b.bigBuyCount += row.bigBuyCount || 0
-    b.bigSellCount += row.bigSellCount || 0
-    b.bigBuyAmount += row.bigBuyAmount || 0
-    b.bigSellAmount += row.bigSellAmount || 0
-  }
-  buckets.sort((x, y) => (x.time || 0) - (y.time || 0))
-  let cum = 0
-  for (const b of buckets) {
-    b.delta = b.buyVol - b.sellVol
-    cum += b.delta
-    b.cumDelta = cum
-  }
-  // ---- 衍生指标：买压 / 大单脉冲 / 吸收探测 ----
-  const BP_WINDOW = 10            // 买压滚动窗口（桶数）
-  const BURST_WINDOW = 30         // 大单脉冲对照窗口
-  const BURST_MIN_COUNT = 5       // 脉冲绝对笔数下限（避免清淡标的误报）
-  const BURST_MIN_SAMPLES = 10    // 对照窗口最少样本数
-  const ABS_WINDOW = 5            // 吸收探测滚动窗口
-  const DIV_N = 20                // Delta 背离回看窗口
-  let bpBuy = 0
-  let bpSell = 0
-  for (let i = 0; i < buckets.length; i++) {
-    const b = buckets[i]
-    // 1) 买压：滚动窗口内主动买占比（0~100），null=窗口内无成交
-    bpBuy += b.buyVol
-    bpSell += b.sellVol
-    if (i >= BP_WINDOW) {
-      const old = buckets[i - BP_WINDOW]
-      bpBuy -= old.buyVol
-      bpSell -= old.sellVol
-    }
-    const bpTotal = bpBuy + bpSell
-    b.buyPressure = bpTotal > 0 ? (bpBuy / bpTotal) * 100 : null
-    // 2) 大单脉冲：bigBuy/BigSell 笔数超过前窗口均值+2σ 且满足绝对笔数下限
-    b.burst = 0
-    const from = Math.max(0, i - BURST_WINDOW)
-    if (i - from >= BURST_MIN_SAMPLES) {
-      let meanBuy = 0
-      let meanSell = 0
-      for (let j = from; j < i; j++) { meanBuy += buckets[j].bigBuyCount; meanSell += buckets[j].bigSellCount }
-      meanBuy /= (i - from)
-      meanSell /= (i - from)
-      let varBuy = 0
-      let varSell = 0
-      for (let j = from; j < i; j++) {
-        varBuy += (buckets[j].bigBuyCount - meanBuy) ** 2
-        varSell += (buckets[j].bigSellCount - meanSell) ** 2
-      }
-      const sdBuy = Math.sqrt(varBuy / (i - from))
-      const sdSell = Math.sqrt(varSell / (i - from))
-      if (b.bigBuyCount >= BURST_MIN_COUNT && b.bigBuyCount > meanBuy + 2 * sdBuy && b.bigBuyCount > meanSell) b.burst = 1
-      else if (b.bigSellCount >= BURST_MIN_COUNT && b.bigSellCount > meanSell + 2 * sdSell && b.bigSellCount > meanBuy) b.burst = -1
-    }
-    // 3) 吸收探测：滚动窗口净 Delta 与价格变化背离（±0.1% 视为“没涨/没跌”）；强度=窗口净量占比
-    b.absorption = 0
-    b.absorptionStrength = null
-    if (i >= ABS_WINDOW) {
-      let sumDelta = 0
-      let sumVol = 0
-      for (let j = i - ABS_WINDOW + 1; j <= i; j++) {
-        sumDelta += buckets[j].delta
-        sumVol += buckets[j].buyVol + buckets[j].sellVol
-      }
-      const prevClose = buckets[i - ABS_WINDOW].close
-      if (prevClose > 0 && b.close > 0) {
-        const chgPct = ((b.close - prevClose) / prevClose) * 100
-        if (sumDelta > 0 && chgPct <= 0.1) b.absorption = -1       // 主动买持续但价格不涨：买盘被上方抛压吸收（看跌）
-        else if (sumDelta < 0 && chgPct >= -0.1) b.absorption = 1  // 主动卖持续但价格不跌：卖压被下方承接吸收（看涨）
-        if (b.absorption !== 0) b.absorptionStrength = sumVol > 0 ? Math.round((Math.abs(sumDelta) / sumVol) * 100) : null
-      }
-    }
-    // 4) 买卖失衡（对角 3:1，TradingView Imbalance 画法）：本桶主动买 vs 上桶主动卖
-    b.imbalance = 0
-    if (i > 0) {
-      const prev = buckets[i - 1]
-      if (b.buyVol > 0 && b.buyVol >= 3 * Math.max(prev.sellVol, 1)) b.imbalance = 1
-      else if (b.sellVol > 0 && b.sellVol >= 3 * Math.max(prev.buyVol, 1)) b.imbalance = -1
-    }
-    // 5) Delta 背离：价格创 N 桶新高/新低而窗口内净 Delta 反向
-    b.divergence = 0
-    if (i >= DIV_N) {
-      let minClose = Infinity
-      let maxClose = -Infinity
-      for (let j = i - DIV_N; j < i; j++) {
-        const c = buckets[j].close
-        if (c > 0) {
-          if (c < minClose) minClose = c
-          if (c > maxClose) maxClose = c
-        }
-      }
-      const netDeltaN = b.cumDelta - buckets[i - DIV_N].cumDelta
-      if (maxClose > 0 && b.close > maxClose && netDeltaN < 0) b.divergence = -1  // 价创新高但净卖：顶背离
-      else if (minClose > 0 && b.close < minClose && netDeltaN > 0) b.divergence = 1  // 价创新低但净买：底背离
-    }
-    // 6) 大单平均单笔规模（主力指纹）：金额/笔数，变大≈机构进场、变小≈散户化
-    const bigTotalCount = b.bigBuyCount + b.bigSellCount
-    b.avgBigTrade = bigTotalCount > 0 ? (b.bigBuyAmount + b.bigSellAmount) / bigTotalCount : null
-    // 7) 订单流多空评分：五路信号合成（买压/脉冲/吸收/失衡/背离各±10，50中性，0~100）
-    let sc = 50
-    if (b.buyPressure != null) sc += b.buyPressure >= 60 ? 10 : (b.buyPressure <= 40 ? -10 : 0)
-    if (b.burst === 1) sc += 10
-    else if (b.burst === -1) sc -= 10
-    if (b.absorption === 1) sc += 10
-    else if (b.absorption === -1) sc -= 10
-    if (b.imbalance === 1) sc += 10
-    else if (b.imbalance === -1) sc -= 10
-    if (b.divergence === 1) sc += 10
-    else if (b.divergence === -1) sc -= 10
-    b.score = Math.max(0, Math.min(100, sc))
-  }
-  return buckets
-}
-
-/** 按需加载：展开时才请求；K线数据/周期变化后自动按新周期聚合 */
-async function loadOrderFlow() {
-  if (!showOrderFlow.value || !orderFlowAvailable.value) return
-  const code = String(effectiveCode() || '').trim()
-  if (!code) return
-  if (code !== orderFlowCacheCode) {
-    orderFlowDayCache.clear()
-    orderFlowCacheCode = code
-  }
-  // 聚合窗口：与主图K线日期范围完全同步（当前周期全部bar日期）——
-  // 通达信历史逐笔保留范围有限，更早的日期后端返回空会被自动跳过并负缓存，不重复请求
-  const dateList = orderFlowBuildDateList()
-  const windowDates = dateList.slice()
-  const lastRow = defaultLatestRawRow.value
-  const fallbackDate = lastRow ? extractYmdDatePart(String(lastRow.day || '').replace(/\//g, '-')) : ''
-  if (!windowDates.length && fallbackDate) windowDates.push(fallbackDate)
-  const sig = `${code}|${activeKlt.value}|${windowDates.join(',')}`
-  // 轮询会频繁 bump mergedRawRowsVersion：窗口未变时 60s 内不重复拉取（盘中当日数据超过60s仍会刷新）
-  if (sig === orderFlowLastSig && Date.now() - orderFlowLastFetchAt < 60000) return
-  const seq = ++orderFlowReqSeq
-  orderFlowLoading.value = true
-  orderFlowError.value = ''
-  try {
-    // 历史日期逐笔不可变走前端内存缓存+后端数据库缓存，只拉缺失日期；当日数据始终实时拉取保证盘中刷新。
-    // 首次覆盖全量日期时可能上百个请求，分批并发（每批8个）避免请求风暴打爆通达信连接。
-    // 缺失日期倒序（最新交易日优先）：近端数据先缓存先渲染，用户最关心的近期行为最先可见
-    const today = formatYmdCompactShanghai(Date.now())
-    const missing = windowDates.filter(d => d >= today || !orderFlowDayCache.has(`${code}|${d}`)).reverse()
-    const fetched = new Map()
-    const BATCH = 8
-    let todayMinutes = null
-    // 渐进渲染：从内存缓存+已到达批次收集分钟行聚合，最新数据先到先画
-    const renderPartial = () => {
-      const minuteRows = []
-      for (const d of windowDates) {
-        const minutes = d < today ? orderFlowDayCache.get(`${code}|${d}`) : fetched.get(d)
-        if (!minutes || !minutes.length) continue
-        for (const m of minutes) minuteRows.push({ date: d, ...m })
-      }
-      if (!minuteRows.length) return false
-      minuteRows.sort((x, y) => `${x.date} ${x.time}`.localeCompare(`${y.date} ${y.time}`))
-      const buckets = orderFlowAggregateByPeriod(minuteRows)
-      orderFlowResult.value = { code, buckets }
-      checkOrderFlowAlert(code, buckets)
-      syncIndicators()
-      return true
-    }
-    for (let i = 0; i < missing.length; i += BATCH) {
-      const chunk = missing.slice(i, i + BATCH)
-      const replies = await Promise.all(chunk.map(d => GetStockOrderFlow(code, d).catch(() => null)))
-      if (seq !== orderFlowReqSeq || !showOrderFlow.value) return
-      for (let j = 0; j < chunk.length; j++) {
-        const d = chunk[j]
-        const minutes = replies[j] && Array.isArray(replies[j].minutes) ? replies[j].minutes : null
-        fetched.set(d, minutes)
-        if (minutes && minutes.length && d < today) orderFlowDayCache.set(`${code}|${d}`, minutes)
-        else if (minutes && minutes.length) todayMinutes = minutes
-      }
-      orderFlowTodayMinutes.value = todayMinutes
-      renderPartial()
-    }
-    if (seq !== orderFlowReqSeq || !showOrderFlow.value) return
-    orderFlowLastSig = sig
-    orderFlowLastFetchAt = Date.now()
-    if (!renderPartial()) {
-      orderFlowResult.value = null
-      orderFlowError.value = '暂无订单流数据（非交易日、超出逐笔历史保留范围或该代码无逐笔成交）'
-      return
-    }
-  } catch (e) {
-    if (seq !== orderFlowReqSeq) return
-    orderFlowResult.value = null
-    orderFlowError.value = String(e?.message || e)
-  } finally {
-    if (seq === orderFlowReqSeq) orderFlowLoading.value = false
-  }
-}
-
 
 watch(
   () => [props.longEntryPrice, props.longStopLossPrice, props.longTakeProfitPrice, props.costPrice],
@@ -4056,6 +1851,7 @@ onMounted(() => {
   // 任意交互即预热音频上下文（自动播放策略要求手势后才能出声），并持续在手势中恢复
   window.addEventListener('pointerdown', primeAlertAudioOnGesture)
   window.addEventListener('keydown', primeAlertAudioOnGesture)
+  window.addEventListener('signal-monitor-settings', onMonitorSettingsChanged)
   // OKX 行情 WebSocket 推送监听（单例分发，组件销毁时注销）
   offOKXMarketPush = onOKXMarketPush(handleOKXMarketPush)
   nextTick(() => {
@@ -4070,6 +1866,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', primeAlertAudioOnGesture)
   window.removeEventListener('keydown', primeAlertAudioOnGesture)
+  window.removeEventListener('signal-monitor-settings', onMonitorSettingsChanged)
   if (offOKXMarketPush) {
     offOKXMarketPush()
     offOKXMarketPush = null
@@ -4138,7 +1935,6 @@ watch(
   () => props.darkTheme,
   (d) => {
     chart?.applyOptions(chartThemeOptions(d))
-    if (showChip.value) nextTick(() => drawChipCanvas())
   },
 )
 
@@ -4156,7 +1952,6 @@ watch(
       if (chart && container) {
         chart.resize(container.clientWidth, container.clientHeight)
       }
-      if (showChip.value) drawChipCanvas()
     })
   },
 )
@@ -4190,500 +1985,115 @@ watch(activeDataSource, () => setupPoll())
         :states="indicatorStates"
         :divergence-source="divergenceSource"
         :tema-turn-alert-sound="temaTurnAlertSound"
-        :buy-sell-score-label="buySellScoreLabel"
+        :hull-turn-alert-sound="hullTurnAlertSound"
+        :buy-sell-score-label="chartBuySellScoreLabel"
         :buy-sell-alert-sound="buySellAlertSound"
         @toggle-sidebar="toggleSidebar"
         @toggle-indicator="onToggleIndicator"
         @cycle-divergence-source="setDivergenceSource(divergenceSource === 'rsi' ? 'macd' : divergenceSource === 'macd' ? 'kdj' : 'rsi')"
         @toggle-tema-sound="toggleTemaTurnAlertSound"
+        @toggle-hull-sound="toggleHullTurnAlertSound"
         @cycle-buysell-score="cycleBuySellScore"
         @toggle-buysell-sound="toggleBuySellAlertSound"
       />
       <div class="lw-kline-main">
-        <NFlex :size="6" wrap style="row-gap: 4px; align-items: center">
-          <div v-if="displayCode || displayName" class="lw-kline-title">
-            <span class="lw-kline-toolbar-name">{{ displayName || displayCode }}</span>
-            <span v-if="displayName && displayCode" class="lw-kline-toolbar-code">{{ displayCode }}</span>
-          </div>
-          <NTag
-            v-if="boardViewCode"
-            size="small"
-            type="warning"
-            :bordered="false"
-            round
-            closable
-            style="font-size: 11px;"
-            @close="exitBoardView"
-          >
-            板块K线：{{ boardViewName }}
-          </NTag>
-          <template v-if="displayIndustry || displayConcepts.length">
-            <NTooltip v-if="displayIndustry" :delay="300">
-              <template #trigger>
-                <NTag size="small" :type="pctFor(displayIndustry) === undefined ? 'info' : tagTypeFor(displayIndustry)" :bordered="false" round style="font-size: 11px; cursor: pointer;" @click="onBoardTagClick(displayIndustry)">
-                  {{ displayIndustry }}{{ pctTextFor(displayIndustry) }}
-                </NTag>
-              </template>
-              点击查看板块K线：{{ displayIndustry }}
-            </NTooltip>
-            <NTooltip v-for="c in displayConcepts" :key="c" :delay="300">
-              <template #trigger>
-                <NTag size="small" :type="tagTypeFor(c)" :bordered="false" round style="font-size: 11px; cursor: pointer;" @click="onBoardTagClick(c)">{{ c }}{{ pctTextFor(c) }}</NTag>
-              </template>
-              点击查看板块K线：{{ c }}
-            </NTooltip>
-            <NTooltip v-if="extraConceptCount > 0" :delay="300">
-              <template #trigger>
-                <NTag size="small" :bordered="false" round style="font-size: 11px;">+{{ extraConceptCount }}</NTag>
-              </template>
-              {{ allConceptsText }}
-            </NTooltip>
-          </template>
-          <template v-if="displayCode && !boardViewCode">
-            <NDropdown
-              v-if="!isFollowed"
-              trigger="click"
-              :options="followGroupOptions"
-              :menu-props="() => ({ style: 'max-height:300px; overflow-y:auto;' })"
-              :disabled="followLoading"
-              @select="handleFollowSelect"
-              placement="bottom-start"
-            >
-              <NButton size="tiny" type="primary" :loading="followLoading" secondary>
-                + 关注
-              </NButton>
-            </NDropdown>
-            <NTooltip v-if="isFollowed" :delay="500">
-              <template #trigger>
-                <NButton
-                  size="tiny"
-                  type="success"
-                  :loading="followLoading"
-                  secondary
-                  @click="unfollowStock"
-                >
-                  ✓ 已关注
-                </NButton>
-              </template>
-              <span>点击取消关注</span>
-            </NTooltip>
-            <NTooltip :delay="300">
-              <template #trigger>
-                <NButton size="tiny" type="info" secondary @click="openAiPanel">
-                  AI分析
-                </NButton>
-              </template>
-              <span>选择模型与分析模式后，把当前行情/K线/板块数据交给AI分析：位置研判、能否买入、操作建议</span>
-            </NTooltip>
-          </template>
-          <span style="width: 12px" />
-          <NText depth="3" style="font-size: 12px; margin-right: 2px">指数</NText>
-          <NButton
-            v-for="qi in QUICK_INDEXES"
-            :key="qi.key"
-            size="tiny"
-            :type="quickIndexKey === qi.key ? 'primary' : 'default'"
-            :secondary="quickIndexKey !== qi.key"
-            :title="quickIndexKey === qi.key ? '点击返回当前标的' : ('切换查看 ' + qi.label)"
-            @click="onQuickIndexSelect(qi)"
-          >
-            {{ qi.label }}
-          </NButton>
-          <span style="width: 12px" />
-          <NText depth="3" style="font-size: 12px; margin-right: 2px">周期</NText>
-          <NButton
-            v-for="it in INTERVALS"
-            :key="it.klt"
-            size="tiny"
-            :type="activeKlt === it.klt ? 'primary' : 'default'"
-            :secondary="activeKlt !== it.klt"
-            @click="onSelectKlt(it.klt)"
-          >
-            {{ it.label }}
-          </NButton>
-          <span style="width: 12px" />
-          <template v-if="DAILY_LIKE_KLT.has(activeKlt) && !isEtfCode && !isBinanceCode && !isBitgetCode && !isOKXCode">
-            <NText depth="3" style="font-size: 12px; margin-right: 2px">复权</NText>
-            <NButton
-              v-for="opt in ADJUST_OPTIONS"
-              :key="opt.value"
-              size="tiny"
-              :type="activeAdjust === opt.value ? 'primary' : 'default'"
-              :secondary="activeAdjust !== opt.value"
-              @click="activeAdjust = opt.value"
-            >
-              {{ opt.label }}
-            </NButton>
-            <span style="width: 12px" />
-          </template>
-          <NText depth="3" style="font-size: 12px; margin-right: 2px">多单</NText>
-          <NButton
-            size="tiny"
-            :type="showLongPosition ? 'primary' : 'default'"
-            :secondary="!showLongPosition"
-            @click="toggleLongPosition"
-          >
-            价位线
-          </NButton>
-          <NButton
-            size="tiny"
-            :type="showMeasure ? 'primary' : 'default'"
-            :secondary="!showMeasure"
-            @click="toggleMeasure"
-            title="画框测量涨跌幅（ESC 清除）"
-          >
-            测量
-          </NButton>
-          <NButton
-            size="tiny"
-            :type="showWave ? 'primary' : 'default'"
-            :secondary="!showWave"
-            @click="toggleWave"
-            title="波浪理论绘图（5浪 / 3浪预测，ESC 清除，Ctrl+Z 撤销）"
-          >
-            波浪
-          </NButton>
-          <template v-if="showWave">
-            <NButton
-              v-for="opt in WAVE_MODE_OPTIONS"
-              :key="opt.value"
-              size="tiny"
-              :type="waveMode === opt.value ? 'primary' : 'default'"
-              :secondary="waveMode !== opt.value"
-              @click="waveMode = opt.value"
-            >
-              {{ opt.label }}
-            </NButton>
-          </template>
-          <NDropdown
-            trigger="click"
-            :options="drawingToolOptions"
-            placement="bottom-start"
-            @select="onDrawingToolSelect"
-          >
-            <NButton
-              size="tiny"
-              :type="drawingActiveTool ? 'primary' : 'default'"
-              :secondary="!drawingActiveTool"
-              title="绘图工具（趋势线/斐波那契/仓位预测，ESC 清除，Ctrl+Z 撤销）"
-            >
-              {{ drawingActiveToolLabel }} ▾
-            </NButton>
-          </NDropdown>
-          <NButton
-            v-if="drawingTotalCount > 0"
-            size="tiny"
-            secondary
-            @click="clearAllDrawings"
-            title="清空所有绘图"
-          >
-            清空({{ drawingTotalCount }})
-          </NButton>
-          <NInput
-            v-model:value="longEntryStr"
-            size="tiny"
-            placeholder="开仓"
-            style="width: 80px"
-            clearable
-            @focus="onLongPriceInputFocus('entry')"
-            @blur="onLongPriceInputBlur"
-          />
-          <NInput
-            v-model:value="longStopStr"
-            size="tiny"
-            placeholder="止损"
-            style="width: 80px"
-            clearable
-            @focus="onLongPriceInputFocus('stop')"
-            @blur="onLongPriceInputBlur"
-          />
-          <NInput
-            v-model:value="longTakeProfitStr"
-            size="tiny"
-            placeholder="止盈"
-            style="width: 80px"
-            clearable
-            @focus="onLongPriceInputFocus('takeProfit')"
-            @blur="onLongPriceInputBlur"
-          />
-          <NButton size="tiny" secondary @click="fillLongEntryFromLatestClose">
-            最新收盘
-          </NButton>
-          <NButton
-            size="tiny"
-            :type="longClickPickEnabled ? 'primary' : 'default'"
-            :secondary="!longClickPickEnabled"
-            @click="toggleLongClickPick"
-          >
-            设置价位线
-          </NButton>
-          <NButton
-            v-if="longClickPickEnabled"
-            size="tiny"
-            quaternary
-            @click="resetLongClickSequence"
-          >
-            重置
-          </NButton>
-          <NText
-            v-if="longFocusChartHint"
-            depth="3"
-            class="lw-kline-longpos-focus-hint"
-          >
-            {{ longFocusChartHint }}
-          </NText>
-          <NText
-            v-if="longClickPickEnabled && showLongPosition"
-            depth="3"
-            class="lw-kline-longpos-click-hint"
-          >
-            点击K线设置{{ longClickNextLabel }}
-          </NText>
-          <NText v-if="longPositionHint" depth="3" class="lw-kline-longpos-hint">
-            {{ longPositionHint }}
-          </NText>
-        </NFlex>
-        <div
-          class="lw-kline-crosshair-strip"
-          :class="{ 'lw-kline-crosshair-strip--dark': darkTheme }"
-        >
-          <template v-if="crosshairPanel">
-            <div class="lw-kline-crosshair-strip__head">
-              <span class="lw-kline-crosshair-strip__date">{{ crosshairPanel.title }}</span>
-              <template v-if="titleQuote">
-                <span class="lw-kline-crosshair-strip__quote" :style="{ color: titleQuote.color }">{{ titleQuote.price }}</span>
-                <span class="lw-kline-crosshair-strip__quote-pct" :style="{ color: titleQuote.color }">{{ titleQuote.pct }}</span>
-              </template>
-            </div>
-            <div class="lw-kline-crosshair-strip__grid">
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">开盘</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cOpenClose }">{{
-                  crosshairPanel.open
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">收盘</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cOpenClose }">{{
-                  crosshairPanel.close
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">最高</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cHigh }">{{
-                  crosshairPanel.high
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">最低</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cLow }">{{
-                  crosshairPanel.low
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">涨跌幅</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cChg }">{{
-                  crosshairPanel.changePercent
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">涨跌额</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cChg }">{{
-                  crosshairPanel.changeValue
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">成交量</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cNeu }">{{
-                  crosshairPanel.volume
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">成交额</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cNeu }">{{
-                  crosshairPanel.amount
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">振幅</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cNeu }">{{
-                  crosshairPanel.amplitude
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">均幅5</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cNeu }">{{
-                  crosshairPanel.avgAmp5
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">均幅10</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cNeu }">{{
-                  crosshairPanel.avgAmp10
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">均幅20</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cNeu }">{{
-                  crosshairPanel.avgAmp20
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">换手率</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cNeu }">{{
-                  crosshairPanel.turnoverRate
-                }}</span>
-              </span>
-              <span class="lw-kline-kv">
-                <span class="lw-kline-crosshair-strip__k">量比</span>
-                <span class="lw-kline-crosshair-strip__v" :style="{ color: crosshairPanel.cChg }">{{
-                  crosshairPanel.volumeRatio
-                }}</span>
-              </span>
-            </div>
-          </template>
-          <NText v-else depth="3" style="font-size: 11px; line-height: 1.5">
-            {{ loading ? '加载中…' : '暂无 K 线数据' }}
-          </NText>
-        </div>
-        <div
+        <KlineToolbar
+          :dark-theme="darkTheme"
+          :display-code="displayCode"
+          :display-name="displayName"
+          :board-view-code="boardViewCode"
+          :board-view-name="boardViewName"
+          :display-industry="displayIndustry"
+          :display-concepts="displayConcepts"
+          :extra-concept-count="extraConceptCount"
+          :all-concepts-text="allConceptsText"
+          :pct-for="pctFor"
+          :pct-text-for="pctTextFor"
+          :tag-type-for="tagTypeFor"
+          :is-followed="isFollowed"
+          :follow-loading="followLoading"
+          :follow-group-options="followGroupOptions"
+          :quick-index-key="quickIndexKey"
+          :active-klt="activeKlt"
+          :active-adjust="activeAdjust"
+          :show-adjust="DAILY_LIKE_KLT.has(activeKlt) && !isEtfCode && !isBinanceCode && !isBitgetCode && !isOKXCode"
+          :show-long-position="showLongPosition"
+          :show-measure="showMeasure"
+          :show-wave="showWave"
+          :wave-mode="waveMode"
+          :drawing-tool-options="drawingToolOptions"
+          :drawing-active-tool="drawingActiveTool"
+          :drawing-active-tool-label="drawingActiveToolLabel"
+          :drawing-total-count="drawingTotalCount"
+          :long-entry-str="longEntryStr"
+          :long-stop-str="longStopStr"
+          :long-take-profit-str="longTakeProfitStr"
+          :long-click-pick-enabled="longClickPickEnabled"
+          :long-focus-chart-hint="longFocusChartHint"
+          :long-click-next-label="longClickNextLabel"
+          :long-position-hint="longPositionHint"
+          @exit-board-view="exitBoardView"
+          @board-tag-click="onBoardTagClick"
+          @follow-select="handleFollowSelect"
+          @unfollow="unfollowStock"
+          @open-ai="aiDrawerRef?.open()"
+          @quick-index-select="onQuickIndexSelect"
+          @select-klt="onSelectKlt"
+          @update:active-adjust="v => activeAdjust = v"
+          @toggle-long-position="toggleLongPosition"
+          @toggle-measure="toggleMeasure"
+          @toggle-wave="toggleWave"
+          @update:wave-mode="setWaveMode"
+          @drawing-tool-select="onDrawingToolSelect"
+          @clear-drawings="clearAllDrawings"
+          @update:long-entry-str="v => longEntryStr = v"
+          @update:long-stop-str="v => longStopStr = v"
+          @update:long-take-profit-str="v => longTakeProfitStr = v"
+          @long-price-focus="onLongPriceInputFocus"
+          @long-price-blur="onLongPriceInputBlur"
+          @fill-long-entry="fillLongEntryFromLatestClose"
+          @toggle-long-click-pick="toggleLongClickPick"
+          @reset-long-click="resetLongClickSequence"
+        />
+        <KlineCrosshairStrip
+          :panel="crosshairPanel"
+          :title-quote="titleQuote"
+          :loading="loading"
+          :dark-theme="darkTheme"
+        />
+        <KlineSignalSummary
           v-if="indicatorSignalSummary"
-          class="lw-kline-signal-summary"
-          :class="{ 'lw-kline-signal-summary--dark': darkTheme }"
-        >
-          <div class="lw-kline-signal-summary__head">
-            <span class="lw-kline-signal-summary__title">指标信号汇总</span>
-            <span class="lw-kline-signal-summary__total">共 {{ indicatorSignalSummary.total }} 项</span>
-          </div>
-          <div class="lw-kline-signal-summary__bar">
-            <div class="lw-kline-signal-summary__bar-seg lw-kline-signal-summary__bar-seg--bullish" :style="{ width: indicatorSignalSummary.bullishPct + '%' }"></div>
-            <div class="lw-kline-signal-summary__bar-seg lw-kline-signal-summary__bar-seg--bearish" :style="{ width: indicatorSignalSummary.bearishPct + '%' }"></div>
-            <div class="lw-kline-signal-summary__bar-seg lw-kline-signal-summary__bar-seg--oscillating" :style="{ width: indicatorSignalSummary.oscillatingPct + '%' }"></div>
-            <div class="lw-kline-signal-summary__bar-seg lw-kline-signal-summary__bar-seg--neutral" :style="{ width: indicatorSignalSummary.neutralPct + '%' }"></div>
-          </div>
-          <div class="lw-kline-signal-summary__legend">
-            <span class="lw-kline-signal-summary__legend-item">
-              <span class="lw-kline-signal-summary__dot lw-kline-signal-summary__dot--bullish"></span>
-              看多 {{ indicatorSignalSummary.bullish }} ({{ indicatorSignalSummary.bullishPct }}%)
-            </span>
-            <span class="lw-kline-signal-summary__legend-item">
-              <span class="lw-kline-signal-summary__dot lw-kline-signal-summary__dot--bearish"></span>
-              看空 {{ indicatorSignalSummary.bearish }} ({{ indicatorSignalSummary.bearishPct }}%)
-            </span>
-            <span class="lw-kline-signal-summary__legend-item">
-              <span class="lw-kline-signal-summary__dot lw-kline-signal-summary__dot--oscillating"></span>
-              震荡 {{ indicatorSignalSummary.oscillating }} ({{ indicatorSignalSummary.oscillatingPct }}%)
-            </span>
-            <span class="lw-kline-signal-summary__legend-item">
-              <span class="lw-kline-signal-summary__dot lw-kline-signal-summary__dot--neutral"></span>
-              中性 {{ indicatorSignalSummary.neutral }} ({{ indicatorSignalSummary.neutralPct }}%)
-            </span>
-          </div>
-          <div class="lw-kline-signal-summary__tags">
-            <span
-              v-for="s in indicatorSignalSummary.signals"
-              :key="s.name"
-              class="lw-kline-signal-summary__tag"
-              :class="'lw-kline-signal-summary__tag--' + s.signal"
-            >{{ s.name }}</span>
-          </div>
-        </div>
+          :summary="indicatorSignalSummary"
+          :dark-theme="darkTheme"
+        />
         <NText v-if="errorText" type="error" style="font-size: 12px">{{ errorText }}</NText>
         <div class="lw-kline-chart-wrap">
           <div
             ref="chartContainerRef"
             class="lw-kline-chart"
           />
-          <div
+          <KlineChipPanel
             v-if="showChip"
-            class="lw-chip"
-            :class="{ 'lw-chip--dark': darkTheme }"
-          >
-            <div class="lw-chip__head">
-              <span class="lw-chip__title">筹码分布</span>
-              <span v-if="chipMeta.hoverDate" class="lw-chip__meta">
-                {{ chipMeta.hoverDate }}
-              </span>
-              <span v-if="chipItems.length" class="lw-chip__meta">
-                均成本 {{ chipMeta.avgCost.toFixed(priceDecimalsFor(chipMeta.avgCost)) }} · 获利
-                {{ (chipMeta.profitRatio * 100).toFixed(1) }}%
-              </span>
-            </div>
-            <div v-if="!chipItems.length" class="lw-chip__empty">
-              {{ mergedRawRows.length ? '移动鼠标到K线查看' : '暂无K线数据' }}
-            </div>
-            <canvas
-              v-show="chipItems.length"
-              ref="chipCanvasRef"
-              class="lw-chip__canvas"
-            />
-          </div>
+            :dark-theme="darkTheme"
+            :items="chipItems"
+            :meta="chipMeta"
+            :has-rows="mergedRawRows.length > 0"
+          />
         </div>
-        <div
+        <KlineOrderFlowBar
           v-if="showOrderFlow"
-          class="lw-orderflow"
-          :class="{ 'lw-orderflow--dark': darkTheme }"
-        >
-          <div class="lw-orderflow__head">
-            <span class="lw-orderflow__title">订单流</span>
-            <span class="lw-orderflow__toggles">
-              <NTag size="small" checkable :checked="orderFlowDerived.bp" @update:checked="v => setOrderFlowDerived('bp', v)">买压</NTag>
-              <NTag size="small" checkable :checked="orderFlowDerived.burst" @update:checked="v => setOrderFlowDerived('burst', v)">脉冲</NTag>
-              <NTag size="small" checkable :checked="orderFlowDerived.absorption" @update:checked="v => setOrderFlowDerived('absorption', v)">吸收</NTag>
-              <NTag size="small" checkable :checked="orderFlowDerived.imbalance" @update:checked="v => setOrderFlowDerived('imbalance', v)">失衡</NTag>
-              <NTag size="small" checkable :checked="orderFlowDerived.divergence" @update:checked="v => setOrderFlowDerived('divergence', v)">背离</NTag>
-            </span>
-            <template v-if="orderFlowHoverBucket">
-              <span class="lw-orderflow__meta">
-                <b>{{ orderFlowHoverBucket.datePart }}{{ orderFlowHoverBucket.timePart ? ' ' + orderFlowHoverBucket.timePart : '' }}</b>
-                买 <b :style="{ color: CLR_RISE }">{{ formatVolumeCn(orderFlowHoverBucket.buyVol) }}</b>
-                / 卖 <b :style="{ color: CLR_FALL }">{{ formatVolumeCn(orderFlowHoverBucket.sellVol) }}</b>
-                · Delta
-                <b :style="{ color: orderFlowHoverBucket.buyVol - orderFlowHoverBucket.sellVol >= 0 ? CLR_RISE : CLR_FALL }">
-                  {{ formatVolumeCn(orderFlowHoverBucket.buyVol - orderFlowHoverBucket.sellVol) }}
-                </b>
-                <template v-if="orderFlowHoverBucket.score != null">
-                  · 评分
-                  <b :style="{ color: orderFlowHoverBucket.score >= 60 ? CLR_RISE : orderFlowHoverBucket.score <= 40 ? CLR_FALL : '#94a3b8' }">
-                    {{ orderFlowHoverBucket.score }}
-                  </b>
-                </template>
-              </span>
-              <span class="lw-orderflow__meta">
-                累计 {{ formatVolumeCn(orderFlowHoverBucket.cumDelta) }} · 大单 {{ orderFlowHoverBucket.bigBuyCount }}买/{{ orderFlowHoverBucket.bigSellCount }}卖
-                <template v-if="orderFlowHoverBucket.avgBigTrade != null"> · 均笔 {{ formatAmountCn(orderFlowHoverBucket.avgBigTrade) }}</template>
-                · 净额
-                <b :style="{ color: orderFlowHoverBucket.bigBuyAmount - orderFlowHoverBucket.bigSellAmount >= 0 ? CLR_RISE : CLR_FALL }">
-                  {{ formatAmountCn(orderFlowHoverBucket.bigBuyAmount - orderFlowHoverBucket.bigSellAmount) }}
-                </b>
-              </span>
-            </template>
-            <template v-else-if="orderFlowSummary">
-              <span v-if="orderFlowSummary.avgScore != null" class="lw-orderflow__meta">
-                评分
-                <b :style="{ color: orderFlowSummary.avgScore >= 60 ? CLR_RISE : orderFlowSummary.avgScore <= 40 ? CLR_FALL : '#94a3b8' }">
-                  {{ Math.round(orderFlowSummary.avgScore) }}
-                </b>
-              </span>
-              <span class="lw-orderflow__meta">
-                主动买 <b :style="{ color: CLR_RISE }">{{ orderFlowSummary.buyPct.toFixed(1) }}%</b>
-                / 主动卖 <b :style="{ color: CLR_FALL }">{{ orderFlowSummary.sellPct.toFixed(1) }}%</b>
-              </span>
-              <span class="lw-orderflow__meta">
-                大单(≥50万) {{ orderFlowSummary.bigBuy }}买/{{ orderFlowSummary.bigSell }}卖<template v-if="orderFlowSummary.avgBigTrade != null"> · 均笔 {{ formatAmountCn(orderFlowSummary.avgBigTrade) }}</template> · 净额
-                <b :style="{ color: orderFlowSummary.netBig >= 0 ? CLR_RISE : CLR_FALL }">{{ formatAmountCn(orderFlowSummary.netBig) }}</b>
-              </span>
-            </template>
-            <span v-if="orderFlowLoading" class="lw-orderflow__meta">加载中…</span>
-            <span class="lw-orderflow__spacer" />
-            <NTag size="small" checkable :checked="orderFlowAlertSound" @update:checked="v => toggleOrderFlowAlertSound(v)">
-              {{ orderFlowAlertSound ? '音开' : '音关' }}
-            </NTag>
-            <NButton size="tiny" quaternary @click="openOrderFlowHeatmap">热力</NButton>
-            <NButton size="tiny" quaternary @click="toggleOrderFlow">收起</NButton>
-          </div>
-          <div v-if="orderFlowError" class="lw-orderflow__empty">{{ orderFlowError }}</div>
-        </div>
+          :dark-theme="darkTheme"
+          :derived="orderFlowDerived"
+          :hover-bucket="orderFlowHoverBucket"
+          :summary="orderFlowSummary"
+          :loading="orderFlowLoading"
+          :error="orderFlowError"
+          :alert-sound="orderFlowAlertSound"
+          @set-derived="setOrderFlowDerived"
+          @toggle-alert-sound="toggleOrderFlowAlertSound"
+          @open-heatmap="openOrderFlowHeatmap"
+          @collapse="toggleOrderFlow"
+        />
       </div>
     </div>
   </div>
@@ -4700,192 +2110,20 @@ watch(activeDataSource, () => setupPoll())
       </NFlex>
     </template>
   </NModal>
-  <!-- 订单流时段热力图：近N交易日 × 30分钟时段 净 Delta 矩阵（红=净买，绿=净卖） -->
-  <NModal v-model:show="showOrderFlowHeatmap" title="订单流时段热力图（净 Delta）" style="width: 1080px" preset="card">
-    <div v-if="orderFlowHeatmapData" class="of-heatmap">
-      <div
-        class="of-heatmap__grid"
-        :style="{ gridTemplateColumns: `72px repeat(${orderFlowHeatmapData.slots.length + 1}, 1fr)` }"
-      >
-        <span class="of-heatmap__cell of-heatmap__cell--head">日期</span>
-        <span v-for="s in orderFlowHeatmapData.slots" :key="s" class="of-heatmap__cell of-heatmap__cell--head">{{ s }}</span>
-        <span class="of-heatmap__cell of-heatmap__cell--head">净量</span>
-        <template v-for="row in orderFlowHeatmapData.rows" :key="row.date">
-          <span class="of-heatmap__cell of-heatmap__cell--date">{{ row.date }}</span>
-          <span
-            v-for="(v, idx) in row.cells"
-            :key="idx"
-            class="of-heatmap__cell"
-            :style="orderFlowIsAuctionSlot(idx)
-              ? orderFlowHeatAuctionStyle(row.slotAmounts[idx], orderFlowHeatmapData.maxAuction)
-              : orderFlowHeatCellStyle(v, orderFlowHeatmapData.maxAbs)"
-            :title="orderFlowIsAuctionSlot(idx)
-              ? `${row.date} ${orderFlowHeatmapData.slots[idx]} 竞价成交额 ${formatVolumeCn(row.slotAmounts[idx])}元（撮合成交无主动方向）`
-              : `${row.date} ${orderFlowHeatmapData.slots[idx]} 净Delta ${formatVolumeCn(v)}股 ≈ ${formatVolumeCn(row.avgPrices[idx] * Math.abs(v))}元`"
-          >{{ orderFlowIsAuctionSlot(idx)
-            ? (row.slotAmounts[idx] > 0 ? formatVolumeCn(row.slotAmounts[idx]) : '')
-            : (v !== 0 ? formatVolumeCn(v / 100) + '手' : '') }}</span>
-          <span
-            class="of-heatmap__cell of-heatmap__cell--total"
-            :style="orderFlowHeatCellStyle(row.total, orderFlowHeatmapData.maxAbs)"
-            :title="`${row.date} 当日净量 ${formatVolumeCn(row.total)}股 ≈ ${formatVolumeCn(row.dayAvgPrice * Math.abs(row.total))}元`"
-          >{{ row.total !== 0 ? formatVolumeCn(row.total / 100) + '手' : '' }}</span>
-        </template>
-      </div>
-      <div class="of-heatmap__legend">
-        🔴红=该时段净主动买 · 🟢绿=净主动卖 · 灰=竞价成交额（撮合无主动方向）· 数值单位=手（净Delta，1手=100股）· 当日实时参与统计 · 悬停可看估算成交额
-      </div>
-    </div>
-    <div v-else class="of-heatmap__legend">暂无数据</div>
-  </NModal>
-  <!-- AI 分析抽屉：宽度与 AI 助手抽屉一致（78vw，最大 1100px）；多任务并行；先选模型/模式再手动发起 -->
-  <!-- 显式 to="body"：组件嵌在 AI 助手弹窗内时必须保证抽屉容器 teleport 到 body（body 直接子元素才是 position:fixed + 独立层叠），否则会被困在弹窗容器内 -->
-  <NDrawer v-model:show="aiPanelShow" :width="aiDrawerWidth" placement="right" :z-index="10030" to="body">
-    <!-- body-content-style 关闭抽屉 body 的整体滚动，改为内部弹性布局：
-         正式输出/思考区内部滚动，追问输入与导出/分享按钮始终固定在抽屉底部可见 -->
-    <NDrawerContent
-      :title="aiActiveTask ? `AI分析 · ${aiActiveTask.name || aiActiveTask.code}` : 'AI分析'"
-      closable
-      body-content-style="height: 100%; padding-bottom: 12px; overflow: hidden;"
-    >
-      <template #header-extra>
-        <NFlex v-if="aiPanelActive" :size="6">
-          <NButton v-if="aiLoading" size="tiny" type="error" secondary @click="abortAiAnalysis">停止</NButton>
-          <NButton v-else size="tiny" secondary @click="restartActiveAiTask">重新分析</NButton>
-        </NFlex>
-      </template>
-      <NFlex vertical :size="10" style="height: 100%; overflow: hidden">
-        <!-- 控制行：任务切换（多任务） + 模型选择 + 分析模式 + 开始/停止分析 -->
-        <NFlex :size="8" align="center" :wrap="false">
-          <template v-if="aiState.tasks.length">
-            <NText depth="3" style="font-size: 12px; white-space: nowrap">任务</NText>
-            <!-- :to="false" 菜单原地渲染：抽屉嵌在 AI 助手 K线弹窗（独立层叠上下文）内时，
-                 teleport 菜单会被传进弹窗 body 而压在抽屉下一层，原地渲染跟随抽屉自身层级 -->
-            <NSelect
-              v-model:value="aiActiveTaskId"
-              :options="aiTaskOptions"
-              :to="false"
-              size="small"
-              style="width: 150px"
-              placeholder="选择任务"
-              @update:show="onAiMenuToggle"
-            />
-          </template>
-          <NText depth="3" style="font-size: 12px; white-space: nowrap">模型</NText>
-          <NSelect
-            v-model:value="aiConfigId"
-            :options="aiConfigOptions"
-            :to="false"
-            size="small"
-            style="flex: 1; min-width: 0"
-            placeholder="选择AI模型"
-            @update:show="onAiMenuToggle"
-          />
-          <NText depth="3" style="font-size: 12px; white-space: nowrap">模式</NText>
-          <NSelect
-            v-model:value="aiMode"
-            :options="aiModeOptions"
-            :to="false"
-            class="lw-ai-mode-select"
-            size="small"
-            style="flex: 1; min-width: 0"
-            @update:show="onAiMenuToggle"
-          />
-          <NButton size="small" type="primary" :disabled="!aiConfigId || aiLoading" @click="startAiAnalysis">
-            开始分析
-          </NButton>
-          <!-- 中断当前任务：输出中常显 -->
-          <NButton v-if="aiLoading" size="small" type="error" secondary @click="abortAiAnalysis">
-            ■ 停止分析
-          </NButton>
-        </NFlex>
-        <NFlex v-if="aiPanelActive" vertical :size="4">
-          <NFlex :size="6" align="center">
-            <!-- 思考状态图标：流式输出中转圈提示 -->
-            <NSpin v-if="aiLoading" :size="12" />
-            <NText :type="aiStatus === '分析完成' ? 'success' : aiStatus === '已中止' ? 'warning' : 'info'" style="font-size: 12px">
-              {{ aiStatus }}
-            </NText>
-          </NFlex>
-          <!-- 任务与当前标的不一致：醒目警示条，避免误把其他标的的分析当成当前标的 -->
-          <NAlert v-if="aiTaskMismatch" type="warning" :show-icon="true" style="font-size: 12px; padding: 6px 10px; border-radius: 6px">
-            当前查看的是「{{ aiActiveTask.name || aiActiveTask.code }}」的任务，与当前标的{{ internalName || stockName || code }}不同；可直接对当前标的一点「开始分析」并行新任务。
-          </NAlert>
-        </NFlex>
-        <!-- 思考过程：与正式输出分离；默认折叠成一条，展开后小区域自动滚动（不参与导出/分享） -->
-        <div
-          v-if="aiPanelActive && aiActiveTask?.thinking"
-          class="lw-ai-think"
-          :class="{ 'lw-ai-think--dark': darkTheme }"
-        >
-          <div class="lw-ai-think__head" @click="aiThinkingExpanded = !aiThinkingExpanded">
-            <NFlex :size="6" align="center" :wrap="false" style="flex: 1; min-width: 0">
-              <NSpin v-if="aiLoading" :size="11" />
-              <span style="white-space: nowrap">💭 思考过程{{ aiLoading ? '（输出中）' : '' }}</span>
-              <!-- 折叠时实时预览思考内容的最新一行 -->
-              <span v-if="aiLatestThinkingLine" class="lw-ai-think__preview">{{ aiLatestThinkingLine }}</span>
-            </NFlex>
-            <span class="lw-ai-think__toggle">{{ aiThinkingExpanded ? '收起 ▲' : '展开 ▼' }}</span>
-          </div>
-          <div v-show="aiThinkingExpanded" ref="aiThinkRef" class="lw-ai-think__body">{{ aiActiveTask.thinking }}</div>
-        </div>
-        <!-- 内容区：主分析 + 追问问答块（跟随面板选中的任务） -->
-        <div v-if="aiPanelActive" ref="aiScrollRef" class="lw-ai-result" :class="{ 'lw-ai-result--dark': darkTheme }" style="flex: 1; min-height: 0">
-          <div ref="aiContentRef">
-            <AsyncMdPreview v-if="aiResult" :modelValue="aiResult" :theme="darkTheme ? 'dark' : 'light'" />
-            <NText v-else-if="!aiLoading" depth="3">暂无分析结果，点击「开始分析」发起AI分析</NText>
-            <div v-for="(b, i) in (aiActiveTask?.followUps || [])" :key="i" style="margin-top: 12px">
-              <NAlert v-if="b.q" type="info" :bordered="false" style="padding: 6px 10px; font-size: 12.5px">
-                <b>追问：</b>{{ b.q }}
-              </NAlert>
-              <!-- 追问思考：折叠在对应问题块内部，默认收起、标题实时预览最新一行 -->
-              <div v-if="b.thinking" class="lw-ai-think lw-ai-think--inner" :class="{ 'lw-ai-think--dark': darkTheme }">
-                <div class="lw-ai-think__head" @click="b.thinkOpen = !b.thinkOpen">
-                  <NFlex :size="6" align="center" :wrap="false" style="flex: 1; min-width: 0">
-                    <NSpin v-if="fuThinkingActive(aiActiveTask, i)" :size="11" />
-                    <span style="white-space: nowrap">💭 追问思考{{ fuThinkingActive(aiActiveTask, i) ? '（输出中）' : '' }}</span>
-                    <span v-if="fuThinkingPreview(b.thinking)" class="lw-ai-think__preview">{{ fuThinkingPreview(b.thinking) }}</span>
-                  </NFlex>
-                  <span class="lw-ai-think__toggle">{{ b.thinkOpen ? '收起 ▲' : '展开 ▼' }}</span>
-                </div>
-                <div v-show="b.thinkOpen" class="lw-ai-think__body lw-ai-think__body--inner">{{ b.thinking }}</div>
-              </div>
-              <AsyncMdPreview v-if="b.a" :modelValue="b.a" :theme="darkTheme ? 'dark' : 'light'" style="background: transparent" />
-            </div>
-          </div>
-        </div>
-        <div v-else class="lw-ai-result" :class="{ 'lw-ai-result--dark': darkTheme }" style="flex: 1; min-height: 0">
-          <NText depth="3">暂无分析任务，点击「开始分析」对当前标（{{ displayName || displayCode }}）发起AI分析。</NText>
-        </div>
-        <!-- 追问输入：仅在展示分析内容、已有回答且未在流式输出中时显示 -->
-        <div v-if="aiPanelActive && aiResult && !aiLoading" style="display: flex; align-items: stretch; gap: 8px">
-          <NInput
-            v-model:value="followUpInput"
-            type="textarea"
-            size="small"
-            round
-            placeholder="针对本次分析追问，如：跌破哪个价位必须止损？（Enter 发送，Shift+Enter 换行）"
-            maxlength="500"
-            :autosize="{ minRows: 2, maxRows: 6 }"
-            style="flex: 1"
-            @keydown.enter.prevent="sendFollowUp"
-          />
-          <NButton size="small" type="primary" style="height: auto" @click="sendFollowUp">追问</NButton>
-        </div>
-        <!-- 底部：导出/分享（左） + 免责声明（右）；仅展示分析内容时可用 -->
-        <NFlex v-if="aiPanelActive" justify="space-between" align="center" :wrap="false">
-          <NFlex :size="6" align="center" :wrap="false">
-            <NButton size="tiny" type="info" :disabled="!aiResult || aiLoading" @click="saveAiImage">导出图片</NButton>
-            <NButton size="tiny" type="info" :disabled="!aiResult || aiLoading" @click="saveAiMarkdown">Markdown</NButton>
-            <NDropdown trigger="click" :options="aiShareTargetOptions" :to="false" @select="onAiShareTargetSelect">
-              <NButton size="tiny" type="info" :loading="shareDanmuLoading" :disabled="!aiResult || aiLoading">分享</NButton>
-            </NDropdown>
-          </NFlex>
-          <NText depth="3" style="font-size: 11px; white-space: nowrap">仅供参考，不构成投资建议</NText>
-        </NFlex>
-      </NFlex>
-    </NDrawerContent>
-  </NDrawer>
+  <KlineOrderFlowHeatmap
+    :show="showOrderFlowHeatmap"
+    :data="orderFlowHeatmapData"
+    @update:show="v => showOrderFlowHeatmap = v"
+  />
+  <KlineAiDrawer
+    ref="aiDrawerRef"
+    :dark-theme="darkTheme"
+    :current-code="displayCode"
+    :current-name="displayName || internalName || ''"
+    :mismatch-name="internalName || stockName || code"
+    :empty-label="displayName || displayCode"
+    :build-prompt="buildAiPrompt"
+  />
 </template>
 
 <style scoped>
@@ -4920,124 +2158,6 @@ watch(activeDataSource, () => setupPoll())
   gap: 6px;
   overflow: hidden;
 }
-.lw-kline-toolbar-name {
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.lw-kline-toolbar-code {
-  font-size: 12px;
-  font-weight: 400;
-  color: #94a3b8;
-  margin-left: 2px;
-}
-.lw-kline--dark .lw-kline-toolbar-code {
-  color: #64748b;
-}
-.lw-kline-title {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-right: 4px;
-}
-.lw-kline-longpos-hint {
-  font-size: 11px;
-  line-height: 1.4;
-  min-width: 0;
-  flex: 1 1 200px;
-  overflow-wrap: anywhere;
-}
-.lw-kline-longpos-click-hint {
-  font-size: 11px;
-  line-height: 1.4;
-  min-width: 0;
-  flex: 1 1 220px;
-  color: #0ea5e9;
-  overflow-wrap: anywhere;
-}
-.lw-kline--dark .lw-kline-longpos-click-hint {
-  color: #38bdf8;
-}
-.lw-kline-longpos-focus-hint {
-  font-size: 11px;
-  line-height: 1.4;
-  min-width: 0;
-  flex: 1 1 220px;
-  color: #d97706;
-  overflow-wrap: anywhere;
-}
-.lw-kline--dark .lw-kline-longpos-focus-hint {
-  color: #fbbf24;
-}
-.lw-kline-crosshair-strip {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-.lw-kline-crosshair-strip--dark {
-  border-color: #3f3f46;
-  background: #18181b;
-}
-.lw-kline-crosshair-strip__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.lw-kline-crosshair-strip__quote {
-  font-weight: 700;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.lw-kline-crosshair-strip__quote-pct {
-  font-weight: 600;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.lw-kline-crosshair-strip__date {
-  font-weight: 700;
-  font-size: 12px;
-  color: #0f172a;
-  white-space: nowrap;
-}
-.lw-kline-crosshair-strip--dark .lw-kline-crosshair-strip__date {
-  color: #f1f5f9;
-}
-.lw-kline-kv {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.lw-kline-crosshair-strip__grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 14px;
-  row-gap: 4px;
-  font-size: 11px;
-  min-width: 0;
-}
-.lw-kline-crosshair-strip__k {
-  color: #64748b;
-  white-space: nowrap;
-}
-.lw-kline-crosshair-strip--dark .lw-kline-crosshair-strip__k {
-  color: #94a3b8;
-}
-.lw-kline-crosshair-strip__v {
-  font-variant-numeric: tabular-nums;
-  min-width: 0;
-}
 .lw-kline-chart {
   width: 100%;
   max-width: 100%;
@@ -5068,377 +2188,5 @@ watch(activeDataSource, () => setupPoll())
   border: 1px solid #e2e8f0;
 }
 
-.lw-chip {
-  width: 160px;
-  flex: 0 0 160px;
-  min-height: 0;
-  height: 100%;
-  border-radius: 4px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  box-sizing: border-box;
-  padding: 8px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.lw-chip--dark {
-  border-color: #27272a;
-  background: #141414;
-}
-.lw-chip__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin-bottom: 6px;
-  flex-wrap: wrap;
-}
-.lw-chip__title {
-  font-weight: 700;
-  font-size: 12px;
-  color: #0f172a;
-  white-space: nowrap;
-}
-.lw-chip--dark .lw-chip__title {
-  color: #f1f5f9;
-}
-.lw-chip__meta {
-  font-size: 11px;
-  color: #64748b;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lw-chip--dark .lw-chip__meta {
-  color: #94a3b8;
-}
-.lw-chip__empty {
-  font-size: 11px;
-  color: #64748b;
-}
-.lw-chip--dark .lw-chip__empty {
-  color: #94a3b8;
-}
-.lw-chip__canvas {
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-  display: block;
-}
-.lw-kline-signal-summary {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-}
-.lw-kline-signal-summary--dark {
-  border-color: #3f3f46;
-  background: #18181b;
-}
-.lw-kline-signal-summary__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.lw-kline-signal-summary__title {
-  font-weight: 700;
-  font-size: 12px;
-  color: #0f172a;
-  white-space: nowrap;
-}
-.lw-kline-signal-summary--dark .lw-kline-signal-summary__title {
-  color: #f1f5f9;
-}
-.lw-kline-signal-summary__total {
-  font-size: 11px;
-  color: #64748b;
-  white-space: nowrap;
-}
-.lw-kline-signal-summary--dark .lw-kline-signal-summary__total {
-  color: #94a3b8;
-}
-.lw-kline-signal-summary__bar {
-  display: flex;
-  height: 8px;
-  border-radius: 4px;
-  overflow: hidden;
-  background: #e2e8f0;
-  margin-bottom: 6px;
-}
-.lw-kline-signal-summary--dark .lw-kline-signal-summary__bar {
-  background: #3f3f46;
-}
-.lw-kline-signal-summary__bar-seg {
-  height: 100%;
-  min-width: 0;
-  transition: width 0.3s ease;
-}
-.lw-kline-signal-summary__bar-seg--bullish { background: #ef4444; }
-.lw-kline-signal-summary__bar-seg--bearish { background: #22c55e; }
-.lw-kline-signal-summary__bar-seg--oscillating { background: #f59e0b; }
-.lw-kline-signal-summary__bar-seg--neutral { background: #94a3b8; }
-.lw-kline-signal-summary__legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  margin-bottom: 6px;
-  font-size: 11px;
-  color: #334155;
-}
-.lw-kline-signal-summary--dark .lw-kline-signal-summary__legend {
-  color: #cbd5e1;
-}
-.lw-kline-signal-summary__legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-.lw-kline-signal-summary__dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.lw-kline-signal-summary__dot--bullish { background: #ef4444; }
-.lw-kline-signal-summary__dot--bearish { background: #22c55e; }
-.lw-kline-signal-summary__dot--oscillating { background: #f59e0b; }
-.lw-kline-signal-summary__dot--neutral { background: #94a3b8; }
-.lw-kline-signal-summary__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.lw-kline-signal-summary__tag {
-  display: inline-block;
-  font-size: 10px;
-  line-height: 1;
-  padding: 3px 6px;
-  border-radius: 3px;
-  white-space: nowrap;
-}
-.lw-kline-signal-summary__tag--bullish {
-  background: #fef2f2;
-  color: #dc2626;
-}
-.lw-kline-signal-summary--dark .lw-kline-signal-summary__tag--bullish {
-  background: #450a0a;
-  color: #fca5a5;
-}
-.lw-kline-signal-summary__tag--bearish {
-  background: #f0fdf4;
-  color: #16a34a;
-}
-.lw-kline-signal-summary--dark .lw-kline-signal-summary__tag--bearish {
-  background: #052e16;
-  color: #86efac;
-}
-.lw-kline-signal-summary__tag--oscillating {
-  background: #fffbeb;
-  color: #d97706;
-}
-.lw-kline-signal-summary--dark .lw-kline-signal-summary__tag--oscillating {
-  background: #451a03;
-  color: #fcd34d;
-}
-.lw-kline-signal-summary__tag--neutral {
-  background: #f1f5f9;
-  color: #475569;
-}
-.lw-kline-signal-summary--dark .lw-kline-signal-summary__tag--neutral {
-  background: #1e293b;
-  color: #94a3b8;
-}
-
-/* AI 分析结果抽屉 */
-.lw-ai-result {
-  min-height: 200px;
-  overflow-y: auto;
-  /* 结果左对齐（参考资讯AI解读排版） */
-  text-align: left;
-}
-.lw-ai-result--dark {
-  background: #141414;
-}
-.lw-ai-result :deep(.md-editor-preview-wrapper) {
-  padding: 0 4px;
-  text-align: left;
-}
-.lw-ai-result :deep(.md-editor-preview) {
-  font-size: 13px;
-  line-height: 1.6;
-  text-align: left;
-}
-/* 思考过程折叠区：默认一条，展开后小区域滚动；不参与导出/分享 */
-.lw-ai-think {
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  overflow: hidden;
-  flex: 0 0 auto;
-}
-.lw-ai-think--dark {
-  border-color: #27272a;
-  background: #141414;
-}
-.lw-ai-think__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 5px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  user-select: none;
-  background: rgba(148, 163, 184, 0.08);
-  color: #64748b;
-}
-.lw-ai-think--dark .lw-ai-think__head {
-  color: #94a3b8;
-}
-.lw-ai-think__toggle {
-  font-size: 11px;
-  opacity: 0.8;
-  white-space: nowrap;
-  margin-left: 8px;
-}
-.lw-ai-think__preview {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11.5px;
-  opacity: 0.85;
-}
-.lw-ai-think__body {
-  max-height: 150px;
-  overflow-y: auto;
-  padding: 6px 10px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #64748b;
-  white-space: pre-wrap;
-  word-break: break-word;
-  text-align: left;
-}
-.lw-ai-think--dark .lw-ai-think__body {
-  color: #94a3b8;
-}
-/* 追问块内部的思考折叠条：更紧凑 */
-.lw-ai-think--inner {
-  margin: 6px 0;
-}
-.lw-ai-think--inner .lw-ai-think__body {
-  max-height: 120px;
-}
-
-/* 订单流头部统计条：订单流图形已迁入主图子窗格（共用 X 轴），此处仅显示统计信息 */
-.lw-orderflow {
-  flex: 0 0 auto;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  border: 1px solid #e2e8f0;
-  border-radius: 4px;
-  background: #ffffff;
-  overflow: hidden;
-}
-.lw-orderflow--dark {
-  border-color: #27272a;
-  background: #141414;
-}
-.lw-orderflow__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  flex-wrap: wrap;
-}
-.lw-orderflow__title {
-  font-weight: 700;
-  font-size: 12px;
-  color: #0f172a;
-  white-space: nowrap;
-}
-.lw-orderflow__toggles {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-/* 订单流时段热力图 */
-.of-heatmap {
-  /* 固定最大高度为窗口 70%，内部滚动；表头行吸附在顶部 */
-  max-height: 70vh;
-  overflow-y: auto;
-}
-.of-heatmap__grid {
-  display: grid;
-  gap: 1px;
-  font-size: 12px;
-}
-.of-heatmap__cell {
-  padding: 3px 5px;
-  border-radius: 2px;
-  text-align: right;
-  white-space: nowrap;
-  overflow: hidden;
-  min-height: 22px;
-}
-.of-heatmap__cell--head {
-  font-weight: 600;
-  text-align: center;
-  color: #64748b;
-  background: #1e2430;
-  /* 表头吸附：滚动时时段标签固定在顶部 */
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-.of-heatmap__cell--date {
-  font-weight: 600;
-  color: #64748b;
-  background: rgba(148, 163, 184, 0.08);
-}
-.of-heatmap__cell--total {
-  font-weight: 600;
-}
-.of-heatmap__legend {
-  margin-top: 10px;
-  font-size: 12px;
-  color: #64748b;
-}
-.lw-orderflow--dark .lw-orderflow__title {
-  color: #f1f5f9;
-}
-.lw-orderflow__meta {
-  font-size: 11px;
-  color: #64748b;
-  white-space: nowrap;
-}
-.lw-orderflow--dark .lw-orderflow__meta {
-  color: #94a3b8;
-}
-.lw-orderflow__meta b {
-  font-weight: 600;
-}
-.lw-orderflow__spacer {
-  flex: 1 1 auto;
-}
-.lw-orderflow__empty {
-  display: block;
-  font-size: 12px;
-  color: #64748b;
-  padding: 2px 12px 6px;
-  text-align: center;
-}
-.lw-orderflow--dark .lw-orderflow__empty {
-  color: #94a3b8;
-}
 </style>
 

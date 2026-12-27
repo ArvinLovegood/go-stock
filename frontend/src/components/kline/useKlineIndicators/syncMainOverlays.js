@@ -1,11 +1,20 @@
 // 主图叠加指标（MA/EMA/BOLL/VWAP/KAMA/肯特纳/超级趋势/一目均衡/SAR/唐奇安/枢轴/DEMA/ZIGZAG/SATS/鳄鱼线/HULL/分形/VWAP带/TEMA/SMC）与副图总装（从 useKlineIndicators.js 拆分，通过 ctx 注入共享状态；公共 API 由上层统一导出）
 import { LineSeries, LineStyle } from 'lightweight-charts'
-import { smaValues, emaFinite, bollingerBands, vwapValues, kamaValues, keltnerChannelValues, supertrendValues, ichimokuValues, sarValues, donchianChannelValues, pivotPointsValues, demaValues, zigzagValues, satsValues, alligatorValues, hullMaValues, fractalValues, vwapBandsValues, temaValues, smcValues, candlePatternsValues } from '../calc'
+import { smaValues, emaFinite, bollingerBands, vwapValues, kamaValues, keltnerChannelValues, supertrendValues, ichimokuValues, sarValues, donchianChannelValues, pivotPointsValues, demaValues, zigzagValues, satsValues, alligatorValues, hullMaValues, fractalValues, vwapBandsValues, temaValues, smcValues, candlePatternsValues, sessionVwapValues, anchoredVwapValues, openingRangeValues, gapEvents, autoFibLevels } from '../calc'
 import { extractOHLCV } from '../bars'
+import { futureChartTimes } from '../time'
 import { CLR_RISE, CLR_FALL } from '../constants'
 
 export function createMainSync(ctx) {
-  const { ind, removeSeriesSafe, toLineData, tearDownAllSubPanes, syncReversalMarkers, getChart, getCandleSeries, getMergedRawRows, syncAllPrimitives, syncBBISeries, syncLimitPriceLines, showMA, showEMA, showBOLL, showVWAP, showKAMA, showKeltner, showSupertrend, showIchimoku, showSAR, showDonchian, showPivot, showDEMA, showZigZag, showSATS, showAlligator, showHullMA, showFractal, showVWAPBands, showTEMA, showSMC, showCandlePatterns, syncSubPaneIndicators } = ctx
+  const { ind, removeSeriesSafe, toLineData, tearDownAllSubPanes, syncReversalMarkers, getChart, getCandleSeries, getMergedRawRows, syncAllPrimitives, syncBBISeries, syncLimitPriceLines, showMA, showEMA, showBOLL, showVWAP, showKAMA, showKeltner, showSupertrend, showIchimoku, showSAR, showDonchian, showPivot, showDEMA, showZigZag, showSATS, showAlligator, showHullMA, showFractal, showVWAPBands, showTEMA, showSMC, showCandlePatterns, showSessionVwap, showAnchoredVwap, showVolMa, showOpenRange, showAutoFib, showGaps, activeKlt, syncSubPaneIndicators } = ctx
+
+  function clearAutoFibLines() {
+    const series = getCandleSeries()
+    for (const handle of ind.autoFibLines || []) {
+      try { series?.removePriceLine(handle) } catch { /* ignore */ }
+    }
+    ind.autoFibLines = []
+  }
 
   function syncIndicators() {
     if (!getChart() || !getCandleSeries()) return
@@ -79,6 +88,17 @@ export function createMainSync(ctx) {
       ind.smcFvgBot = removeSeriesSafe(ind.smcFvgBot)
       ind.smcObTop = removeSeriesSafe(ind.smcObTop)
       ind.smcObBot = removeSeriesSafe(ind.smcObBot)
+      ind.patBullLine = removeSeriesSafe(ind.patBullLine)
+      ind.patBearLine = removeSeriesSafe(ind.patBearLine)
+      ind.sessionVwap = removeSeriesSafe(ind.sessionVwap)
+      ind.anchoredVwap = removeSeriesSafe(ind.anchoredVwap)
+      ind.volMa5 = removeSeriesSafe(ind.volMa5)
+      ind.volMa10 = removeSeriesSafe(ind.volMa10)
+      ind.openRangeHigh = removeSeriesSafe(ind.openRangeHigh)
+      ind.openRangeLow = removeSeriesSafe(ind.openRangeLow)
+      ind.gapUp = removeSeriesSafe(ind.gapUp)
+      ind.gapDown = removeSeriesSafe(ind.gapDown)
+      clearAutoFibLines()
       tearDownAllSubPanes()
       return
     }
@@ -304,7 +324,7 @@ export function createMainSync(ctx) {
     }
 
     if (showIchimoku.value) {
-      const { tenkan, kijun, spanA, senkouB, chikou } = ichimokuValues(highs, lows, closes)
+      const { tenkan, kijun, spanA, senkouB, chikou, spanALead, senkouBLead } = ichimokuValues(highs, lows, closes)
       if (!ind.ichTenkan) {
         ind.ichTenkan = getChart().addSeries(
           LineSeries,
@@ -340,10 +360,17 @@ export function createMainSync(ctx) {
           0,
         )
       }
+      const leadTimes = futureChartTimes(times, spanALead?.length || 0)
+      const spanAData = toLineData(times, spanA)
+      const spanBData = toLineData(times, senkouB)
+      for (let i = 0; i < leadTimes.length; i++) {
+        if (spanALead[i] != null && Number.isFinite(spanALead[i])) spanAData.push({ time: leadTimes[i], value: spanALead[i] })
+        if (senkouBLead[i] != null && Number.isFinite(senkouBLead[i])) spanBData.push({ time: leadTimes[i], value: senkouBLead[i] })
+      }
       ind.ichTenkan.setData(toLineData(times, tenkan))
       ind.ichKijun.setData(toLineData(times, kijun))
-      ind.ichSpanA.setData(toLineData(times, spanA))
-      ind.ichSpanB.setData(toLineData(times, senkouB))
+      ind.ichSpanA.setData(spanAData)
+      ind.ichSpanB.setData(spanBData)
       ind.ichChikou.setData(toLineData(times, chikou))
     } else {
       ind.ichTenkan = removeSeriesSafe(ind.ichTenkan)
@@ -759,6 +786,125 @@ export function createMainSync(ctx) {
     } else {
       ind.patBullLine = removeSeriesSafe(ind.patBullLine)
       ind.patBearLine = removeSeriesSafe(ind.patBearLine)
+    }
+
+    if (showSessionVwap?.value) {
+      const sv = sessionVwapValues(highs, lows, closes, vols, days, rows)
+      if (!ind.sessionVwap) {
+        ind.sessionVwap = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, color: '#db2777', lineWidth: 2, title: '分时VWAP' },
+          0,
+        )
+      }
+      ind.sessionVwap.setData(toLineData(times, sv))
+    } else {
+      ind.sessionVwap = removeSeriesSafe(ind.sessionVwap)
+    }
+
+    if (showAnchoredVwap?.value) {
+      const av = anchoredVwapValues(highs, lows, closes, vols, rows)
+      if (!ind.anchoredVwap) {
+        ind.anchoredVwap = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, color: '#7c3aed', lineWidth: 2, title: '锚定VWAP' },
+          0,
+        )
+      }
+      ind.anchoredVwap.setData(toLineData(times, av))
+    } else {
+      ind.anchoredVwap = removeSeriesSafe(ind.anchoredVwap)
+    }
+
+    if (showVolMa?.value) {
+      const ma5 = smaValues(vols, 5)
+      const ma10 = smaValues(vols, 10)
+      if (!ind.volMa5) {
+        ind.volMa5 = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, color: '#f59e0b', title: 'VOL5', priceScaleId: 'vol', priceFormat: { type: 'volume' } },
+          0,
+        )
+      }
+      if (!ind.volMa10) {
+        ind.volMa10 = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, color: '#38bdf8', title: 'VOL10', priceScaleId: 'vol', priceFormat: { type: 'volume' } },
+          0,
+        )
+      }
+      ind.volMa5.setData(toLineData(times, ma5))
+      ind.volMa10.setData(toLineData(times, ma10))
+    } else {
+      ind.volMa5 = removeSeriesSafe(ind.volMa5)
+      ind.volMa10 = removeSeriesSafe(ind.volMa10)
+    }
+
+    if (showOpenRange?.value) {
+      const { high: orH, low: orL } = openingRangeValues(highs, lows, days, activeKlt?.value)
+      if (!ind.openRangeHigh) {
+        ind.openRangeHigh = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, color: '#ef4444', lineStyle: LineStyle.Dashed, title: '开盘高' },
+          0,
+        )
+      }
+      if (!ind.openRangeLow) {
+        ind.openRangeLow = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, color: '#22c55e', lineStyle: LineStyle.Dashed, title: '开盘低' },
+          0,
+        )
+      }
+      ind.openRangeHigh.setData(toLineData(times, orH))
+      ind.openRangeLow.setData(toLineData(times, orL))
+    } else {
+      ind.openRangeHigh = removeSeriesSafe(ind.openRangeHigh)
+      ind.openRangeLow = removeSeriesSafe(ind.openRangeLow)
+    }
+
+    if (showGaps?.value) {
+      const gaps = gapEvents(highs, lows)
+      if (!ind.gapUp) {
+        ind.gapUp = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, color: CLR_RISE, lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 4, title: '上缺口', lastValueVisible: false },
+          0,
+        )
+      }
+      if (!ind.gapDown) {
+        ind.gapDown = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, color: CLR_FALL, lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 4, title: '下缺口', lastValueVisible: false },
+          0,
+        )
+      }
+      const up = []
+      const down = []
+      for (const g of gaps) {
+        const point = { time: times[g.index], value: g.dir === 1 ? lows[g.index] : highs[g.index], color: g.filled ? '#9ca3af' : (g.dir === 1 ? CLR_RISE : CLR_FALL) }
+        if (g.dir === 1) up.push(point)
+        else down.push(point)
+      }
+      ind.gapUp.setData(up)
+      ind.gapDown.setData(down)
+    } else {
+      ind.gapUp = removeSeriesSafe(ind.gapUp)
+      ind.gapDown = removeSeriesSafe(ind.gapDown)
+    }
+
+    clearAutoFibLines()
+    if (showAutoFib?.value) {
+      const levels = autoFibLevels(highs, lows, closes)
+      const series = getCandleSeries()
+      ind.autoFibLines = levels.map((lv) => series.createPriceLine({
+        price: lv.price,
+        color: lv.ratio === 0.5 ? '#f59e0b' : '#94a3b8',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: `Fib ${(lv.ratio * 100).toFixed(1)}`,
+      }))
     }
 
     syncSubPaneIndicators(times, closes, highs, lows, vols, days, rows)

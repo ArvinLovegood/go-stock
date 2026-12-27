@@ -1,7 +1,7 @@
 // 经典技术指标（从 calc.ts 拆分，公共 API 由上层 calc.ts 统一 re-export）
 import { adx, aroon, cci, cmf, cmou, dema, donchian, efi, kama, kc, kdj, mfi, midprice, minusDi, plusDi, sarext, stochrsi, supertrend, willr } from 'ta-lib/js'
 import { dropFlat, onPrice, samePrice, taOutputs, taValues } from './talib'
-import { emaFinite, rsiBundle, smaValues, bollingerBands, typicalPrice } from './core'
+import { emaFinite, rsiBundle, smaValues, bollingerBands, typicalPrice, linregValues } from './core'
 
 export function kdjBundle(highs, lows, closes, n = 9) {
   // K、D 默认即 3 日 RMA，等于通达信的 SMA(X,3,1)。窗口内价格没动的根不参与平滑、沿用前值，否则封板或停牌后 K、D 从 0 起步，误报低位金叉
@@ -56,7 +56,18 @@ export function ichimokuValues(highs, lows, closes, tenkanP = 9, kijunP = 26, se
   const spanA = rawSpanA.map((_, i) => (i >= kijunP ? rawSpanA[i - kijunP] : null))
   const senkouB = rawSenkouB.map((_, i) => (i >= kijunP ? rawSenkouB[i - kijunP] : null))
   const chikou = closes.map((_, i) => closes[i + kijunP] ?? null)
-  return { tenkan, kijun, spanA, senkouB, chikou }
+  // 未来 kijunP 根的先行带：第 k 根（k=0 为最后一根之后第 1 根）取 raw[n-kijunP+k]
+  const n = closes.length
+  const spanALead = new Array(kijunP).fill(null)
+  const senkouBLead = new Array(kijunP).fill(null)
+  for (let k = 0; k < kijunP; k++) {
+    const src = n - kijunP + k
+    if (src >= 0 && src < n) {
+      spanALead[k] = rawSpanA[src]
+      senkouBLead[k] = rawSenkouB[src]
+    }
+  }
+  return { tenkan, kijun, spanA, senkouB, chikou, spanALead, senkouBLead }
 }
 
 
@@ -66,24 +77,44 @@ export function cciValues(highs, lows, closes, period = 20) {
 }
 
 
-export function ttmSqueezeValues(highs, lows, closes, bollPeriod = 20, bollMult = 2, keltnerPeriod = 20, keltnerAtrPeriod = 10, keltnerMult = 1.5) {
+/** 真实波幅：首根用最高-最低，其后取高低差与相对昨收跳空的最大值 */
+function trueRangeValues(highs, lows, closes) {
+  return highs.map((h, i) => {
+    if (i === 0) return h - lows[i]
+    return Math.max(h - lows[i], Math.abs(h - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]))
+  })
+}
+
+/**
+ * TTM Squeeze（LazyBear 口径）
+ * 挤压：布林带完全落入肯特纳内。肯特纳 = SMA(收盘) ± mult × SMA(真实波幅)。
+ * 动量：收盘价减去「高低中点与收盘均线的均值」，再取线性回归在窗口末端的拟合值。
+ */
+export function ttmSqueezeValues(highs, lows, closes, bollPeriod = 20, bollMult = 2, keltnerPeriod = 20, keltnerMult = 1.5) {
   const boll = bollingerBands(closes, bollPeriod, bollMult)
-  const keltner = keltnerChannelValues(highs, lows, closes, keltnerPeriod, keltnerAtrPeriod, keltnerMult)
+  const kcMid = smaValues(closes, keltnerPeriod)
+  const kcRange = smaValues(trueRangeValues(highs, lows, closes), keltnerPeriod)
   const len = closes.length
   const squeeze = new Array(len).fill(false)
   for (let i = 0; i < len; i++) {
-    if (boll.lower[i] == null || keltner.lower[i] == null) continue
-    squeeze[i] = boll.lower[i] >= keltner.lower[i] && boll.upper[i] <= keltner.upper[i]
+    if (boll.lower[i] == null || kcMid[i] == null || kcRange[i] == null) continue
+    const kcLower = kcMid[i] - keltnerMult * kcRange[i]
+    const kcUpper = kcMid[i] + keltnerMult * kcRange[i]
+    squeeze[i] = boll.lower[i] > kcLower && boll.upper[i] < kcUpper
   }
-  const momentum = new Array(len).fill(null)
-  const tp = closes.map((_, i) => (highs[i] + lows[i] + closes[i]) / 3)
-  const emaTp = emaFinite(tp, bollPeriod)
-  for (let i = 0; i < len; i++) {
-    if (emaTp[i] != null) {
-      momentum[i] = tp[i] - emaTp[i]
+  const delta = new Array(len).fill(null)
+  const closeMa = smaValues(closes, keltnerPeriod)
+  for (let i = keltnerPeriod - 1; i < len; i++) {
+    if (closeMa[i] == null) continue
+    let hh = -Infinity
+    let ll = Infinity
+    for (let j = i - keltnerPeriod + 1; j <= i; j++) {
+      if (highs[j] > hh) hh = highs[j]
+      if (lows[j] < ll) ll = lows[j]
     }
+    delta[i] = closes[i] - ((hh + ll) / 2 + closeMa[i]) / 2
   }
-  return { squeeze, momentum }
+  return { squeeze, momentum: linregValues(delta, keltnerPeriod) }
 }
 
 

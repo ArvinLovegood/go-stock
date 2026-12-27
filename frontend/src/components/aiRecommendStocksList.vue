@@ -8,7 +8,7 @@ import { GetAiRecommendStocksList, GetAiRecommendStocksTodayStats, DeleteAiRecom
 import {NAvatar, NButton, NEllipsis, NSwitch, NTag, NText, useMessage, useNotification} from "naive-ui";
 import StockLightweightKlineChart from "./StockLightweightKlineChart.vue";
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE_AUTO, useKlineModalFit } from "./kline/useKlineModalFit";
-import { detectRecentBuySell, formatSignalTime, SIGNAL_INTERVAL_OPTIONS } from "./kline/signalMonitor";
+import { detectRecentBuySell, formatSignalTime, SIGNAL_INTERVAL_OPTIONS, stockMonitor } from "./kline/signalMonitor";
 import { BUY_SELL_SCORE_OPTIONS } from "./kline/constants";
 import { BUY_SELL_MAX_SCORE } from "./kline/calc";
 import sparkLine from "./stockSparkLine.vue"
@@ -737,7 +737,7 @@ function filterByStock(item) {
 }
 
 // ===== 买卖点信号快照 =====
-// 扫描「推荐统计」所选区间的推荐股池，复用「信号监控」面板同一套算法（15 路共振 + 图表门控）：
+// 扫描「推荐统计」所选区间的推荐股池，复用「信号监控」面板同一套算法（路由组合跟股票监控池，图表门控仍在）：
 // 取数口径（复权、最近一年窗口、MIN_BARS 门控）与买卖点算法都走 kline/signalMonitor 的 detectRecentBuySell，避免两处定义漂移。
 const SIGNAL_FETCH_CONCURRENCY = 4
 const signalKltRef = ref('101')
@@ -751,6 +751,14 @@ const signalRowsRef = ref([])
 
 const signalKltOptions = SIGNAL_INTERVAL_OPTIONS.map((it) => ({ label: it.label, value: it.klt }))
 const signalScoreOptions = BUY_SELL_SCORE_OPTIONS.map((o) => ({ label: o.label, value: o.value }))
+const signalRouteHint = computed(() => {
+  const routes = stockMonitor.state.buySellRoutes
+  const mode = stockMonitor.state.buySellCombMode || 'score'
+  const n = Array.isArray(routes) && routes.length ? routes.length : 15
+  const modeText = mode === 'any' ? '任一路命中' : mode === 'all' ? '所选路由同窗齐备' : '共振分数门槛'
+  return `当前跟随股票监控池：${n} 路，组合模式为${modeText}`
+})
+const signalScoreDisabled = computed(() => (stockMonitor.state.buySellCombMode || 'score') !== 'score')
 // 信号出现的时间范围：以 K 线最新一根所在交易日为基准回溯，周末/节假日不错位
 const signalRangeOptions = [
   { label: '今日', value: 1 },
@@ -929,7 +937,7 @@ function loadSignalCache() {
       signalSnapshotsRef.value = arr
       viewSignalSnapshot(0)
       const snap = arr[0]
-      lastSignalParams = `${snap.klt}|${snap.score}|${snap.days}`
+      lastSignalParams = `${snap.klt}|${snap.score}|${snap.days}|${snap.mode || 'score'}|${(snap.routes || []).join(',')}`
       lastSignalKeys = new Set((snap.rows || []).map((s) => `${s.code}|${s.kind}|${s.time}`))
     }
   } catch { /* 脏数据忽略 */ }
@@ -974,6 +982,12 @@ async function scanSignals(silent = false) {
   const klt = signalKltRef.value
   const score = signalScoreRef.value
   const days = signalDaysRef.value
+  const routes = Array.isArray(stockMonitor.state.buySellRoutes) && stockMonitor.state.buySellRoutes.length
+    ? [...stockMonitor.state.buySellRoutes]
+    : null
+  const mode = ['score', 'any', 'all'].includes(stockMonitor.state.buySellCombMode)
+    ? stockMonitor.state.buySellCombMode
+    : 'score'
   const out = []
   let cursor = 0
   try {
@@ -983,7 +997,7 @@ async function scanSignals(silent = false) {
         if (idx >= list.length) return
         const it = list[idx]
         try {
-          const res = await detectRecentBuySell(it.stockCode, it.stockName, klt, score, days)
+          const res = await detectRecentBuySell(it.stockCode, it.stockName, klt, score, days, { routes, mode })
           if (res.insufficient) signalInsufficientRef.value++
           for (const s of res.signals) out.push(s)
         } catch (e) { /* 单只票取数/计算失败跳过 */ }
@@ -997,7 +1011,7 @@ async function scanSignals(silent = false) {
     // 批量刷新最新行情（异步，不阻塞信号表渲染）
     refreshSignalQuotes(out)
     // 通知基线：定时扫描与上轮同参数时对增量弹通知；手动扫描只刷新基线（用户正盯着结果页）
-    const params = `${klt}|${score}|${days}`
+    const params = `${klt}|${score}|${days}|${mode}|${(routes || []).join(',')}`
     const keys = new Set(out.map((s) => `${s.code}|${s.kind}|${s.time}`))
     if (silent && params === lastSignalParams) {
       const fresh = out.filter((s) => !lastSignalKeys.has(`${s.code}|${s.kind}|${s.time}`))
@@ -1015,7 +1029,7 @@ async function scanSignals(silent = false) {
     signalLastScanAtRef.value = new Date().toTimeString().slice(0, 5)
     // 本轮扫描结果入缓存（手动/定时均存），可在「轮次」下拉回看，最多保留 8 轮
     signalSnapshotsRef.value.unshift({
-      at: Date.now(), klt, score, days,
+      at: Date.now(), klt, score, days, mode, routes: routes || [],
       poolDate: todayStatsRef.value.date || '',
       poolDays: statsDaysRef.value,
       rows: out,
@@ -1249,7 +1263,7 @@ const signalColumns = [
                  :type="statsDaysRef === opt.value ? 'primary' : 'default'" style="cursor:pointer"
                  @click="onStatsRangeChange(opt.value)">{{opt.label}}</n-tag>
           <n-select size="small" v-model:value="signalKltRef" :options="signalKltOptions" style="width: 110px" />
-          <n-select size="small" v-model:value="signalScoreRef" :options="signalScoreOptions" style="width: 110px" />
+          <n-select size="small" v-model:value="signalScoreRef" :options="signalScoreOptions" :disabled="signalScoreDisabled" style="width: 110px" />
           <n-select size="small" v-model:value="signalDaysRef" :options="signalRangeOptions" style="width: 110px" />
           <n-button size="small" type="primary" ghost :loading="signalLoading" @click="scanSignals()">扫描买卖点</n-button>
           <n-select size="small" v-model:value="signalKindRef" :options="signalKindOptions" style="width: 92px" />
@@ -1279,7 +1293,7 @@ const signalColumns = [
         </div>
         <n-text depth="3" style="font-size:12px; display:block; margin: 6px 0;">
           扫描范围：「推荐统计」所选区间（{{todayStatsRef.date || '今日'}}）的推荐股池，按股票代码去重后全量扫描（不限数量）；
-          K 线取最近一年（不低于信号门控所需最少根数），检测口径与「信号监控」面板一致（15 路共振 + 图表门控），强度=命中路数/15。
+          K 线取最近一年（不低于信号门控所需最少根数），检测口径与「信号监控」股票池一致（图表门控仍在）。{{signalRouteHint}}。
           所选时间范围内命中的信号全部列出（同一股票同方向多条信号会逐条展示）。
           开启「定时」后按间隔自动扫描，发现新增信号推送应用内通知（调整周期/灵敏度/时间范围后的首轮不通知，重新建立基线）。
           每轮扫描结果自动缓存（最多 8 轮），重启后自动恢复最近一轮；通过「轮次」可回看历史扫描，正在回看时定时扫描不会打断。

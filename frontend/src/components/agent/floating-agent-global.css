@@ -1,0 +1,58 @@
+body > div:has(.n-select-menu) {
+  z-index: 10002 !important;
+}
+
+.msg-markdown .md-editor-code-block {
+  position: relative;
+}
+.msg-markdown .md-editor-code-block pre {
+  margin: 0;
+}
+.msg-markdown .md-editor-code-block .code-collapse-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--n-text-color-3);
+  background: var(--n-color-hover);
+  border: 1px solid var(--n-border-color);
+  border-radius: 0 4px 0 4px;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.msg-markdown .md-editor-code-block:hover .code-collapse-btn {
+  opacity: 1;
+}
+.msg-markdown .md-editor-code-block.code-collapsed pre {
+  max-height: 80px;
+  overflow: hidden;
+}
+.msg-markdown .md-editor-code-block.code-collapsed::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  background: linear-gradient(transparent, var(--n-color));
+  pointer-events: none;
+}
+
+/* AI 输出中的股票代码/名称可点击链接 */
+.msg-markdown .md-editor-preview a.stock-link {
+  color: var(--n-primary-color, #18a058);
+  text-decoration: none;
+  cursor: pointer;
+  border-bottom: 1px dashed var(--n-primary-color, #18a058);
+  padding: 0 1px;
+  transition: color 0.15s, background-color 0.15s, border-bottom-style 0.15s;
+}
+.msg-markdown .md-editor-preview a.stock-link:hover {
+  color: #fff;
+  background-color: var(--n-primary-color, #18a058);
+  border-bottom-style: solid;
+}
