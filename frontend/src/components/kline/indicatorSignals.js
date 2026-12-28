@@ -9,6 +9,8 @@ import {
   vwapBandsValues, massIndexValues, ulcerIndexValues, coppockValues, temaValues, smiValues,
   temaSlopeValues, biasValues, candlePatternsValues, rsValues,
   sessionVwapValues, openingRangeValues, gapEvents, bollingerStatsValues, natrValues, fisherValues,
+  waveTrendValues, chandelierExitValues, sslChannelValues, williamsVixFixValues, qqeValues,
+  smcValues,
 } from './calc'
 import { DAILY_LIKE_KLT } from './constants'
 import { extractOHLCV } from './bars'
@@ -173,6 +175,22 @@ export function evaluateIndicatorSignals(rows, endIdx, opts = {}) {
     // direction=0 表示 ATR 预热不足、方向尚未形成，不能当成中性信号
     if (d === 1) signals.push({ name: 'SuperTrend', signal: 'bullish' })
     else if (d === -1) signals.push({ name: 'SuperTrend', signal: 'bearish' })
+  }
+
+  // Chandelier Exit
+  {
+    const { direction } = chandelierExitValues(highs, lows, closes, 22, 3)
+    const d = last(direction)
+    if (d === 1) signals.push({ name: 'Chandelier', signal: 'bullish' })
+    else if (d === -1) signals.push({ name: 'Chandelier', signal: 'bearish' })
+  }
+
+  // SSL Channel
+  {
+    const { hlv } = sslChannelValues(highs, lows, closes, 10)
+    const d = last(hlv)
+    if (d === 1) signals.push({ name: 'SSL', signal: 'bullish' })
+    else if (d === -1) signals.push({ name: 'SSL', signal: 'bearish' })
   }
 
   // Ichimoku
@@ -692,6 +710,55 @@ export function evaluateIndicatorSignals(rows, endIdx, opts = {}) {
       else if (v < t) signals.push({ name: 'Fisher', signal: 'bearish' })
       else signals.push({ name: 'Fisher', signal: 'neutral' })
     }
+  }
+
+  // ── WaveTrend：优先看 ±53 极值区交叉，否则按 WT1/WT2 相对位置 ──
+  {
+    const { wt1, wt2 } = waveTrendValues(highs, lows, closes, 10, 21, 4)
+    const v = last(wt1), s = last(wt2)
+    if (v != null && s != null) {
+      if (v < -53 && v > s) signals.push({ name: 'WaveTrend', signal: 'bullish' })
+      else if (v > 53 && v < s) signals.push({ name: 'WaveTrend', signal: 'bearish' })
+      else if (v > s) signals.push({ name: 'WaveTrend', signal: 'bullish' })
+      else if (v < s) signals.push({ name: 'WaveTrend', signal: 'bearish' })
+      else signals.push({ name: 'WaveTrend', signal: 'neutral' })
+    }
+  }
+
+  // ── QQE ──
+  {
+    const { qqe, trail, direction } = qqeValues(closes, 14, 5, 4.236)
+    const v = last(qqe), t = last(trail), d = last(direction)
+    if (v != null && t != null) {
+      if (d === 1 && v >= 50) signals.push({ name: 'QQE', signal: 'bullish' })
+      else if (d === -1 && v <= 50) signals.push({ name: 'QQE', signal: 'bearish' })
+      else signals.push({ name: 'QQE', signal: 'oscillating' })
+    }
+  }
+
+  // ── Williams Vix Fix：只在恐慌柱出现时给看多观察 ──
+  {
+    const { alert } = williamsVixFixValues(lows, closes)
+    if (alert[alert.length - 1]) signals.push({ name: 'VixFix', signal: 'bullish' })
+    else signals.push({ name: 'VixFix', signal: 'neutral' })
+  }
+
+  // ── SMC：优先摆动结构方向，尚未形成时退回内部结构（与主图 SMC 参数保持一致） ──
+  {
+    const sp = opts.smcParams || {}
+    const { swingTrend, internalTrend } = smcValues(
+      highs,
+      lows,
+      closes,
+      opens,
+      Number(sp.internalLen) || 5,
+      Number(sp.swingLen) || 50,
+      { eqAtrMult: Number.isFinite(Number(sp.eqAtrMult)) ? Number(sp.eqAtrMult) : 0.15 },
+    )
+    const d = swingTrend || internalTrend
+    if (d === 1) signals.push({ name: 'SMC', signal: 'bullish' })
+    else if (d === -1) signals.push({ name: 'SMC', signal: 'bearish' })
+    else signals.push({ name: 'SMC', signal: 'neutral' })
   }
 
   return signals

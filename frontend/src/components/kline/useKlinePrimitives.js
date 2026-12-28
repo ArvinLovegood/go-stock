@@ -8,7 +8,9 @@ import { createDivergencePrimitive } from './divergencePrimitive'
 import { createBuySellPrimitive } from './buySellPrimitive'
 import { createTemaTurnPrimitive } from './temaTurnPrimitive'
 import { createHullTurnPrimitive } from './hullTurnPrimitive'
-import { createFvgZonePrimitive, computeLatestFVGZones } from './fvgZonePrimitive'
+import { createFvgZonePrimitive, computeFVGZones } from './fvgZonePrimitive'
+import { createZoneBandPrimitive } from './zoneBandPrimitive'
+import { createSmcPrimitive } from './smcPrimitive'
 import { extractOHLCV } from './bars'
 import {
   tdSequentialValues,
@@ -22,6 +24,11 @@ import {
   temaTurnPointsValues,
   hullTurnPointsValues,
   smaValues,
+  srChannelValues,
+  liquiditySwingValues,
+  smcValues,
+  smcSignalValues,
+  BUY_SELL_MAX_SCORE,
 } from './calc'
 import { DAILY_LIKE_KLT, BUY_SELL_SCORE_OPTIONS, CLR_RISE, CLR_FALL } from './constants'
 import {
@@ -60,6 +67,12 @@ export function useKlinePrimitives(deps) {
     showHullTurn,
     hullTurnAlertSound,
     showFVG,
+    showSrChannel,
+    showLiquidity,
+    showSMC,
+    smcParams,
+    smcAlertSound,
+    getHtfSmc,
   } = deps
 
   let volumeProfilePrimitive = null
@@ -99,6 +112,14 @@ export function useKlinePrimitives(deps) {
 
   let fvgPrimitive = null
   const fvgCache = { version: -1, data: null }
+  let srChannelPrimitive = null
+  const srChannelCache = { version: -1, data: null }
+  let liquidityPrimitive = null
+  const liquidityCache = { version: -1, data: null }
+  let smcPrimitive = null
+  let smcSignalPrimitive = null
+  const smcCache = { key: '', data: null, result: null }
+  const smcAlertState = { ready: false, ctx: '', buy: null, sell: null }
 
   function chartBuySellSpec() {
     const pooled = pooledBuySellCriteria(effectiveCode())
@@ -559,7 +580,7 @@ export function useKlinePrimitives(deps) {
     hullTurnAlertState.ready = false
   }
 
-  // ===== FVG 失衡缺口区域（与交易面板同口径：只画尚未回补的最新看涨/看跌缺口） =====
+  // ===== FVG 失衡缺口区域（与交易面板同口径：画出全部历史缺口，已回补的淡化截止到回补 K 线） =====
   function getFvgData() {
     if (fvgCache.version !== mergedRawRowsVersion.value) {
       const { times, highs, lows } = getBuySellBars()
@@ -567,7 +588,7 @@ export function useKlinePrimitives(deps) {
       for (let i = 0; i < times.length && i < highs.length && i < lows.length; i++) {
         bars.push({ time: times[i], high: highs[i], low: lows[i] })
       }
-      const zones = computeLatestFVGZones(bars, 1).map((z) => ({
+      const zones = computeFVGZones(bars).map((z) => ({
         ...z,
         color: z.bull ? CLR_RISE : CLR_FALL,
       }))
@@ -592,6 +613,321 @@ export function useKlinePrimitives(deps) {
     }
   }
 
+  function getSrChannelData() {
+    if (srChannelCache.version !== mergedRawRowsVersion.value) {
+      const { times, highs, lows } = getBuySellBars()
+      const { channels } = srChannelValues(highs, lows)
+      srChannelCache.data = {
+        lastTime: times.length ? times[times.length - 1] : 0,
+        zones: channels.map((ch, i) => ({
+          startTime: times[ch.startIdx] ?? times[0],
+          top: ch.top,
+          bot: ch.bot,
+          color: '#38bdf8',
+          mitigated: false,
+          label: `SR${i + 1}·${ch.strength}`,
+        })),
+      }
+      srChannelCache.version = mergedRawRowsVersion.value
+    }
+    return srChannelCache.data
+  }
+
+  function syncSrChannelPrimitive() {
+    const series = getCandleSeries()
+    if (showSrChannel?.value) {
+      if (!srChannelPrimitive && series) {
+        srChannelPrimitive = createZoneBandPrimitive(series, getSrChannelData)
+      }
+      srChannelPrimitive?.requestRedraw()
+    } else {
+      srChannelPrimitive = detachSafely(srChannelPrimitive)
+    }
+  }
+
+  function getLiquidityData() {
+    if (liquidityCache.version !== mergedRawRowsVersion.value) {
+      const { times, opens, highs, lows, closes } = extractOHLCV(getMergedRawRows())
+      const { zones } = liquiditySwingValues(opens, highs, lows, closes, 5)
+      liquidityCache.data = {
+        lastTime: times.length ? times[times.length - 1] : 0,
+        zones: zones.map((z) => ({
+          startTime: times[z.idx],
+          endTime: z.sweepIdx != null ? times[z.sweepIdx] : null,
+          top: z.top,
+          bot: z.bot,
+          bull: z.bull,
+          mitigated: z.swept,
+          color: z.bull ? CLR_RISE : CLR_FALL,
+          label: z.swept ? '' : (z.bull ? `SSL·${z.touches}` : `BSL·${z.touches}`),
+        })),
+      }
+      liquidityCache.version = mergedRawRowsVersion.value
+    }
+    return liquidityCache.data
+  }
+
+  function syncLiquidityPrimitive() {
+    const series = getCandleSeries()
+    if (showLiquidity?.value) {
+      if (!liquidityPrimitive && series) {
+        liquidityPrimitive = createZoneBandPrimitive(series, getLiquidityData)
+      }
+      liquidityPrimitive?.requestRedraw()
+    } else {
+      liquidityPrimitive = detachSafely(liquidityPrimitive)
+    }
+  }
+
+  function pickRecent(list, n) {
+    return list.length > n ? list.slice(-n) : list
+  }
+
+  function smcParamsValue() {
+    return smcParams?.value || smcParams || {}
+  }
+
+  function smcParamsKey() {
+    const p = smcParamsValue()
+    return `${p.internalLen || 5}|${p.swingLen || 50}|${p.eqAtrMult ?? 0.15}|${p.minScore || 60}|${p.showInternal !== false ? 1 : 0}|${p.showSignals !== false ? 1 : 0}`
+  }
+
+  function smcClosedIndex(bars) {
+    const n = bars.times.length
+    if (!n) return -1
+    try {
+      return isSignalBarClosed(bars.times, n - 1, bars.rows, activeKlt.value, effectiveCode()) ? n - 1 : n - 2
+    } catch {
+      return n - 1
+    }
+  }
+
+  /** SMC 信号引擎结果（结构 + 共振评分 + B/S + 建议价位），按数据/参数/高周期缓存 */
+  function ensureSmcResult() {
+    const bars = getBuySellBars()
+    const htf = getHtfSmc ? getHtfSmc() : null
+    const p = smcParamsValue()
+    const htfKey = htf ? `${htf.label}|${htf.trend}|${htf.high}|${htf.low}|${htf.eq}` : ''
+    const key = `${mergedRawRowsVersion.value}|${smcParamsKey()}|${htfKey}`
+    if (smcCache.key === key && smcCache.result) return smcCache.result
+    const result = smcSignalValues(bars.highs, bars.lows, bars.closes, bars.opens, bars.vols, {
+      internalLen: Number(p.internalLen) || 5,
+      swingLen: Number(p.swingLen) || 50,
+      eqAtrMult: Number.isFinite(Number(p.eqAtrMult)) ? Number(p.eqAtrMult) : 0.15,
+      minScore: Number(p.minScore) || 60,
+      htfTrend: htf?.trend || 0,
+      closedIdx: smcClosedIndex(bars),
+    })
+    result.htf = htf || null
+    smcCache.key = key
+    smcCache.result = result
+    smcCache.data = null
+    return result
+  }
+
+  function getSmcLatestSignal(index) {
+    try {
+      const result = ensureSmcResult()
+      if (index != null && typeof result.evaluateAt === 'function') {
+        return result.evaluateAt(index) || result.latest || null
+      }
+      return result.latest || null
+    } catch {
+      return null
+    }
+  }
+
+  function getSmcData() {
+    const bars = getBuySellBars()
+    const result = ensureSmcResult()
+    if (smcCache.data) return smcCache.data
+    const { times } = bars
+    const n = times.length
+    const smc = result.smc
+    const p = smcParamsValue()
+    const structures = [
+      ...(p.showInternal !== false
+        ? pickRecent([...smc.bosLines, ...smc.chochLines].sort((a, b) => a.toIdx - b.toIdx), 12).map((s) => ({
+          startTime: times[s.fromIdx],
+          endTime: times[s.toIdx],
+          price: s.fromPrice,
+          bull: s.bull,
+          swing: false,
+          choch: s.type === 'choch',
+          label: s.type === 'choch' ? 'iCHoCH' : 'iBOS',
+        }))
+        : []),
+      ...[...smc.swingBosLines, ...smc.swingChochLines].map((s) => ({
+        startTime: times[s.fromIdx],
+        endTime: times[s.toIdx],
+        price: s.fromPrice,
+        bull: s.bull,
+        swing: true,
+        choch: s.type === 'choch',
+        label: s.type === 'choch' ? 'CHoCH' : 'BOS',
+      })),
+    ]
+    const qOf = (o) => o.quality || 50
+    const swingObs = smc.orderBlocks.filter((o) => o.scope === 'swing')
+    const internalObs = smc.orderBlocks.filter((o) => o.scope === 'internal')
+    // 订单块按质量筛选：摆动活跃 OB 取质量最高 8 个 + 最近失效 4 个 + 内部活跃 OB 质量最高 4 个
+    const activeSwing = swingObs.filter((o) => !o.mitigated).sort((a, b) => qOf(b) - qOf(a)).slice(0, 8)
+    const recentMitigated = pickRecent(swingObs.filter((o) => o.mitigated), 4)
+    const activeInternal = internalObs.filter((o) => !o.mitigated).sort((a, b) => qOf(b) - qOf(a)).slice(0, 4)
+    const orderBlocks = [...recentMitigated, ...activeInternal, ...activeSwing]
+      .sort((a, b) => qOf(a) - qOf(b))
+      .map((o) => ({
+        startTime: times[o.idx],
+        endTime: o.mitigatedIdx != null ? times[o.mitigatedIdx] : null,
+        top: o.top,
+        bot: o.bot,
+        bull: o.bull,
+        scope: o.scope,
+        mitigated: o.mitigated,
+        quality: o.quality,
+        fvgOverlap: !!o.fvgOverlap,
+        retests: o.retests || 0,
+      }))
+    const breakers = pickRecent(smc.breakers || [], 6).map((b) => ({
+      startTime: times[b.breakIdx],
+      endTime: b.mitigatedIdx != null ? times[b.mitigatedIdx] : null,
+      top: b.top,
+      bot: b.bot,
+      bull: b.bull,
+      scope: b.scope,
+      quality: b.quality,
+    }))
+    const equals = [...smc.equalHighs, ...smc.equalLows]
+      .filter((e) => !e.swept || e.reclaimed || e.sweepIdx >= n - 40)
+      .map((e) => ({
+        startTime: times[e.fromIdx],
+        endTime: e.sweepIdx != null ? times[e.sweepIdx] : times[n - 1],
+        price: e.price,
+        bull: e.bull,
+        swept: e.swept,
+        reclaimed: !!e.reclaimed,
+      }))
+    const pivots = [
+      ...smc.swingHighPoints.map((pt) => ({ time: times[pt.idx], price: pt.price, label: pt.label, high: true })),
+      ...smc.swingLowPoints.map((pt) => ({ time: times[pt.idx], price: pt.price, label: pt.label, high: false })),
+    ]
+    // 扫流动性并回收的标记（最近 20 个）
+    const sweepPivots = []
+    for (const eq of [...smc.equalHighs, ...smc.equalLows]) {
+      if (!eq.swept || !eq.reclaimed || eq.sweepIdx == null) continue
+      const t = times[eq.sweepIdx]
+      if (t == null) continue
+      sweepPivots.push({ time: t, price: eq.price, label: eq.bull ? '扫EQL' : '扫EQH', high: !eq.bull, color: '#fb923c' })
+    }
+    // 高周期 SMC 关键位水平线
+    const htf = result.htf
+    const htfLines = []
+    if (htf && htf.trend != null && [htf.high, htf.low, htf.eq].every((v) => Number.isFinite(v) && v > 0)) {
+      const trendText = htf.trend > 0 ? '偏多' : htf.trend < 0 ? '偏空' : '中性'
+      const color = htf.trend > 0 ? '#ef5350' : htf.trend < 0 ? '#26a69a' : '#94a3b8'
+      htfLines.push({ price: htf.high, label: `HTF·${htf.label}高` })
+      htfLines.push({ price: htf.low, label: `HTF·${htf.label}低` })
+      htfLines.push({ price: htf.eq, label: `HTF·${htf.label} ${trendText}`, color })
+    }
+    smcCache.data = {
+      lastTime: n ? times[n - 1] : 0,
+      structures,
+      orderBlocks,
+      breakers,
+      equals,
+      pivots: [...pivots, ...sweepPivots.slice(-20)],
+      htfLines,
+      range: smc.dealingRange
+        ? {
+            startTime: times[smc.dealingRange.startIdx],
+            high: smc.dealingRange.high,
+            low: smc.dealingRange.low,
+            eq: smc.dealingRange.eq,
+          }
+        : null,
+    }
+    return smcCache.data
+  }
+
+  function getSmcBars() {
+    return getBuySellBars()
+  }
+
+  /** 主图 B/S 标记数据：复用买卖点箭头 Primitive（分数换算到其 15 分制） */
+  function getSmcSignalMarks() {
+    const result = ensureSmcResult()
+    const maxScore = BUY_SELL_MAX_SCORE || 15
+    const conv = (list) => (list || []).map((pt) => ({
+      i: pt.i,
+      price: pt.price,
+      score: Math.max(1, Math.round((pt.score / 100) * maxScore)),
+    }))
+    return { buys: conv(result.buys), sells: conv(result.sells) }
+  }
+
+  /** SMC 信号提示音：新出现的已收盘 B/S 信号响铃（与买卖点/监控同一音频通道） */
+  function checkSmcAlert(result) {
+    if (!result) return
+    const bars = getBuySellBars()
+    const { times } = bars
+    const closedIdx = smcClosedIndex(bars)
+    const latestClosedTime = (list) => {
+      for (let k = (list || []).length - 1; k >= 0; k--) {
+        const pt = list[k]
+        if (pt.i > closedIdx) continue
+        const t = times[pt.i]
+        if (typeof t === 'number') return t
+      }
+      return null
+    }
+    const buyTime = latestClosedTime(result.buys)
+    const sellTime = latestClosedTime(result.sells)
+    const ctx = `${effectiveCode()}|${activeKlt.value}|${smcParamsKey()}`
+    if (!smcAlertState.ready || smcAlertState.ctx !== ctx) {
+      smcAlertState.ready = true
+      smcAlertState.ctx = ctx
+      smcAlertState.buy = buyTime
+      smcAlertState.sell = sellTime
+      return
+    }
+    const newerThan = (t, base) => t != null && (base == null || t > base)
+    const hasNewBuy = newerThan(buyTime, smcAlertState.buy)
+    const hasNewSell = newerThan(sellTime, smcAlertState.sell)
+    if (hasNewBuy) smcAlertState.buy = buyTime
+    if (hasNewSell) smcAlertState.sell = sellTime
+    if (!hasNewBuy && !hasNewSell) return
+    if (!smcAlertSound?.value) return
+    const toneCtx = `${effectiveCode()}|${activeKlt.value}`
+    const claimedBuy = hasNewBuy && claimAlertToneOnce(`${toneCtx}|smc|buy|${buyTime}`)
+    const claimedSell = hasNewSell && claimAlertToneOnce(`${toneCtx}|smc|sell|${sellTime}`)
+    if (!claimedBuy && !claimedSell) return
+    playBuySellAlertTone(claimedBuy && claimedSell ? 'both' : claimedBuy ? 'buy' : 'sell')
+  }
+
+  function syncSmcPrimitive() {
+    const series = getCandleSeries()
+    if (showSMC?.value) {
+      if (!smcPrimitive && series) {
+        smcPrimitive = createSmcPrimitive(series, getSmcData)
+      }
+      const p = smcParamsValue()
+      if (p.showSignals !== false && series) {
+        if (!smcSignalPrimitive) {
+          smcSignalPrimitive = createBuySellPrimitive(series, getSmcBars, getSmcSignalMarks)
+        }
+      } else {
+        smcSignalPrimitive = detachSafely(smcSignalPrimitive)
+      }
+      smcPrimitive?.requestRedraw()
+      smcSignalPrimitive?.requestRedraw()
+      checkSmcAlert(ensureSmcResult())
+      return
+    }
+    smcPrimitive = detachSafely(smcPrimitive)
+    smcSignalPrimitive = detachSafely(smcSignalPrimitive)
+    smcAlertState.ready = false
+  }
+
   function syncAllPrimitives() {
     syncVolumeProfilePrimitive()
     syncChipDistPrimitive()
@@ -603,6 +939,9 @@ export function useKlinePrimitives(deps) {
     syncTemaTurnPrimitive()
     syncHullTurnPrimitive()
     syncFvgPrimitive()
+    syncSrChannelPrimitive()
+    syncLiquidityPrimitive()
+    syncSmcPrimitive()
   }
 
   function detachAllPrimitives() {
@@ -617,6 +956,11 @@ export function useKlinePrimitives(deps) {
     temaTurnPrimitive = detachSafely(temaTurnPrimitive)
     hullTurnPrimitive = detachSafely(hullTurnPrimitive)
     fvgPrimitive = detachSafely(fvgPrimitive)
+    srChannelPrimitive = detachSafely(srChannelPrimitive)
+    liquidityPrimitive = detachSafely(liquidityPrimitive)
+    smcPrimitive = detachSafely(smcPrimitive)
+    smcSignalPrimitive = detachSafely(smcSignalPrimitive)
+    smcAlertState.ready = false
   }
 
   return {
@@ -632,6 +976,9 @@ export function useKlinePrimitives(deps) {
     syncTemaTurnPrimitive,
     syncHullTurnPrimitive,
     syncFvgPrimitive,
+    syncSrChannelPrimitive,
+    syncLiquidityPrimitive,
+    syncSmcPrimitive,
     syncAllPrimitives,
     detachAllPrimitives,
     clearPocPriceLine,
@@ -639,5 +986,7 @@ export function useKlinePrimitives(deps) {
     getBuySellData,
     getTemaTurnData,
     getHullTurnData,
+    getSmcData,
+    getSmcLatestSignal,
   }
 }

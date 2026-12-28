@@ -476,6 +476,12 @@ export function useKlineDrawing(deps) {
             message.info(`已选 ${collected}/${required} 个锚点，还需点击 ${required - collected} 个`)
           }
         },
+        onCreated: (info) => {
+          // 多仓/空仓图示 3 个锚点依次为：开仓、止损、止盈 → 同步到 K 线手动价位线
+          if (info?.type === 'long-position' || info?.type === 'short-position') {
+            deps.onPositionDrawing?.(info)
+          }
+        },
       },
     )
     drawingHost.on('drawing:added', () => { drawingTotalCount.value = drawingHost.getDrawingsCount() })

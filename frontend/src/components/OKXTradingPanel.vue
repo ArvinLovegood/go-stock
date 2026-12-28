@@ -911,7 +911,8 @@ function syncOKXWS() {
       subscribeOKXMarket(ch, id)
     }
   }
-  const candleKey = active && klineBar.value ? `candle${klineBar.value}|${selectedInst.value}` : ''
+  // OKX 无 8H 频道（8H 由 4H 聚合）：不订阅 candle8H，8H 周期靠面板轮询刷新
+  const candleKey = active && klineBar.value && klineBar.value !== '8H' ? `candle${klineBar.value}|${selectedInst.value}` : ''
   if (candleKey !== wsCandleKey) {
     if (wsCandleKey) {
       const [ch, id] = wsCandleKey.split('|')

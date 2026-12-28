@@ -133,8 +133,8 @@ export const SIGNAL_CHANNEL_OPTIONS = [
   { value: 'dingding', label: '钉钉' },
 ]
 
-/** 可监控周期：年K/季K 根数太少（40/120 < 300）必然触发门控失效，直接排除 */
-export const SIGNAL_INTERVAL_OPTIONS = INTERVALS.filter((it) => it.limit >= MIN_BARS)
+/** 可监控周期：年K/季K 根数太少（40/120 < 300）必然触发门控失效，直接排除；合约专属周期（4H/8H）不纳入监控 */
+export const SIGNAL_INTERVAL_OPTIONS = INTERVALS.filter((it) => it.limit >= MIN_BARS && !it.contractsOnly)
 
 /** 加密标的代码：ok:=OKX、bn:=币安、bt:=Bitget 前缀 */
 export function isCryptoCode(code) {

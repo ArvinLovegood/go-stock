@@ -20,6 +20,7 @@ import { GetOKXTradingOverview, GetOkxInstruments } from '../../wailsjs/go/main/
 import { GetSignalTradePage, ClearSignalTradeRecords } from '../../wailsjs/go/main/MonitorService'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import MarketSignalScanPanel from './MarketSignalScanPanel.vue'
+import WaveTrendScanPanel from './WaveTrendScanPanel.vue'
 // MASS 预警扫描入口已移除（组件保留，需要时恢复 tab 与此处引用即可）：import MassZoneScanPanel from './MassZoneScanPanel.vue'
 import MassBacktestPanel from './MassBacktestPanel.vue'
 import { useEdgeTriggerDrag } from './useEdgeTriggerDrag'
@@ -41,7 +42,7 @@ const isCustomBuild = ref(false)
 /** 当前页签：stock / okx / okxLive / bn / bnLive，五套引擎实例互不影响 */
 const activeTab = ref('stock')
 // 全市场扫描类页签（无监控实例 mon）：买卖点扫描 + MASS 预警扫描 + MASS 策略回测
-const isScanTab = computed(() => activeTab.value === 'marketScan' || activeTab.value === 'massScan' || activeTab.value === 'massBacktest')
+const isScanTab = computed(() => activeTab.value === 'marketScan' || activeTab.value === 'waveTrendScan' || activeTab.value === 'massScan' || activeTab.value === 'massBacktest')
 const monitors = { stock: stockMonitor, okx: okxMonitor, okxLive: okxLiveMonitor, bn: bnMonitor, bnLive: bnLiveMonitor }
 const mon = computed(() => monitors[activeTab.value])
 /** OKX 双页签（模拟盘池/实盘池）共用的展示判断 */
@@ -832,6 +833,7 @@ onBeforeUnmount(() => {
             <NTabPane v-if="!isCustomBuild" name="bn" tab="币安模拟盘池" />
             <NTabPane v-if="!isCustomBuild" name="bnLive" tab="币安实盘池" />
             <NTabPane name="marketScan" tab="全市场扫描" />
+            <NTabPane name="waveTrendScan" tab="WaveTrend极值" />
             <!-- MASS 预警扫描入口已移除（组件保留，需要时恢复此行即可）：<NTabPane name="massScan" tab="MASS预警扫描" /> -->
             <!-- 隐藏 MASS 策略回测入口（组件保留，需要时恢复此行即可）：<NTabPane name="massBacktest" tab="MASS策略回测" /> -->
           </NTabs>
@@ -840,6 +842,7 @@ onBeforeUnmount(() => {
         <NScrollbar class="panel-body">
           <!-- 全市场扫描类页签：独立组件，不依赖上面三套监控实例 -->
           <MarketSignalScanPanel v-if="activeTab === 'marketScan'" />
+          <WaveTrendScanPanel v-else-if="activeTab === 'waveTrendScan'" />
           <!-- MASS 预警扫描入口已移除：<MassZoneScanPanel v-else-if="activeTab === 'massScan'" /> -->
           <MassBacktestPanel v-else-if="activeTab === 'massBacktest'" />
           <template v-else>

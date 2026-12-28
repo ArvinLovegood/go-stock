@@ -5,8 +5,8 @@
  * - 看涨 FVG：第 3 根 low > 第 1 根 high，区间 [第 1 根 high, 第 3 根 low]
  * - 看跌 FVG：第 3 根 high < 第 1 根 low，区间 [第 3 根 high, 第 1 根 low]
  * 后续 K 线回补区间（看涨 low <= 区间下沿 / 看跌 high >= 区间上沿）视为已回补；
- * 本叠加层只画尚未回补的最新缺口（默认看涨/看跌各 1 个），矩形从缺口起点延伸至最新 K 线右侧，
- * 带上下沿虚线、中轴虚线（50% 平衡位）与方向标签，颜色跟随当前涨跌配色。
+ * 本叠加层画出全部历史缺口：未回补缺口高亮显示并向右延伸至最新 K 线，带方向标签；
+ * 已回补的历史缺口截止到回补 K 线并淡化显示；颜色跟随当前涨跌配色。
  */
 
 const LABEL_FONT_FAMILY = '-apple-system, "Segoe UI", "Microsoft YaHei", sans-serif'
@@ -32,7 +32,7 @@ function hexToRgb(hex) {
 /**
  * 计算所有 FVG 缺口及其是否被后续 K 线回补。
  * @param {{time:number, high:number, low:number}[]} bars 按时间升序的 K 线
- * @returns {{idx:number, startTime:number, top:number, bot:number, bull:boolean, mitigated:boolean}[]}
+ * @returns {{idx:number, startTime:number, top:number, bot:number, bull:boolean, mitigated:boolean, endIdx:number|null, endTime:number|null}[]}
  */
 export function computeFVGZones(bars) {
   const zones = []
@@ -44,12 +44,12 @@ export function computeFVGZones(bars) {
     const bullTop = Number(b2.low)
     const bullBot = Number(b0.high)
     if (Number.isFinite(bullTop) && Number.isFinite(bullBot) && bullTop > bullBot) {
-      zones.push({ idx: i - 2, startTime: b0.time, top: bullTop, bot: bullBot, bull: true, mitigated: false })
+      zones.push({ idx: i - 2, startTime: b0.time, top: bullTop, bot: bullBot, bull: true, mitigated: false, endIdx: null, endTime: null })
     }
     const bearBot = Number(b2.high)
     const bearTop = Number(b0.low)
     if (Number.isFinite(bearBot) && Number.isFinite(bearTop) && bearBot < bearTop) {
-      zones.push({ idx: i - 2, startTime: b0.time, top: bearTop, bot: bearBot, bull: false, mitigated: false })
+      zones.push({ idx: i - 2, startTime: b0.time, top: bearTop, bot: bearBot, bull: false, mitigated: false, endIdx: null, endTime: null })
     }
   }
   for (const z of zones) {
@@ -59,6 +59,8 @@ export function computeFVGZones(bars) {
       if (!b) continue
       if (z.bull ? Number(b.low) <= z.bot : Number(b.high) >= z.top) {
         z.mitigated = true
+        z.endIdx = k
+        z.endTime = b.time
         break
       }
     }
@@ -109,17 +111,18 @@ class FvgZoneRenderer {
         const rgb = hexToRgb(z.color)
         const boxW = x2 - x1
         const boxH = y2 - y1
+        const historical = !!z.mitigated
 
-        // 半透明区域填充
-        ctx.fillStyle = `rgba(${rgb},0.12)`
+        // 半透明区域填充（历史已回补缺口淡化显示）
+        ctx.fillStyle = `rgba(${rgb},${historical ? 0.055 : 0.12})`
         ctx.fillRect(x1, y1, boxW, boxH)
 
         // 上下沿 + 中轴（50% 平衡位）虚线
         ctx.lineWidth = 1 * hpr
-        ctx.strokeStyle = `rgba(${rgb},0.78)`
+        ctx.strokeStyle = `rgba(${rgb},${historical ? 0.32 : 0.78})`
         ctx.setLineDash([4 * hpr, 3 * hpr])
         ctx.strokeRect(x1, y1, boxW, boxH)
-        ctx.strokeStyle = `rgba(${rgb},0.35)`
+        ctx.strokeStyle = `rgba(${rgb},${historical ? 0.16 : 0.35})`
         ctx.setLineDash([2 * hpr, 3 * hpr])
         ctx.beginPath()
         ctx.moveTo(x1, (y1 + y2) / 2)
@@ -186,13 +189,22 @@ class FvgZonePaneView {
       const yTop = series.priceToCoordinate(z.top)
       const yBot = series.priceToCoordinate(z.bot)
       if (x1 == null || yTop == null || yBot == null) continue
+      let x2
+      if (z.mitigated) {
+        // 历史已回补缺口：截止到回补 K 线右侧
+        const endX = z.endTime != null ? ts.timeToCoordinate(z.endTime) : null
+        x2 = endX != null ? endX + barSpacing * 0.5 : x1 + barSpacing * 2
+      } else {
+        x2 = x2Base != null ? x2Base : x1 + barSpacing * 6
+      }
       marks.push({
         x1,
-        x2: Math.max(x2Base != null ? x2Base : x1 + barSpacing * 6, x1 + barSpacing),
+        x2: Math.max(x2, x1 + barSpacing),
         yTop,
         yBot,
         color: z.color,
-        label: z.bull ? 'FVG↑' : 'FVG↓',
+        mitigated: !!z.mitigated,
+        label: z.mitigated ? '' : z.bull ? 'FVG↑' : 'FVG↓',
       })
     }
     this._renderer.setData({ zones: marks })

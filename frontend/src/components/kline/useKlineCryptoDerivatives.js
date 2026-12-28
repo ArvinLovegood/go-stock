@@ -16,6 +16,16 @@ function histPeriod(klt) {
       return { binance: '30m', okx: '30m' }
     case '60':
       return { binance: '1h', okx: '1H' }
+    case '120':
+      return { binance: '2h', okx: '2H' }
+    case '240':
+    case '480':
+      // 8H 无对应衍生品口径，资金费率/持仓量按 4H 粒度对齐
+      return { binance: '4h', okx: '4H' }
+    case '360':
+      return { binance: '6h', okx: '6H' }
+    case '720':
+      return { binance: '12h', okx: '12H' }
     default:
       return { binance: '1d', okx: '1D' }
   }

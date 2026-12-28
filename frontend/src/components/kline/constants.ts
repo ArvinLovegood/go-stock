@@ -37,10 +37,17 @@ export const BUY_SELL_SCORE_OPTIONS = [
 
 export const INTERVALS = [
   { klt: '1', label: '1分', limit: 1000 },
+  { klt: '3', label: '3分', limit: 600, contractsOnly: true },
   { klt: '5', label: '5分', limit: 600 },
   { klt: '15', label: '15分', limit: 500 },
   { klt: '30', label: '30分', limit: 500 },
   { klt: '60', label: '60分', limit: 500 },
+  // 2H / 4H / 6H / 8H / 12H 仅合约（OKX / 币安 / Bitget）支持，与交易面板周期对齐；非合约标的不展示
+  { klt: '120', label: '2H', limit: 300, contractsOnly: true },
+  { klt: '240', label: '4H', limit: 300, contractsOnly: true },
+  { klt: '360', label: '6H', limit: 300, contractsOnly: true },
+  { klt: '480', label: '8H', limit: 240, contractsOnly: true },
+  { klt: '720', label: '12H', limit: 300, contractsOnly: true },
   { klt: '101', label: '日K', limit: 800 },
   { klt: '102', label: '周K', limit: 520 },
   { klt: '103', label: '月K', limit: 240 },

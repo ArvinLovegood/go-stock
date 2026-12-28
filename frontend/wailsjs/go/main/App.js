@@ -1242,6 +1242,10 @@ export function GetVersionInfo() {
   return window['go']['main']['App']['GetVersionInfo']();
 }
 
+export function GetWaveTrendScanStatus() {
+  return window['go']['main']['App']['GetWaveTrendScanStatus']();
+}
+
 export function GetfundList(arg1) {
   return window['go']['main']['App']['GetfundList'](arg1);
 }
@@ -1726,6 +1730,10 @@ export function StartMassZoneScan(arg1) {
   return window['go']['main']['App']['StartMassZoneScan'](arg1);
 }
 
+export function StartWaveTrendScan(arg1) {
+  return window['go']['main']['App']['StartWaveTrendScan'](arg1);
+}
+
 export function StockNotice(arg1) {
   return window['go']['main']['App']['StockNotice'](arg1);
 }
@@ -1748,6 +1756,10 @@ export function StopMassBacktest() {
 
 export function StopMassZoneScan() {
   return window['go']['main']['App']['StopMassZoneScan']();
+}
+
+export function StopWaveTrendScan() {
+  return window['go']['main']['App']['StopWaveTrendScan']();
 }
 
 export function SubmitAgentFeedback(arg1) {

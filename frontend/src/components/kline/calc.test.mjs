@@ -57,6 +57,8 @@ function allSeries({ highs: h, lows: l, closes: c, vols: v }) {
     anchoredVwap: calc.anchoredVwapValues(h, l, c, v, []),
     openRange: calc.openingRangeValues(h, l, c.map((_, i) => (i < 40 ? '2026-01-02' : '2026-01-03')), '1'),
     bollStats: calc.bollingerStatsValues(c), natr: calc.natrValues(h, l, c), fisher: calc.fisherValues(h, l),
+    waveTrend: calc.waveTrendValues(h, l, c), chandelier: calc.chandelierExitValues(h, l, c),
+    ssl: calc.sslChannelValues(h, l, c), vixFix: calc.williamsVixFixValues(l, c), qqe: calc.qqeValues(c),
     turnover: calc.turnoverValues(c.map(() => ({ turnoverRate: '1.2' }))),
   }
   return Object.entries(out).flatMap(([name, r]) =>
@@ -381,6 +383,130 @@ test('布林 %B 在中轨为 0.5，带宽为正；NATR 与 Fisher 预热后给�
   assert.equal(fisher[0], null)
 })
 
+test('WaveTrend 预热后 WT2 为 WT1 的 4 期均线；Chandelier 上升趋势止损在收盘下方', () => {
+  const closes = Array.from({ length: 80 }, (_, i) => 10 + i * 0.15 + Math.sin(i / 4) * 0.2)
+  const highs = closes.map(c => c + 0.25)
+  const lows = closes.map(c => c - 0.25)
+  const { wt1, wt2 } = calc.waveTrendValues(highs, lows, closes)
+  const i = 79
+  assert.equal(wt1.length, closes.length)
+  assert.ok(Number.isFinite(wt1[i]))
+  assert.ok(Number.isFinite(wt2[i]))
+  near(wt2[i], (wt1[i] + wt1[i - 1] + wt1[i - 2] + wt1[i - 3]) / 4)
+  assert.equal(wt1[0], null)
+  assert.equal(wt2[0], null)
+
+  const { chandelier, direction, longStop } = calc.chandelierExitValues(highs, lows, closes, 22, 3)
+  assert.equal(chandelier.length, closes.length)
+  assert.equal(direction[i], 1)
+  assert.ok(chandelier[i] < closes[i])
+  near(chandelier[i], longStop[i])
+  assert.equal(chandelier[0], null)
+  assert.equal(direction[0], 0)
+})
+
+test('SSL 上升趋势翻多；Vix Fix 急跌给出恐慌柱；QQE 预热后有跟踪线', () => {
+  const closes = Array.from({ length: 90 }, (_, i) => 10 + i * 0.12)
+  const highs = closes.map(c => c + 0.2)
+  const lows = closes.map(c => c - 0.2)
+  const { hlv, sslUp, sslDown } = calc.sslChannelValues(highs, lows, closes, 10)
+  assert.equal(hlv[89], 1)
+  assert.ok(sslUp[89] > sslDown[89])
+
+  const crashCloses = Array.from({ length: 80 }, (_, i) => (i < 70 ? 20 : 20 - (i - 69) * 1.2))
+  const crashLows = crashCloses.map(c => c - 0.3)
+  const { wvf, alert } = calc.williamsVixFixValues(crashLows, crashCloses)
+  assert.ok(Number.isFinite(wvf[79]))
+  assert.ok(alert[79] === true || alert.slice(70).some(Boolean))
+
+  const { qqe, trail } = calc.qqeValues(closes)
+  assert.ok(Number.isFinite(qqe[89]))
+  assert.ok(Number.isFinite(trail[89]))
+})
+
+test('支撑阻力通道能收出区间；流动性摆动在刺穿后标记已扫', () => {
+  const highs = []
+  const lows = []
+  const opens = []
+  const closes = []
+  for (let i = 0; i < 80; i++) {
+    const wave = 10 + Math.sin(i / 3) * 1.2
+    opens.push(wave)
+    closes.push(wave + 0.05)
+    highs.push(wave + 0.3)
+    lows.push(wave - 0.3)
+  }
+  const { channels } = calc.srChannelValues(highs, lows)
+  assert.ok(channels.length >= 1)
+  assert.ok(channels[0].top >= channels[0].bot)
+
+  highs[40] = 14
+  lows[40] = 13.4
+  opens[40] = 13.6
+  closes[40] = 13.7
+  highs[50] = 14.4
+  const { zones } = calc.liquiditySwingValues(opens, highs, lows, closes, 5)
+  const swingHigh = zones.find(z => z.idx === 40 && !z.bull)
+  assert.ok(swingHigh)
+  assert.equal(swingHigh.swept, true)
+  assert.equal(swingHigh.sweepIdx, 50)
+})
+
+test('SMC 收盘突破记为 BOS/CHoCH，并在突破前生成订单块', () => {
+  const closes = []
+  const opens = []
+  const highs = []
+  const lows = []
+  const push = (o, h, l, c) => {
+    opens.push(o); highs.push(h); lows.push(l); closes.push(c)
+  }
+  // 先做出可确认的摆动高/低，再收盘升破前高，随后收盘跌破前低
+  const path = [
+    [10, 10.2, 9.8, 10.1],
+    [10.1, 10.4, 10.0, 10.3],
+    [10.3, 10.8, 10.2, 10.7],
+    [10.7, 11.4, 10.6, 11.2],
+    [11.2, 12.0, 11.1, 11.8], // swing high candidate
+    [11.8, 11.9, 11.2, 11.3],
+    [11.3, 11.4, 10.8, 10.9],
+    [10.9, 11.0, 10.4, 10.5],
+    [10.5, 10.6, 9.9, 10.1], // swing low candidate
+    [10.1, 10.5, 10.05, 10.4],
+    [10.4, 10.9, 10.3, 10.8],
+    [10.8, 11.3, 10.7, 11.2],
+    [11.2, 11.7, 11.1, 11.6],
+    [11.6, 12.4, 11.5, 12.3], // close breaks prior swing high
+    [12.3, 12.6, 12.0, 12.4],
+    [12.4, 12.5, 11.8, 11.9],
+    [11.9, 12.0, 11.3, 11.4],
+    [11.4, 11.5, 10.4, 10.5], // swing low after the rally
+    [10.5, 10.8, 10.45, 10.7],
+    [10.7, 10.9, 10.5, 10.6],
+    [10.6, 10.7, 9.5, 9.6], // close breaks the later swing low
+    [9.6, 9.8, 9.3, 9.4],
+    [9.4, 9.6, 9.1, 9.2],
+  ]
+  for (const row of path) push(...row)
+  const smc = calc.smcValues(highs, lows, closes, opens, 2, 2)
+  const breaks = [...smc.bosLines, ...smc.chochLines, ...smc.swingBosLines, ...smc.swingChochLines]
+  assert.ok(breaks.some(b => b.bull && b.toIdx === 13), '应收盘升破记为多头结构突破')
+  assert.ok(breaks.some(b => !b.bull && b.toIdx === 20), '应收盘跌破记为空头结构突破')
+  assert.ok(breaks.some(b => !b.bull && b.type === 'choch'), '多头之后的反向跌破应为 CHoCH')
+  assert.ok(smc.orderBlocks.length >= 1)
+  assert.ok(smc.orderBlocks.every(o => o.top >= o.bot))
+  assert.ok(smc.swingHighPoints.length >= 1)
+  assert.ok(smc.swingLowPoints.length >= 1)
+  assert.equal(smc.swingTrend, -1)
+  const lastBull = [...smc.swingBosLines, ...smc.swingChochLines, ...smc.bosLines, ...smc.chochLines]
+    .filter(b => b.bull)
+    .at(-1)
+  if (lastBull) {
+    const ob = smc.orderBlocks.find(o => o.breakIdx === lastBull.toIdx && o.bull)
+    assert.ok(ob)
+    assert.ok(ob.idx < lastBull.toIdx)
+  }
+})
+
 test('资金费率按不超过当前 K 线时间的最近一点对齐', () => {
   const aligned = calc.alignStepSeries([100, 150, 200, 260], [
     { timeSec: 120, value: 0.01 },
@@ -536,4 +662,44 @@ test('买卖点指定路由后不再计入未选路由', () => {
   const reasons = [...rsiOnly.buys, ...rsiOnly.sells].flatMap((p) => p.reasons || [])
   assert.ok(reasons.every((r) => r === 'RSI上穿30' || r === 'RSI下穿70'), reasons.join(','))
   assert.ok(all.buys.length + all.sells.length >= rsiOnly.buys.length + rsiOnly.sells.length)
+})
+
+test('SMC v2：订单块质量、扫流动性回收与信号引擎输出', () => {
+  // 等高/等低流动性：两个等低点后影线扫掉并收盘收回 → 扫 EQL 回收事件
+  {
+    const lows = [105, 104, 103, 102, 101, 100.0, 101.5, 102, 102.5, 101.8, 100.6, 100.02, 101.2, 101.0, 99.8, 101.5, 102.0, 102.5]
+    const closes = lows.map((v, i) => (i === 14 ? 102.4 : v + 1.4))
+    const highs = lows.map((v, i) => Math.max(v, closes[i]) + (i === 14 ? 1.2 : 0.6))
+    const opens = closes.map((c) => c)
+    const smc = calc.smcValues(highs, lows, closes, opens, 2, 2)
+    assert.ok(smc.equalLows.some((e) => e.reclaimed && e.sweepIdx === 14), JSON.stringify(smc.equalLows))
+    assert.ok(smc.events.some((ev) => ev.type === 'sweep_reclaim' && ev.kind === 'EQL' && ev.idx === 14))
+  }
+  // 趋势+回调波段数据：OB 质量 0~100、量比有效，信号引擎输出有效多空价位
+  {
+    const closes = []
+    for (let i = 0; i < 160; i++) closes.push(100 + Math.sin(i / 5) * 10 + i * 0.12)
+    const opens = closes.slice()
+    const highs = closes.map((c) => c + 0.25)
+    const lows = closes.map((c) => c - 0.25)
+    const vols = closes.map((_, i) => 1000 + (i % 7) * 300 + (i % 23 === 0 ? 2500 : 0))
+    const smc = calc.smcValues(highs, lows, closes, opens, 3, 8, { volumes: vols })
+    assert.ok(smc.orderBlocks.length >= 1)
+    assert.ok(smc.orderBlocks.every((ob) => ob.quality >= 0 && ob.quality <= 100 && typeof ob.fvgOverlap === 'boolean'))
+    assert.ok(smc.orderBlocks.some((ob) => ob.volRatio > 0))
+    assert.ok(Array.isArray(smc.events) && Array.isArray(smc.breakers))
+    const sig = calc.smcSignalValues(highs, lows, closes, opens, vols, {
+      internalLen: 3, swingLen: 8, minScore: 30, closedIdx: 158,
+    })
+    assert.ok(sig.buys.length + sig.sells.length >= 1)
+    for (const pt of sig.buys) {
+      assert.ok(pt.score >= 30 && pt.score <= 100)
+      assert.ok(pt.reasons.length >= 1)
+      assert.ok(pt.tp1 > pt.entry && pt.entry > pt.stop, `buy ${pt.entry}/${pt.stop}/${pt.tp1}`)
+    }
+    for (const pt of sig.sells) {
+      assert.ok(pt.tp1 < pt.entry && pt.entry < pt.stop, `sell ${pt.entry}/${pt.stop}/${pt.tp1}`)
+    }
+    assert.ok(sig.latest && sig.latest.bullScore >= 0 && sig.latest.bearScore >= 0)
+  }
 })

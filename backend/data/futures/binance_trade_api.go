@@ -475,6 +475,8 @@ func binanceBarToInterval(bar string) string {
 		return "4h"
 	case "6H":
 		return "6h"
+	case "8H":
+		return "8h"
 	case "12H":
 		return "12h"
 	case "1D":

@@ -39,6 +39,8 @@ export function GetStockChanges(arg1:Array<number>,arg2:number,arg3:number):Prom
 
 export function GetTypeStatsByDate(arg1:string):Promise<Array<data.TypeCountStats>>;
 
+export function GetWaveTrendScanStatus():Promise<data.WaveTrendScanProgress>;
+
 export function NotifySignal(arg1:string,arg2:string,arg3:string,arg4:Array<string>):Promise<string>;
 
 export function SaveSignalRecords(arg1:Array<models.SignalRecord>):Promise<string>;
@@ -53,8 +55,12 @@ export function StartMassBacktest(arg1:data.MassBacktestRequest):Promise<void>;
 
 export function StartMassZoneScan(arg1:data.MassZoneScanRequest):Promise<void>;
 
+export function StartWaveTrendScan(arg1:data.WaveTrendScanRequest):Promise<void>;
+
 export function StopMarketSignalScan():Promise<void>;
 
 export function StopMassBacktest():Promise<void>;
 
 export function StopMassZoneScan():Promise<void>;
+
+export function StopWaveTrendScan():Promise<void>;

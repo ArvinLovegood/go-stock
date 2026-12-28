@@ -1,6 +1,9 @@
 <script setup>
+import { computed, onMounted, ref, watch } from 'vue'
 import { NButton, NDropdown, NFlex, NInput, NTag, NText, NTooltip } from 'naive-ui'
+import { GetConfig } from '../../../wailsjs/go/main/SystemService'
 import { INTERVALS, ADJUST_OPTIONS } from './constants'
+import { okxInstIdFromCode } from './okxMarketWS'
 
 const QUICK_INDEXES = [
   { key: 'sh000001', code: '000001.SH', label: '上证指数' },
@@ -76,6 +79,34 @@ const emit = defineEmits([
   'toggle-long-click-pick',
   'reset-long-click',
 ])
+
+// ===== 交易相关行显隐：仅当前标的为 OKX 永续 / 币安合约且已开启对应交易开关时显示 =====
+const tradeConfig = ref({})
+async function loadTradeConfig() {
+  try {
+    tradeConfig.value = (await GetConfig()) || {}
+  } catch {
+    tradeConfig.value = {}
+  }
+}
+onMounted(loadTradeConfig)
+watch(() => props.displayCode, loadTradeConfig)
+
+const showTradeRow = computed(() => {
+  const code = String(props.displayCode || '').trim()
+  if (/^ok:/i.test(code)) {
+    return okxInstIdFromCode(code).endsWith('-SWAP') && tradeConfig.value?.okxEnableTrade === true
+  }
+  if (/^bn:/i.test(code)) return tradeConfig.value?.binanceEnableTrade === true
+  return false
+})
+
+// 合约（ok:/bn:/bt:）额外展示 4H / 8H 周期按钮，其它标的不展示 contractsOnly 周期
+const intervalOptions = computed(() => {
+  const code = String(props.displayCode || '').trim()
+  const isContract = /^(ok:|bn:|bt:)/i.test(code)
+  return isContract ? INTERVALS : INTERVALS.filter((it) => !it.contractsOnly)
+})
 </script>
 
 <template>
@@ -171,7 +202,7 @@ const emit = defineEmits([
     <span style="width: 12px" />
     <NText depth="3" style="font-size: 12px; margin-right: 2px">周期</NText>
     <NButton
-      v-for="it in INTERVALS"
+      v-for="it in intervalOptions"
       :key="it.klt"
       size="tiny"
       :type="activeKlt === it.klt ? 'primary' : 'default'"
@@ -195,15 +226,6 @@ const emit = defineEmits([
       </NButton>
       <span style="width: 12px" />
     </template>
-    <NText depth="3" style="font-size: 12px; margin-right: 2px">多单</NText>
-    <NButton
-      size="tiny"
-      :type="showLongPosition ? 'primary' : 'default'"
-      :secondary="!showLongPosition"
-      @click="emit('toggle-long-position')"
-    >
-      价位线
-    </NButton>
     <NButton
       size="tiny"
       :type="showMeasure ? 'primary' : 'default'"
@@ -258,55 +280,69 @@ const emit = defineEmits([
     >
       清空({{ drawingTotalCount }})
     </NButton>
-    <NInput
-      :value="longEntryStr"
-      size="tiny"
-      placeholder="开仓"
-      style="width: 80px"
-      clearable
-      @update:value="v => emit('update:longEntryStr', v)"
-      @focus="emit('long-price-focus', 'entry')"
-      @blur="emit('long-price-blur')"
-    />
-    <NInput
-      :value="longStopStr"
-      size="tiny"
-      placeholder="止损"
-      style="width: 80px"
-      clearable
-      @update:value="v => emit('update:longStopStr', v)"
-      @focus="emit('long-price-focus', 'stop')"
-      @blur="emit('long-price-blur')"
-    />
-    <NInput
-      :value="longTakeProfitStr"
-      size="tiny"
-      placeholder="止盈"
-      style="width: 80px"
-      clearable
-      @update:value="v => emit('update:longTakeProfitStr', v)"
-      @focus="emit('long-price-focus', 'takeProfit')"
-      @blur="emit('long-price-blur')"
-    />
-    <NButton size="tiny" secondary @click="emit('fill-long-entry')">
-      最新收盘
-    </NButton>
-    <NButton
-      size="tiny"
-      :type="longClickPickEnabled ? 'primary' : 'default'"
-      :secondary="!longClickPickEnabled"
-      @click="emit('toggle-long-click-pick')"
-    >
-      设置价位线
-    </NButton>
-    <NButton
-      v-if="longClickPickEnabled"
-      size="tiny"
-      quaternary
-      @click="emit('reset-long-click')"
-    >
-      重置
-    </NButton>
+    <!-- 交易相关（多单位置线 + 合约快捷下单）统一排在同一行，仅开启对应交易开关时显示 -->
+    <template v-if="showTradeRow">
+    <div class="lw-kline-trade-row">
+      <NText depth="3" style="font-size: 12px; margin-right: 2px">多单</NText>
+      <NButton
+        size="tiny"
+        :type="showLongPosition ? 'primary' : 'default'"
+        :secondary="!showLongPosition"
+        @click="emit('toggle-long-position')"
+      >
+        价位线
+      </NButton>
+      <NInput
+        :value="longEntryStr"
+        size="tiny"
+        placeholder="开仓"
+        style="width: 76px"
+        clearable
+        @update:value="v => emit('update:longEntryStr', v)"
+        @focus="emit('long-price-focus', 'entry')"
+        @blur="emit('long-price-blur')"
+      />
+      <NInput
+        :value="longStopStr"
+        size="tiny"
+        placeholder="止损"
+        style="width: 76px"
+        clearable
+        @update:value="v => emit('update:longStopStr', v)"
+        @focus="emit('long-price-focus', 'stop')"
+        @blur="emit('long-price-blur')"
+      />
+      <NInput
+        :value="longTakeProfitStr"
+        size="tiny"
+        placeholder="止盈"
+        style="width: 76px"
+        clearable
+        @update:value="v => emit('update:longTakeProfitStr', v)"
+        @focus="emit('long-price-focus', 'takeProfit')"
+        @blur="emit('long-price-blur')"
+      />
+      <NButton size="tiny" secondary @click="emit('fill-long-entry')">
+        最新收盘
+      </NButton>
+      <NButton
+        size="tiny"
+        :type="longClickPickEnabled ? 'primary' : 'default'"
+        :secondary="!longClickPickEnabled"
+        @click="emit('toggle-long-click-pick')"
+      >
+        设置价位线
+      </NButton>
+      <NButton
+        v-if="longClickPickEnabled"
+        size="tiny"
+        quaternary
+        @click="emit('reset-long-click')"
+      >
+        重置
+      </NButton>
+      <slot name="quick-trade" />
+    </div>
     <NText
       v-if="longFocusChartHint"
       depth="3"
@@ -324,6 +360,7 @@ const emit = defineEmits([
     <NText v-if="longPositionHint" depth="3" class="lw-kline-longpos-hint">
       {{ longPositionHint }}
     </NText>
+    </template>
   </NFlex>
 </template>
 
@@ -376,5 +413,17 @@ const emit = defineEmits([
 }
 .lw-kline-toolbar--dark .lw-kline-longpos-focus-hint {
   color: #fbbf24;
+}
+/* 交易相关控件（多单位置线 + 合约快捷下单）保持同一行，不换行；极端窄屏下允许横向滚动 */
+.lw-kline-trade-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 </style>

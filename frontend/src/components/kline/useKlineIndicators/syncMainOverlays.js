@@ -1,12 +1,12 @@
 // 主图叠加指标（MA/EMA/BOLL/VWAP/KAMA/肯特纳/超级趋势/一目均衡/SAR/唐奇安/枢轴/DEMA/ZIGZAG/SATS/鳄鱼线/HULL/分形/VWAP带/TEMA/SMC）与副图总装（从 useKlineIndicators.js 拆分，通过 ctx 注入共享状态；公共 API 由上层统一导出）
 import { LineSeries, LineStyle } from 'lightweight-charts'
-import { smaValues, emaFinite, bollingerBands, vwapValues, kamaValues, keltnerChannelValues, supertrendValues, ichimokuValues, sarValues, donchianChannelValues, pivotPointsValues, demaValues, zigzagValues, satsValues, alligatorValues, hullMaValues, fractalValues, vwapBandsValues, temaValues, smcValues, candlePatternsValues, sessionVwapValues, anchoredVwapValues, openingRangeValues, gapEvents, autoFibLevels } from '../calc'
+import { smaValues, emaFinite, bollingerBands, vwapValues, kamaValues, keltnerChannelValues, supertrendValues, chandelierExitValues, sslChannelValues, ichimokuValues, sarValues, donchianChannelValues, pivotPointsValues, demaValues, zigzagValues, satsValues, alligatorValues, hullMaValues, fractalValues, vwapBandsValues, temaValues, candlePatternsValues, sessionVwapValues, anchoredVwapValues, openingRangeValues, gapEvents, autoFibLevels } from '../calc'
 import { extractOHLCV } from '../bars'
 import { futureChartTimes } from '../time'
 import { CLR_RISE, CLR_FALL } from '../constants'
 
 export function createMainSync(ctx) {
-  const { ind, removeSeriesSafe, toLineData, tearDownAllSubPanes, syncReversalMarkers, getChart, getCandleSeries, getMergedRawRows, syncAllPrimitives, syncBBISeries, syncLimitPriceLines, showMA, showEMA, showBOLL, showVWAP, showKAMA, showKeltner, showSupertrend, showIchimoku, showSAR, showDonchian, showPivot, showDEMA, showZigZag, showSATS, showAlligator, showHullMA, showFractal, showVWAPBands, showTEMA, showSMC, showCandlePatterns, showSessionVwap, showAnchoredVwap, showVolMa, showOpenRange, showAutoFib, showGaps, activeKlt, syncSubPaneIndicators } = ctx
+  const { ind, removeSeriesSafe, toLineData, tearDownAllSubPanes, syncReversalMarkers, getChart, getCandleSeries, getMergedRawRows, syncAllPrimitives, syncBBISeries, syncLimitPriceLines, showMA, showEMA, showBOLL, showVWAP, showKAMA, showKeltner, showSupertrend, showChandelier, showSSL, showIchimoku, showSAR, showDonchian, showPivot, showDEMA, showZigZag, showSATS, showAlligator, showHullMA, showFractal, showVWAPBands, showTEMA, showCandlePatterns, showSessionVwap, showAnchoredVwap, showVolMa, showOpenRange, showAutoFib, showGaps, activeKlt, syncSubPaneIndicators } = ctx
 
   function clearAutoFibLines() {
     const series = getCandleSeries()
@@ -42,6 +42,9 @@ export function createMainSync(ctx) {
       ind.keltnerM = removeSeriesSafe(ind.keltnerM)
       ind.keltnerL = removeSeriesSafe(ind.keltnerL)
       ind.supertrend = removeSeriesSafe(ind.supertrend)
+      ind.chandelier = removeSeriesSafe(ind.chandelier)
+      ind.sslUp = removeSeriesSafe(ind.sslUp)
+      ind.sslDown = removeSeriesSafe(ind.sslDown)
       ind.ema12 = removeSeriesSafe(ind.ema12)
       ind.ema21 = removeSeriesSafe(ind.ema21)
       ind.ichTenkan = removeSeriesSafe(ind.ichTenkan)
@@ -297,6 +300,60 @@ export function createMainSync(ctx) {
       ind.supertrend.setData(stData)
     } else {
       ind.supertrend = removeSeriesSafe(ind.supertrend)
+    }
+
+    if (showChandelier?.value) {
+      const { chandelier, direction } = chandelierExitValues(highs, lows, closes, 22, 3)
+      if (!ind.chandelier) {
+        ind.chandelier = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, lineWidth: 2, title: 'CE(22,3)' },
+          0,
+        )
+      }
+      const ceData = []
+      for (let i = 0; i < times.length; i++) {
+        if (chandelier[i] != null) {
+          ceData.push({
+            time: times[i],
+            value: chandelier[i],
+            color: direction[i] === 1 ? '#ef4444' : '#22c55e',
+          })
+        }
+      }
+      ind.chandelier.setData(ceData)
+    } else {
+      ind.chandelier = removeSeriesSafe(ind.chandelier)
+    }
+
+    if (showSSL?.value) {
+      const { sslUp, sslDown, hlv } = sslChannelValues(highs, lows, closes, 10)
+      if (!ind.sslUp) {
+        ind.sslUp = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, lineWidth: 2, title: 'SSL上' },
+          0,
+        )
+      }
+      if (!ind.sslDown) {
+        ind.sslDown = getChart().addSeries(
+          LineSeries,
+          { ...lineCommon, lineWidth: 2, title: 'SSL下' },
+          0,
+        )
+      }
+      const upData = []
+      const downData = []
+      for (let i = 0; i < times.length; i++) {
+        const color = hlv[i] === -1 ? '#22c55e' : '#ef4444'
+        if (sslUp[i] != null) upData.push({ time: times[i], value: sslUp[i], color })
+        if (sslDown[i] != null) downData.push({ time: times[i], value: sslDown[i], color })
+      }
+      ind.sslUp.setData(upData)
+      ind.sslDown.setData(downData)
+    } else {
+      ind.sslUp = removeSeriesSafe(ind.sslUp)
+      ind.sslDown = removeSeriesSafe(ind.sslDown)
     }
 
     if (showEMA.value) {
@@ -719,52 +776,19 @@ export function createMainSync(ctx) {
       ind.temaLine = removeSeriesSafe(ind.temaLine)
     }
 
-    if (showSMC.value) {
-      const smc = smcValues(highs, lows, closes, opens)
-      if (!ind.smcSwingHigh) {
-        ind.smcSwingHigh = getChart().addSeries(LineSeries, { ...lineCommon, color: '#ef4444', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 6, title: 'SwH', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcSwingLow = getChart().addSeries(LineSeries, { ...lineCommon, color: '#22c55e', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 6, title: 'SwL', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcIntHigh = getChart().addSeries(LineSeries, { ...lineCommon, color: '#f87171', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 3, title: 'iH', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcIntLow = getChart().addSeries(LineSeries, { ...lineCommon, color: '#4ade80', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 3, title: 'iL', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcBos = getChart().addSeries(LineSeries, { ...lineCommon, color: '#3b82f6', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 4, title: 'BOS', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcChoch = getChart().addSeries(LineSeries, { ...lineCommon, color: '#f59e0b', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 4, title: 'CHoCH', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcSwBos = getChart().addSeries(LineSeries, { ...lineCommon, color: '#6366f1', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 5, title: 'SwBOS', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcSwChoch = getChart().addSeries(LineSeries, { ...lineCommon, color: '#eab308', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 5, title: 'SwCHoCH', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcFvgTop = getChart().addSeries(LineSeries, { ...lineCommon, color: '#ef4444', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 2, title: 'FVG↑', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcFvgBot = getChart().addSeries(LineSeries, { ...lineCommon, color: '#22c55e', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 2, title: 'FVG↓', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcObTop = getChart().addSeries(LineSeries, { ...lineCommon, color: '#ef4444', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 3, title: 'OB↑', lastValueVisible: false, priceLineVisible: false }, 0)
-        ind.smcObBot = getChart().addSeries(LineSeries, { ...lineCommon, color: '#22c55e', lineWidth: 0, pointMarkersVisible: true, pointMarkersRadius: 3, title: 'OB↓', lastValueVisible: false, priceLineVisible: false }, 0)
-      }
-      ind.smcSwingHigh.setData(smc.swingHighPoints.map(p => ({ time: times[p.idx], value: p.price })).sort((a, b) => a.time - b.time))
-      ind.smcSwingLow.setData(smc.swingLowPoints.map(p => ({ time: times[p.idx], value: p.price })).sort((a, b) => a.time - b.time))
-      ind.smcIntHigh.setData(smc.intHighPoints.map(p => ({ time: times[p.idx], value: p.price })).sort((a, b) => a.time - b.time))
-      ind.smcIntLow.setData(smc.intLowPoints.map(p => ({ time: times[p.idx], value: p.price })).sort((a, b) => a.time - b.time))
-      ind.smcBos.setData(smc.bosLines.map(b => ({ time: times[b.toIdx], value: b.toPrice })).sort((a, b) => a.time - b.time))
-      ind.smcChoch.setData(smc.chochLines.map(b => ({ time: times[b.toIdx], value: b.toPrice })).sort((a, b) => a.time - b.time))
-      ind.smcSwBos.setData(smc.swingBosLines.map(b => ({ time: times[b.toIdx], value: b.toPrice })).sort((a, b) => a.time - b.time))
-      ind.smcSwChoch.setData(smc.swingChochLines.map(b => ({ time: times[b.toIdx], value: b.toPrice })).sort((a, b) => a.time - b.time))
-      const fvgTopData = smc.fvgZones.filter(z => !z.mitigated).map(z => ({ time: times[z.startIdx], value: z.top })).sort((a, b) => a.time - b.time)
-      const fvgBotData = smc.fvgZones.filter(z => !z.mitigated).map(z => ({ time: times[z.startIdx], value: z.bot })).sort((a, b) => a.time - b.time)
-      ind.smcFvgTop.setData(fvgTopData)
-      ind.smcFvgBot.setData(fvgBotData)
-      const obTopData = smc.orderBlocks.filter(o => !o.mitigated).map(o => ({ time: times[o.idx], value: o.top })).sort((a, b) => a.time - b.time)
-      const obBotData = smc.orderBlocks.filter(o => !o.mitigated).map(o => ({ time: times[o.idx], value: o.bot })).sort((a, b) => a.time - b.time)
-      ind.smcObTop.setData(obTopData)
-      ind.smcObBot.setData(obBotData)
-    } else {
-      ind.smcSwingHigh = removeSeriesSafe(ind.smcSwingHigh)
-      ind.smcSwingLow = removeSeriesSafe(ind.smcSwingLow)
-      ind.smcIntHigh = removeSeriesSafe(ind.smcIntHigh)
-      ind.smcIntLow = removeSeriesSafe(ind.smcIntLow)
-      ind.smcBos = removeSeriesSafe(ind.smcBos)
-      ind.smcChoch = removeSeriesSafe(ind.smcChoch)
-      ind.smcSwBos = removeSeriesSafe(ind.smcSwBos)
-      ind.smcSwChoch = removeSeriesSafe(ind.smcSwChoch)
-      ind.smcFvgTop = removeSeriesSafe(ind.smcFvgTop)
-      ind.smcFvgBot = removeSeriesSafe(ind.smcFvgBot)
-      ind.smcObTop = removeSeriesSafe(ind.smcObTop)
-      ind.smcObBot = removeSeriesSafe(ind.smcObBot)
-    }
+    // SMC 改由主图 Primitive 绘制结构线、订单块和溢价折价区；这里清掉旧散点序列
+    ind.smcSwingHigh = removeSeriesSafe(ind.smcSwingHigh)
+    ind.smcSwingLow = removeSeriesSafe(ind.smcSwingLow)
+    ind.smcIntHigh = removeSeriesSafe(ind.smcIntHigh)
+    ind.smcIntLow = removeSeriesSafe(ind.smcIntLow)
+    ind.smcBos = removeSeriesSafe(ind.smcBos)
+    ind.smcChoch = removeSeriesSafe(ind.smcChoch)
+    ind.smcSwBos = removeSeriesSafe(ind.smcSwBos)
+    ind.smcSwChoch = removeSeriesSafe(ind.smcSwChoch)
+    ind.smcFvgTop = removeSeriesSafe(ind.smcFvgTop)
+    ind.smcFvgBot = removeSeriesSafe(ind.smcFvgBot)
+    ind.smcObTop = removeSeriesSafe(ind.smcObTop)
+    ind.smcObBot = removeSeriesSafe(ind.smcObBot)
 
     // K线形态识别：主图打点（红点=看涨形态@最低价下方语义即标在低点，绿点=看跌形态标在高点）
     if (showCandlePatterns.value) {

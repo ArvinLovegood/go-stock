@@ -9,9 +9,9 @@ import {
   LineStyle,
   MismatchDirection,
 } from 'lightweight-charts'
-import { NButton, NFlex, NInput, NModal, NText, useMessage } from 'naive-ui'
+import { NButton, NFlex, NInput, NInputNumber, NModal, NText, useMessage } from 'naive-ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { bbiValues, limitPriceLines, limitBandEvidence } from './kline/calc'
+import { bbiValues, limitPriceLines, limitBandEvidence, smcValues } from './kline/calc'
 import { makeToggle } from './kline/indicators/toggle'
 import KlineIndicatorSidebar from './kline/KlineIndicatorSidebar.vue'
 import KlineSignalSummary from './kline/KlineSignalSummary.vue'
@@ -19,6 +19,7 @@ import KlineOrderFlowBar from './kline/KlineOrderFlowBar.vue'
 import KlineOrderFlowHeatmap from './kline/KlineOrderFlowHeatmap.vue'
 import KlineAiDrawer from './kline/KlineAiDrawer.vue'
 import KlineToolbar from './kline/KlineToolbar.vue'
+import KlineQuickTradeBar from './kline/KlineQuickTradeBar.vue'
 import KlineCrosshairStrip from './kline/KlineCrosshairStrip.vue'
 import KlineChipPanel from './kline/KlineChipPanel.vue'
 import { useKlineFollow } from './kline/useKlineFollow'
@@ -301,7 +302,7 @@ const {
   showDEMA, showZigZag, showSATS, showAvgAmp, showAlligator, showAO,
   showHullMA, showAD, showTRIX, showTRIXSlope, showROC, showFractal,
   showCHOP, showElderRay, showChaikinOsc, showVWAPBands, showMassIndex,
-  showUlcerIndex, showCoppock, showTEMA, showTEMASlope, showSMI, showSignalRatio, showSMC,
+  showUlcerIndex, showCoppock, showTEMA, showTEMASlope, showSMI, showSignalRatio, showSMC, smcParams,
   showFVG,
   showBias, showCandlePatterns, showFalseBreak, showRsiSwing, showExhaustion, showDoubleReversal,
   showRS, showChipProfit, showMtfScore, showChip, showVolumeProfile,
@@ -310,7 +311,8 @@ const {
   showTemaTurn, temaTurnAlertSound,
   showHullTurn, hullTurnAlertSound,
   showSessionVwap, showAnchoredVwap, showVolMa, showTurnover, showOpenRange, showAutoFib,
-  showBollStats, showNatr, showGaps, showFisher, showFunding, showOpenInterest,
+  showBollStats, showNatr, showGaps, showFisher, showWaveTrend, showChandelier,
+  showSSL, showVixFix, showQQE, showSrChannel, showLiquidity, showFunding, showOpenInterest,
 } = useKlineIndicatorSettings({ activeKlt })
 
 /** 筹码分布（分笔口径，随主图时间范围）：数据聚合与拉取见 getChipData / loadChipDist；开关状态持久化 */
@@ -328,6 +330,10 @@ const {
   getHoverRawRow: () => hoverRawRow.value,
   getDefaultLatestRawRow: () => defaultLatestRawRow.value,
 })
+/** SMC 信号提示音开关（持久化在 smcParams.alertSound） */
+const smcAlertSound = computed(() => smcParams.alertSound !== false)
+/** 高周期 SMC 共振信息（由下方 watch 拉取，经 getHtfSmc 注入画图与信号引擎） */
+const htfSmc = ref(null)
 let lastCrosshairPoint = null
 let bbiSeries = null
 let limitPriceLineHandles = []
@@ -357,6 +363,8 @@ const {
   getVolumeProfileBars,
   getBuySellData,
   getTemaTurnData,
+  getSmcData,
+  getSmcLatestSignal,
 } = useKlinePrimitives({
   getCandleSeries: () => candleSeries,
   getMergedRawRows: () => mergedRawRows,
@@ -380,6 +388,12 @@ const {
   showHullTurn,
   hullTurnAlertSound,
   showFVG,
+  showSrChannel,
+  showLiquidity,
+  showSMC,
+  smcParams,
+  smcAlertSound,
+  getHtfSmc: () => htfSmc.value,
 })
 
 let isWaveDragActiveFn = () => false
@@ -460,9 +474,29 @@ const {
   getPaneElement: () => (chart ? (chart.panes()[0]?.getHTMLElement() ?? chartContainerRef.value) : chartContainerRef.value),
   getLastCrosshairPoint: () => lastCrosshairPoint,
   isLongPositionDragActive,
+  onPositionDrawing: applyPositionDrawingToPriceLines,
   message,
 })
 isWaveDragActiveFn = isWaveDragActive
+
+/** 绘图工具「多仓图示 / 空仓图示」完成后：把 3 个锚点（开仓/止损/止盈）同步到手动价位线 */
+function applyPositionDrawingToPriceLines(info) {
+  const anchors = Array.isArray(info?.anchors) ? info.anchors : []
+  if (anchors.length < 3) return
+  const prices = anchors.slice(0, 3).map(a => Number(a?.price))
+  if (!prices.every(p => Number.isFinite(p) && p > 0)) return
+  const fmt = p => p.toFixed(priceDecimalsFor(p))
+  showLongPosition.value = true
+  longEntryStr.value = fmt(prices[0])
+  longStopStr.value = fmt(prices[1])
+  longTakeProfitStr.value = fmt(prices[2])
+}
+
+/** 主图最新 K 线收盘价：供合约快捷交易计算参考价与自动数量 */
+const quickTradeLatestPrice = computed(() => {
+  const close = parseNumStr(defaultLatestRawRow.value?.close)
+  return Number.isFinite(close) && close > 0 ? close : 0
+})
 
 // 订单流开关必须先于 useKlineIndicators 声明（flags 直接传 ref，声明在后会触发 TDZ ReferenceError）
 const showOrderFlow = ref(false)
@@ -551,13 +585,14 @@ const {
     showFalseBreak, showRsiSwing, showExhaustion, showDoubleReversal,
     showOrderFlow,
     showSessionVwap, showAnchoredVwap, showVolMa, showTurnover, showOpenRange, showAutoFib,
-    showBollStats, showNatr, showGaps, showFisher, showFunding, showOpenInterest,
+    showBollStats, showNatr, showGaps, showFisher, showWaveTrend, showChandelier,
+    showSSL, showVixFix, showQQE, showFunding, showOpenInterest,
   },
 })
 
 const indicatorStates = computed(() => ({
   ma: showMA.value, ema: showEMA.value, bbi: showBBI.value, limitLines: showLimitLines.value,
-  kama: showKAMA.value, supertrend: showSupertrend.value, ichimoku: showIchimoku.value,
+  kama: showKAMA.value, supertrend: showSupertrend.value, chandelier: showChandelier.value, ssl: showSSL.value, ichimoku: showIchimoku.value,
   aroon: showAroon.value, dema: showDEMA.value, sats: showSATS.value,
   alligator: showAlligator.value, hullMA: showHullMA.value, tema: showTEMA.value,
   temaSlope: showTEMASlope.value,
@@ -566,13 +601,14 @@ const indicatorStates = computed(() => ({
   falseBreak: showFalseBreak.value, rsiSwing: showRsiSwing.value, exhaustion: showExhaustion.value,
   doubleReversal: showDoubleReversal.value, tdSequential: showTDSequential.value,
   divergence: showDivergence.value, massIndex: showMassIndex.value, coppock: showCoppock.value,
-  temaTurn: showTemaTurn.value, hullTurn: showHullTurn.value, smc: showSMC.value, fvg: showFVG.value, fractal: showFractal.value,
+  temaTurn: showTemaTurn.value, hullTurn: showHullTurn.value, smc: showSMC.value, fvg: showFVG.value,
+  srChannel: showSrChannel.value, liquidity: showLiquidity.value, vixFix: showVixFix.value, fractal: showFractal.value,
   zigzag: showZigZag.value, sar: showSAR.value, bias: showBias.value,
   candlePatterns: showCandlePatterns.value,
   macd: showMACD.value, kdj: showKDJ.value, rsi: showRSI.value, cci: showCCI.value,
   williamsR: showWilliamsR.value, stochRsi: showStochRSI.value, cmo: showCMO.value,
   ao: showAO.value, trix: showTRIX.value, trixSlope: showTRIXSlope.value,
-  roc: showROC.value, smi: showSMI.value,
+  roc: showROC.value, smi: showSMI.value, qqe: showQQE.value,
   obv: showOBV.value, vwap: showVWAP.value, mfi: showMFI.value, cmf: showCMF.value,
   forceIndex: showForceIndex.value, ad: showAD.value, chaikinOsc: showChaikinOsc.value,
   vwapBands: showVWAPBands.value, volumeProfile: showVolumeProfile.value, chipDist: showChipDist.value,
@@ -585,13 +621,14 @@ const indicatorStates = computed(() => ({
   sessionVwap: showSessionVwap.value, anchoredVwap: showAnchoredVwap.value, volMa: showVolMa.value,
   turnover: showTurnover.value, openRange: showOpenRange.value, autoFib: showAutoFib.value,
   bollStats: showBollStats.value, natr: showNatr.value, gaps: showGaps.value, fisher: showFisher.value,
+  waveTrend: showWaveTrend.value,
   funding: showFunding.value, openInterest: showOpenInterest.value,
 }))
 
 function onToggleIndicator(key) {
   const map = {
     ma: toggleMA, ema: toggleEMA, bbi: toggleBBI, limitLines: toggleLimitLines,
-    kama: toggleKAMA, supertrend: toggleSupertrend, ichimoku: toggleIchimoku,
+    kama: toggleKAMA, supertrend: toggleSupertrend, chandelier: toggleChandelier, ssl: toggleSSL, ichimoku: toggleIchimoku,
     aroon: toggleAroon, dema: toggleDEMA, sats: toggleSATS,
     alligator: toggleAlligator, hullMA: toggleHullMA, tema: toggleTEMA,
     temaSlope: toggleTEMASlope,
@@ -600,13 +637,14 @@ function onToggleIndicator(key) {
     falseBreak: toggleFalseBreak, rsiSwing: toggleRsiSwing, exhaustion: toggleExhaustion,
     doubleReversal: toggleDoubleReversal, tdSequential: toggleTDSequential,
     divergence: toggleDivergence, massIndex: toggleMassIndex, coppock: toggleCoppock,
-    temaTurn: toggleTemaTurn, hullTurn: toggleHullTurn, smc: toggleSMC, fvg: toggleFVG, fractal: toggleFractal,
+    temaTurn: toggleTemaTurn, hullTurn: toggleHullTurn, smc: toggleSMC, fvg: toggleFVG,
+    srChannel: toggleSrChannel, liquidity: toggleLiquidity, vixFix: toggleVixFix, fractal: toggleFractal,
     zigzag: toggleZigZag, sar: toggleSAR, bias: toggleBias,
     candlePatterns: toggleCandlePatterns,
     macd: toggleMACD, kdj: toggleKDJ, rsi: toggleRSI, cci: toggleCCI,
     williamsR: toggleWilliamsR, stochRsi: toggleStochRSI, cmo: toggleCMO,
     ao: toggleAO, trix: toggleTRIX, trixSlope: toggleTRIXSlope,
-    roc: toggleROC, smi: toggleSMI,
+    roc: toggleROC, smi: toggleSMI, qqe: toggleQQE,
     obv: toggleOBV, vwap: toggleVWAP, mfi: toggleMFI, cmf: toggleCMF,
     forceIndex: toggleForceIndex, ad: toggleAD, chaikinOsc: toggleChaikinOsc,
     vwapBands: toggleVWAPBands, volumeProfile: toggleVolumeProfile, chipDist: toggleChipDist,
@@ -620,10 +658,150 @@ function onToggleIndicator(key) {
     sessionVwap: toggleSessionVwap, anchoredVwap: toggleAnchoredVwap, volMa: toggleVolMa,
     turnover: toggleTurnover, openRange: toggleOpenRange, autoFib: toggleAutoFib,
     bollStats: toggleBollStats, natr: toggleNatr, gaps: toggleGaps, fisher: toggleFisher,
+    waveTrend: toggleWaveTrend,
     funding: toggleFunding, openInterest: toggleOpenInterest,
   }
   map[key]?.()
 }
+
+// ===== SMC：参数面板 / 高周期共振 / 评分卡片与提示音 =====
+const smcParamShow = ref(false)
+const smcLatestInfo = ref(null)
+/** 主图周期 → 高周期（用于 SMC 多周期共振过滤与关键位） */
+const HTF_KLT_MAP = {
+  '1': '5', '3': '15', '5': '15', '15': '60', '30': '60', '60': '101',
+  '120': '101', '240': '101', '360': '101', '480': '101', '720': '101',
+  '101': '102', '102': '103', '103': '104', '104': '106', '106': '106',
+}
+let htfLoadToken = 0
+let htfLoadTimer = null
+
+async function loadSmcHtf() {
+  const token = ++htfLoadToken
+  if (!showSMC.value || !smcParams.htf) {
+    htfSmc.value = null
+    return
+  }
+  const code = displayCode.value
+  const htfKlt = HTF_KLT_MAP[activeKlt.value]
+  if (!code || !htfKlt) {
+    htfSmc.value = null
+    return
+  }
+  try {
+    const dailyLike = DAILY_LIKE_KLT.has(htfKlt)
+    const htfAdj = dailyLike
+      ? (isEtfCode.value || isHkCode.value || isCsiIndexCode.value || isGlobalIndexCode.value || isBinanceCode.value || isBitgetCode.value || isOKXCode.value ? 'none' : activeAdjust.value)
+      : ''
+    const res = await GetStockKLineWithFallback(code, effectiveName() || '', htfKlt, 320, htfAdj)
+    if (token !== htfLoadToken) return
+    const list = Array.isArray(res?.data) ? res.data : []
+    if (list.length < 20) {
+      htfSmc.value = null
+      return
+    }
+    const { highs, lows, closes, opens } = extractOHLCV(list)
+    const hsmc = smcValues(highs, lows, closes, opens, Number(smcParams.internalLen) || 5, Number(smcParams.swingLen) || 50, {
+      eqAtrMult: Number.isFinite(Number(smcParams.eqAtrMult)) ? Number(smcParams.eqAtrMult) : 0.15,
+    })
+    const range = hsmc.dealingRange
+    if (!range) {
+      htfSmc.value = null
+      return
+    }
+    const label = INTERVALS.find((it) => it.klt === htfKlt)?.label || htfKlt
+    htfSmc.value = {
+      label,
+      klt: htfKlt,
+      trend: hsmc.swingTrend || hsmc.internalTrend || 0,
+      high: range.high,
+      low: range.low,
+      eq: range.eq,
+    }
+  } catch {
+    if (token === htfLoadToken) htfSmc.value = null
+  }
+}
+
+function scheduleLoadSmcHtf() {
+  if (htfLoadTimer) clearTimeout(htfLoadTimer)
+  htfLoadTimer = setTimeout(() => {
+    htfLoadTimer = null
+    loadSmcHtf()
+  }, 200)
+}
+
+/** 重绘 SMC 图层并刷新评分卡片 */
+function refreshSmcVisuals() {
+  if (!showSMC.value) {
+    smcLatestInfo.value = null
+    return
+  }
+  try {
+    syncAllPrimitives()
+    smcLatestInfo.value = getSmcLatestSignal()
+  } catch {
+    smcLatestInfo.value = null
+  }
+}
+
+function toggleSmcAlertSound() {
+  smcParams.alertSound = !(smcParams.alertSound !== false)
+  try { primeAlertAudio() } catch {}
+  if (smcParams.alertSound) {
+    try { playBuySellAlertTone('buy') } catch {}
+  }
+}
+
+/** 鼠标悬停 K 线在 mergedRawRows 中的索引（SMC 共振卡片实时计算到当前 K 柱） */
+const smcHoverIndex = computed(() => {
+  void mergedRawRowsVersion.value
+  const h = hoverRawRow.value
+  if (!h) return null
+  const day = String(h.day || '').replace(/\//g, '-')
+  if (!day) return null
+  const idx = mergedRawRows.findIndex((x) => String(x.day || '').replace(/\//g, '-') === day)
+  return idx >= 0 ? idx : null
+})
+/** 卡片展示数据：悬停时实时计算当前 K 柱，无悬停时显示最近已收盘 K 线评分 */
+const smcDisplayInfo = computed(() => {
+  void mergedRawRowsVersion.value
+  void htfSmc.value
+  if (!showSMC.value) return null
+  const hi = smcHoverIndex.value
+  if (hi != null) {
+    const info = getSmcLatestSignal(hi)
+    if (info) return { ...info, hoverDay: String(hoverRawRow.value?.day || '').replace(/\//g, '-') }
+  }
+  return smcLatestInfo.value
+})
+
+function applySmcLevelsToPriceLines() {
+  const l = smcDisplayInfo.value
+  if (!l || !(l.entry > 0)) return
+  const fmt = (p) => p.toFixed(priceDecimalsFor(p))
+  showLongPosition.value = true
+  longEntryStr.value = fmt(l.entry)
+  if (l.stop > 0) longStopStr.value = fmt(l.stop)
+  if (l.tp1 > 0) longTakeProfitStr.value = fmt(l.tp1)
+  message.success('已将 SMC 建议入场 / 止损 / 止盈填入价位线')
+}
+
+watch([showSMC, smcParams], () => {
+  scheduleLoadSmcHtf()
+  refreshSmcVisuals()
+}, { deep: true })
+watch(htfSmc, () => refreshSmcVisuals())
+watch(mergedRawRowsVersion, () => {
+  if (showSMC.value) refreshSmcVisuals()
+})
+watch([displayCode, activeKlt], () => scheduleLoadSmcHtf())
+onMounted(() => {
+  if (showSMC.value) {
+    scheduleLoadSmcHtf()
+    refreshSmcVisuals()
+  }
+})
 
 const loading = ref(false)
 const loadingHistory = ref(false)
@@ -849,7 +1027,7 @@ const indicatorSignalSummary = computed(() => {
     const last = mergedRawRows[mergedRawRows.length - 1]
     if (last && isBarForming(last.day, activeKlt.value, effectiveCode())) endIdx = mergedRawRows.length - 2
   }
-  const sigs = evaluateIndicatorSignals(mergedRawRows, endIdx, { activeKlt: activeKlt.value, benchCloseMap: rsBenchCloseMap() })
+  const sigs = evaluateIndicatorSignals(mergedRawRows, endIdx, { activeKlt: activeKlt.value, benchCloseMap: rsBenchCloseMap(), smcParams })
   if (!sigs.length) return null
   const counts = { bullish: 0, bearish: 0, neutral: 0, oscillating: 0 }
   for (const s of sigs) {
@@ -1638,6 +1816,8 @@ const toggleMFI = makeToggle(showMFI, syncIndicators)
 const toggleKAMA = makeToggle(showKAMA, syncIndicators)
 const toggleKeltner = makeToggle(showKeltner, syncIndicators)
 const toggleSupertrend = makeToggle(showSupertrend, syncIndicators)
+const toggleChandelier = makeToggle(showChandelier, syncIndicators)
+const toggleSSL = makeToggle(showSSL, syncIndicators)
 const toggleEMA = makeToggle(showEMA, syncIndicators)
 const toggleIchimoku = makeToggle(showIchimoku, syncIndicators)
 const toggleCCI = makeToggle(showCCI, syncIndicators)
@@ -1677,6 +1857,9 @@ const toggleSMI = makeToggle(showSMI, syncIndicators)
 const toggleSignalRatio = makeToggle(showSignalRatio, syncIndicators)
 const toggleSMC = makeToggle(showSMC, syncIndicators)
 const toggleFVG = makeToggle(showFVG, syncFvgPrimitive)
+const toggleSrChannel = makeToggle(showSrChannel, syncIndicators)
+const toggleLiquidity = makeToggle(showLiquidity, syncIndicators)
+const toggleVixFix = makeToggle(showVixFix, syncIndicators)
 const toggleBias = makeToggle(showBias, syncIndicators)
 const toggleCandlePatterns = makeToggle(showCandlePatterns, syncIndicators)
 const toggleFalseBreak = makeToggle(showFalseBreak, syncIndicators)
@@ -1760,6 +1943,8 @@ const toggleBollStats = makeToggle(showBollStats, syncIndicators)
 const toggleNatr = makeToggle(showNatr, syncIndicators)
 const toggleGaps = makeToggle(showGaps, syncIndicators)
 const toggleFisher = makeToggle(showFisher, syncIndicators)
+const toggleWaveTrend = makeToggle(showWaveTrend, syncIndicators)
+const toggleQQE = makeToggle(showQQE, syncIndicators)
 const toggleFunding = makeToggle(showFunding, syncIndicators)
 const toggleOpenInterest = makeToggle(showOpenInterest, syncIndicators)
 /** 切换背离指标源（RSI/MACD/KDJ），重新检测+重绘 */
@@ -1904,6 +2089,17 @@ watch(
   },
 )
 
+// 4H / 8H 为合约专属周期：切到非合约标的（A股/港股/美股等）时回落日K，避免请求不支持的周期
+watch(
+  displayCode,
+  (code) => {
+    if (/^(ok:|bn:|bt:)/i.test(String(code || '').trim())) return
+    const meta = INTERVALS.find((it) => it.klt === activeKlt.value)
+    if (meta?.contractsOnly) activeKlt.value = '101'
+  },
+  { immediate: true, flush: 'sync' },
+)
+
 watch(activeKlt, () => {
   hoverRawRow.value = null
   clearAllMeasure()
@@ -1988,6 +2184,7 @@ watch(activeDataSource, () => setupPoll())
         :hull-turn-alert-sound="hullTurnAlertSound"
         :buy-sell-score-label="chartBuySellScoreLabel"
         :buy-sell-alert-sound="buySellAlertSound"
+        :smc-alert-sound="smcParams.alertSound !== false"
         @toggle-sidebar="toggleSidebar"
         @toggle-indicator="onToggleIndicator"
         @cycle-divergence-source="setDivergenceSource(divergenceSource === 'rsi' ? 'macd' : divergenceSource === 'macd' ? 'kdj' : 'rsi')"
@@ -1995,6 +2192,8 @@ watch(activeDataSource, () => setupPoll())
         @toggle-hull-sound="toggleHullTurnAlertSound"
         @cycle-buysell-score="cycleBuySellScore"
         @toggle-buysell-sound="toggleBuySellAlertSound"
+        @open-smc-settings="smcParamShow = true"
+        @toggle-smc-sound="toggleSmcAlertSound"
       />
       <div class="lw-kline-main">
         <KlineToolbar
@@ -2054,13 +2253,45 @@ watch(activeDataSource, () => setupPoll())
           @fill-long-entry="fillLongEntryFromLatestClose"
           @toggle-long-click-pick="toggleLongClickPick"
           @reset-long-click="resetLongClickSequence"
-        />
+        >
+          <template #quick-trade>
+            <KlineQuickTradeBar
+              :code="displayCode"
+              :dark-theme="darkTheme"
+              :entry-price="longEntryStr"
+              :stop-price="longStopStr"
+              :take-profit-price="longTakeProfitStr"
+              :latest-price="quickTradeLatestPrice"
+            />
+          </template>
+        </KlineToolbar>
         <KlineCrosshairStrip
           :panel="crosshairPanel"
           :title-quote="titleQuote"
           :loading="loading"
           :dark-theme="darkTheme"
         />
+        <div
+          v-if="showSMC && smcDisplayInfo"
+          class="lw-kline-smc-card"
+        >
+          <span class="lw-kline-smc-card__title">SMC 共振</span>
+          <span v-if="smcDisplayInfo.hoverDay" class="lw-kline-smc-card__time">{{ smcDisplayInfo.hoverDay }}</span>
+          <span
+            class="lw-kline-smc-card__bias"
+            :class="smcDisplayInfo.side === 'buy' ? 'is-buy' : smcDisplayInfo.side === 'sell' ? 'is-sell' : 'is-neutral'"
+          >{{ smcDisplayInfo.side === 'buy' ? `偏多 ${smcDisplayInfo.bullScore}` : smcDisplayInfo.side === 'sell' ? `偏空 ${smcDisplayInfo.bearScore}` : `中性 多${smcDisplayInfo.bullScore}/空${smcDisplayInfo.bearScore}` }}</span>
+          <template v-if="smcDisplayInfo.entry">
+            <span class="lw-kline-smc-card__levels">
+              入场 {{ smcDisplayInfo.entry.toFixed(priceDecimalsFor(smcDisplayInfo.entry)) }}
+              · 止损 {{ smcDisplayInfo.stop.toFixed(priceDecimalsFor(smcDisplayInfo.stop)) }}
+              · 止盈 {{ smcDisplayInfo.tp1.toFixed(priceDecimalsFor(smcDisplayInfo.tp1)) }}
+            </span>
+            <NButton size="tiny" secondary @click="applySmcLevelsToPriceLines">填入价位线</NButton>
+          </template>
+          <span v-if="smcDisplayInfo.reasons?.length" class="lw-kline-smc-card__reasons">{{ smcDisplayInfo.reasons.join(' · ') }}</span>
+          <span v-if="htfSmc" class="lw-kline-smc-card__htf">高周期 {{ htfSmc.label }} {{ htfSmc.trend > 0 ? '偏多' : htfSmc.trend < 0 ? '偏空' : '中性' }}</span>
+        </div>
         <KlineSignalSummary
           v-if="indicatorSignalSummary"
           :summary="indicatorSignalSummary"
@@ -2097,6 +2328,47 @@ watch(activeDataSource, () => setupPoll())
       </div>
     </div>
   </div>
+  <NModal v-model:show="smcParamShow" preset="card" title="SMC 参数设置" style="width: 460px; text-align: left">
+    <div class="lw-kline-smc-form">
+      <div class="lw-kline-smc-form__row">
+        <span>内部结构长度</span>
+        <NInputNumber v-model:value="smcParams.internalLen" :min="2" :max="30" :step="1" size="small" style="width: 120px" />
+      </div>
+      <div class="lw-kline-smc-form__row">
+        <span>摆动结构长度</span>
+        <NInputNumber v-model:value="smcParams.swingLen" :min="5" :max="120" :step="1" size="small" style="width: 120px" />
+      </div>
+      <div class="lw-kline-smc-form__row">
+        <span>EQ 容差（ATR 倍数）</span>
+        <NInputNumber v-model:value="smcParams.eqAtrMult" :min="0.03" :max="0.6" :step="0.03" size="small" style="width: 120px" />
+      </div>
+      <div class="lw-kline-smc-form__row">
+        <span>信号评分门槛</span>
+        <NInputNumber v-model:value="smcParams.minScore" :min="40" :max="90" :step="5" size="small" style="width: 120px" />
+      </div>
+      <div class="lw-kline-smc-form__row">
+        <span>显示内部结构</span>
+        <NButton size="tiny" :type="smcParams.showInternal !== false ? 'primary' : 'default'" @click="smcParams.showInternal = smcParams.showInternal === false">{{ smcParams.showInternal !== false ? '开' : '关' }}</NButton>
+      </div>
+      <div class="lw-kline-smc-form__row">
+        <span>显示 B/S 信号</span>
+        <NButton size="tiny" :type="smcParams.showSignals !== false ? 'primary' : 'default'" @click="smcParams.showSignals = smcParams.showSignals === false">{{ smcParams.showSignals !== false ? '开' : '关' }}</NButton>
+      </div>
+      <div class="lw-kline-smc-form__row">
+        <span>高周期共振</span>
+        <NButton size="tiny" :type="smcParams.htf !== false ? 'primary' : 'default'" @click="smcParams.htf = smcParams.htf === false">{{ smcParams.htf !== false ? '开' : '关' }}</NButton>
+      </div>
+      <div class="lw-kline-smc-form__row">
+        <span>信号提示音</span>
+        <NButton size="tiny" :type="smcParams.alertSound !== false ? 'primary' : 'default'" @click="toggleSmcAlertSound">{{ smcParams.alertSound !== false ? '开' : '关' }}</NButton>
+      </div>
+    </div>
+    <template #footer>
+      <NFlex justify="end">
+        <NButton size="small" type="primary" @click="smcParamShow = false">完成</NButton>
+      </NFlex>
+    </template>
+  </NModal>
   <NModal v-model:show="addGroupShow" title="新建分组" style="width: 360px; text-align: left" preset="card">
     <NInput
       v-model:value="addGroupName"
@@ -2188,5 +2460,63 @@ watch(activeDataSource, () => setupPoll())
   border: 1px solid #e2e8f0;
 }
 
+/* SMC 共振评分卡片 */
+.lw-kline-smc-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+.lw-kline-smc-card__title {
+  font-weight: 600;
+}
+.lw-kline-smc-card__bias {
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 3px;
+}
+.lw-kline-smc-card__bias.is-buy {
+  color: #ef5350;
+  background: rgba(239, 83, 80, 0.14);
+}
+.lw-kline-smc-card__bias.is-sell {
+  color: #26a69a;
+  background: rgba(38, 166, 154, 0.14);
+}
+.lw-kline-smc-card__bias.is-neutral {
+  color: #94a3b8;
+  background: rgba(148, 163, 184, 0.16);
+}
+.lw-kline-smc-card__scores,
+.lw-kline-smc-card__levels,
+.lw-kline-smc-card__reasons,
+.lw-kline-smc-card__htf {
+  opacity: 0.9;
+}
+.lw-kline-smc-card__time {
+  padding: 0 6px;
+  border-radius: 3px;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  font-variant-numeric: tabular-nums;
+}
+.lw-kline-smc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lw-kline-smc-form__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
 </style>
 

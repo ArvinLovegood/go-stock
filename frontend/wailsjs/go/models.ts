@@ -4718,6 +4718,54 @@ export namespace data {
 	        this.totalCount = source["totalCount"];
 	    }
 	}
+	export class WaveTrendScanProgress {
+	    running: boolean;
+	    total: number;
+	    scanned: number;
+	    hits: number;
+	    current: string;
+	    startedAt: number;
+	    finishedAt: number;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WaveTrendScanProgress(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.running = source["running"];
+	        this.total = source["total"];
+	        this.scanned = source["scanned"];
+	        this.hits = source["hits"];
+	        this.current = source["current"];
+	        this.startedAt = source["startedAt"];
+	        this.finishedAt = source["finishedAt"];
+	        this.error = source["error"];
+	    }
+	}
+	export class WaveTrendScanRequest {
+	    markets: string[];
+	    boards: string[];
+	    klt: string;
+	    side: string;
+	    level: number;
+	    crossOnly: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new WaveTrendScanRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.markets = source["markets"];
+	        this.boards = source["boards"];
+	        this.klt = source["klt"];
+	        this.side = source["side"];
+	        this.level = source["level"];
+	        this.crossOnly = source["crossOnly"];
+	    }
+	}
 
 }
 

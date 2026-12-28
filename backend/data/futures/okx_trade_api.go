@@ -394,7 +394,7 @@ type OKXCandle struct {
 }
 
 // GetOKXCandles 拉取 K 线（公共接口）。
-// bar 支持：1m/3m/5m/15m/30m/1H/2H/4H/6H/12H/1D/1W/1M；limit 1~300，默认 200。
+// bar 支持：1m/3m/5m/15m/30m/1H/2H/4H/6H/12H/1D/1W/1M，以及 8H（OKX 无原生 8H，内部用 4H 两两聚合）；limit 1~300，默认 200。
 // afterMs <= 0：取最近一段，走 /api/v5/market/candles（该端点仅覆盖最近 1440 根）。
 // afterMs > 0：取更早历史（图表向左翻页），改走 /api/v5/market/history-candles——该端点可回溯数年历史，
 // 但单次最多 100 根，这里按 after 游标循环翻页补足 limit；若仍走 candles 端点，1m 周期拖过 24 小时
@@ -412,6 +412,10 @@ func GetOKXCandles(instId, bar string, limit int, afterMs int64) []OKXCandle {
 	}
 	if limit <= 0 || limit > 300 {
 		limit = 200
+	}
+	if strings.EqualFold(bar, "8H") {
+		// OKX 无原生 8H：取 2 倍 4H 后两两聚合（afterMs 按 8H 开盘时间语义传入即可）
+		return aggregateOKX4HTo8H(fetchOKX8HFrom4H(instId, limit*2, afterMs))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), okxProxyTimeout)
 	defer cancel()
@@ -517,6 +521,10 @@ func okxBarFromKlt(klt string) string {
 		return "2H"
 	case "240":
 		return "4H"
+	case "360":
+		return "6H"
+	case "720":
+		return "12H"
 	case "101":
 		return "1D"
 	case "102":
@@ -578,14 +586,25 @@ func fetchFromOKX(stockCode, klt string, limit int, end string) *data.KLineSourc
 	if !ok {
 		return empty
 	}
+	// OKX 无原生 8H：GetOKXCandles 内部用 4H 两两聚合
+	want8H := isKlt8H(klt)
 	bar := okxBarFromKlt(klt)
+	if want8H {
+		bar = "8H"
+	}
 	if bar == "" {
 		return empty
 	}
 	if limit > 300 {
 		limit = 300
 	}
-	candles := GetOKXCandles(instId, bar, limit, okxEndToAfterMs(end))
+	afterMs := okxEndToAfterMs(end)
+	if want8H && afterMs > 0 {
+		// end 指向上一根 8H 桶起点（T-8h），游标上移到 T（不含 T）：
+		// 上一桶的 4H 两根（T-8h、T-4h）都被取到，且不会把 T 桶的部分数据带进来
+		afterMs += bar8HMs - 1
+	}
+	candles := GetOKXCandles(instId, bar, limit, afterMs)
 	if len(candles) == 0 {
 		return empty
 	}
@@ -623,6 +642,47 @@ func fetchFromOKX(stockCode, klt string, limit int, end string) *data.KLineSourc
 		return empty
 	}
 	return &data.KLineSourceResult{Data: &out, Source: "okx"}
+}
+
+// fetchOKX8HFrom4H 拉取 need 根 4H K 线供聚合 8H（按 afterMs 游标向前翻页，单批最多 300 根）。
+// afterMs 语义与 GetOKXCandles 一致：0 取最新一段，>0 取严格早于该时刻的历史段。
+func fetchOKX8HFrom4H(instId string, need int, afterMs int64) []OKXCandle {
+	if need <= 0 {
+		return nil
+	}
+	var acc []OKXCandle
+	cursor := afterMs
+	for len(acc) < need {
+		batch := need - len(acc)
+		if batch > 300 {
+			batch = 300
+		}
+		cs := GetOKXCandles(instId, "4H", batch, cursor)
+		if len(cs) == 0 {
+			break
+		}
+		// 防御：只保留严格早于已累计最旧一根的批次，避免边界重复
+		if len(acc) > 0 {
+			oldest := acc[0].Ts
+			filtered := cs[:0]
+			for _, c := range cs {
+				if c.Ts < oldest {
+					filtered = append(filtered, c)
+				}
+			}
+			cs = filtered
+			if len(cs) == 0 {
+				break
+			}
+		}
+		acc = append(cs, acc...)
+		next := cs[0].Ts
+		if next <= 0 || next == cursor {
+			break
+		}
+		cursor = next
+	}
+	return acc
 }
 
 // GetOKXAccountInstruments 账户维度可交易品种列表（私有接口 /api/v5/account/instruments）。

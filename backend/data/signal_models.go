@@ -128,3 +128,25 @@ type MassZoneScanProgress struct {
 	FinishedAt int64  `json:"finishedAt"`
 	Error      string `json:"error"`
 }
+
+// WaveTrendScanRequest 全市场 WaveTrend 极值扫描请求
+type WaveTrendScanRequest struct {
+	Markets   []string `json:"markets"`   // 市场范围：SH/SZ/BJ 任意组合；空=全部
+	Boards    []string `json:"boards"`    // 板块细分：main/gem/star/bj 任意组合；空=全部
+	Klt       string   `json:"klt"`       // K线周期：101=日K 1/5/15/30/60=分钟 102=周K；空=日K
+	Side      string   `json:"side"`      // both / oversold / overbought；空=both
+	Level     float64  `json:"level"`     // 极值阈值，默认 53；60 为极端区
+	CrossOnly bool     `json:"crossOnly"` // true=只保留极值区内刚发生的金叉/死叉
+}
+
+// WaveTrendScanProgress 扫描进度快照
+type WaveTrendScanProgress struct {
+	Running    bool   `json:"running"`
+	Total      int    `json:"total"`
+	Scanned    int    `json:"scanned"`
+	Hits       int    `json:"hits"`
+	Current    string `json:"current"`
+	StartedAt  int64  `json:"startedAt"`
+	FinishedAt int64  `json:"finishedAt"`
+	Error      string `json:"error"`
+}

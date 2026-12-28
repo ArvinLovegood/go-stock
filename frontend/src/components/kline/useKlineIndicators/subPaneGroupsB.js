@@ -1,6 +1,6 @@
 // 副图指标分派组 B（Aroon/CMO/FI/振幅/AO/AD/TRIX/TEMA斜率/ROC/CHOP/ElderRay/Chaikin/质量指数/Ulcer/Coppock/SMI/信号比/BIAS/RS/筹码/MFT/WeisWave）（从 useKlineIndicators.js 拆分，通过 ctx 注入共享状态；公共 API 由上层统一导出）
-import { HistogramSeries, LineSeries, createSeriesMarkers } from 'lightweight-charts'
-import { smaValues, emaFinite, emaLeadingNull, bollingerBands, obvValues, macdBundle, kdjBundle, rsiBundle, atrValues, vwapValues, mfiValues, kamaValues, keltnerChannelValues, supertrendValues, ichimokuValues, cciValues, ttmSqueezeValues, sarValues, donchianChannelValues, adxValues, williamsRValues, stochRsiValues, cmfValues, aroonValues, cmoValues, forceIndexValues, pivotPointsValues, demaValues, zigzagValues, satsValues, alligatorValues, aoValues, hullMaValues, adValues, trixValues, rocValues, chopValues, elderRayValues, chaikinOscValues, vwapBandsValues, massIndexValues, ulcerIndexValues, coppockValues, temaValues, smiValues, trixSlopeValues, temaSlopeBundle, weisWaveValues, biasValues, rsValues, turnoverValues, bollingerStatsValues, natrValues, fisherValues, alignStepSeries } from '../calc'
+import { HistogramSeries, LineSeries, LineStyle, createSeriesMarkers } from 'lightweight-charts'
+import { smaValues, emaFinite, emaLeadingNull, bollingerBands, obvValues, macdBundle, kdjBundle, rsiBundle, atrValues, vwapValues, mfiValues, kamaValues, keltnerChannelValues, supertrendValues, ichimokuValues, cciValues, ttmSqueezeValues, sarValues, donchianChannelValues, adxValues, williamsRValues, stochRsiValues, cmfValues, aroonValues, cmoValues, forceIndexValues, pivotPointsValues, demaValues, zigzagValues, satsValues, alligatorValues, aoValues, hullMaValues, adValues, trixValues, rocValues, chopValues, elderRayValues, chaikinOscValues, vwapBandsValues, massIndexValues, ulcerIndexValues, coppockValues, temaValues, smiValues, trixSlopeValues, temaSlopeBundle, weisWaveValues, biasValues, rsValues, turnoverValues, bollingerStatsValues, natrValues, fisherValues, waveTrendValues, williamsVixFixValues, qqeValues, alignStepSeries } from '../calc'
 import { extractOHLCV } from '../bars'
 import { profitRatioSeries } from '../chip'
 import { mtfScoreBundle } from '../multiTimeframe'
@@ -862,6 +862,80 @@ export function createSubPaneDispatchB(ctx) {
     )
     ind.fisherLine.setData(toLineData(times, fisher))
     ind.fisherTrigger.setData(toLineData(times, trigger))
+  } else if (key === 'waveTrend') {
+    const { wt1, wt2 } = waveTrendValues(highs, lows, closes, 10, 21, 4)
+    ind.waveTrend1 = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#22c55e', lineWidth: 2, title: 'WT1', priceFormat: { type: 'price', precision: 1, minMove: 0.1 } },
+      paneIdx,
+    )
+    ind.waveTrend2 = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#ef4444', title: 'WT2', priceFormat: { type: 'price', precision: 1, minMove: 0.1 } },
+      paneIdx,
+    )
+    ind.waveTrend1.setData(toLineData(times, wt1))
+    ind.waveTrend2.setData(toLineData(times, wt2))
+    for (const lv of [
+      { price: 60, title: 'OB2', color: '#ef4444' },
+      { price: 53, title: 'OB1', color: '#f97316' },
+      { price: -53, title: 'OS1', color: '#22c55e' },
+      { price: -60, title: 'OS2', color: '#16a34a' },
+    ]) {
+      ind.waveTrend1.createPriceLine({
+        price: lv.price,
+        color: lv.color,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: lv.title,
+      })
+    }
+  } else if (key === 'vixFix') {
+    const { wvf, upper, alert } = williamsVixFixValues(lows, closes)
+    ind.vixFixHist = getChart().addSeries(
+      HistogramSeries,
+      { priceLineVisible: false, lastValueVisible: false, title: 'WVF', priceFormat: { type: 'price', precision: 2, minMove: 0.01 } },
+      paneIdx,
+    )
+    ind.vixFixUpper = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#f97316', title: 'WVF上轨', priceFormat: { type: 'price', precision: 2, minMove: 0.01 } },
+      paneIdx,
+    )
+    const hist = []
+    for (let i = 0; i < times.length; i++) {
+      if (wvf[i] == null || !Number.isFinite(wvf[i])) continue
+      hist.push({
+        time: times[i],
+        value: wvf[i],
+        color: alert[i] ? '#ef4444' : 'rgba(148,163,184,0.55)',
+      })
+    }
+    ind.vixFixHist.setData(hist)
+    ind.vixFixUpper.setData(toLineData(times, upper))
+  } else if (key === 'qqe') {
+    const { qqe, trail } = qqeValues(closes, 14, 5, 4.236)
+    ind.qqeLine = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#22c55e', lineWidth: 2, title: 'QQE', priceFormat: { type: 'price', precision: 1, minMove: 0.1 } },
+      paneIdx,
+    )
+    ind.qqeTrail = getChart().addSeries(
+      LineSeries,
+      { ...subLineOpts, color: '#ef4444', title: 'QQE trail', priceFormat: { type: 'price', precision: 1, minMove: 0.1 } },
+      paneIdx,
+    )
+    ind.qqeLine.setData(toLineData(times, qqe))
+    ind.qqeTrail.setData(toLineData(times, trail))
+    ind.qqeLine.createPriceLine({
+      price: 50,
+      color: '#94a3b8',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: '50',
+    })
   } else if (key === 'funding') {
     const series = alignStepSeries(times, fundingPoints?.value || [])
     ind.fundingLine = getChart().addSeries(

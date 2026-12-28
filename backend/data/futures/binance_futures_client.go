@@ -525,6 +525,12 @@ func binanceIntervalFromKlt(klt string) string {
 		return "2h"
 	case "240", "4h":
 		return "4h"
+	case "360", "6h":
+		return "6h"
+	case "480", "8h":
+		return "8h"
+	case "720", "12h":
+		return "12h"
 	case "101", "day", "日", "日k", "日k线", "1d":
 		return "1d"
 	case "102", "week", "周", "周k", "周k线", "1w":

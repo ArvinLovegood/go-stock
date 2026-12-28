@@ -2,11 +2,11 @@ import { ref, watch } from 'vue'
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, ColorType, createSeriesMarkers, LineStyle } from 'lightweight-charts'
 import { emaFinite, trixValues, emaLeadingNull } from '../kline/calc'
 import { priceDecimalsFor } from '../kline/format'
-import { createFvgZonePrimitive, computeLatestFVGZones } from '../kline/fvgZonePrimitive'
+import { createFvgZonePrimitive, computeFVGZones } from '../kline/fvgZonePrimitive'
 import { GetOKXCandleList } from '../../../wailsjs/go/main/TradeService'
 import { GetSignalRecordPage } from '../../../wailsjs/go/main/MonitorService'
 
-export const BAR_LEVELS = ['1m', '3m', '5m', '15m', '30m', '1H', '2H', '4H', '6H', '12H', '1D', '1W', '1M']
+export const BAR_LEVELS = ['1m', '3m', '5m', '15m', '30m', '1H', '2H', '4H', '6H', '8H', '12H', '1D', '1W', '1M']
 const MON_KLT_TO_BAR = { '1': '1m', '5': '5m', '15': '15m', '30': '30m', '60': '1H', '101': '1D', '102': '1W' }
 export function monKltToBar(klt) {
   return MON_KLT_TO_BAR[String(klt || '')] || '15m'
@@ -68,13 +68,13 @@ const EMA_LEVELS = [
 let emaSeries: any[] = []
 let trixLine: any = null
 let trixSignal: any = null
-/** 主图最新 FVG（未回补失衡缺口）区域叠加层 */
+/** 主图 FVG（全部历史失衡缺口，已回补淡化）区域叠加层 */
 let fvgPrimitive: any = null
 
-/** 重算未回补的最新 FVG 区域并刷新叠加层（看涨/看跌各取最新 1 个） */
+/** 重算全部历史 FVG 区域并刷新叠加层 */
 function refreshFvgZones() {
   if (!fvgPrimitive) return
-  const zones = computeLatestFVGZones(candleCache, 1).map((z: any) => ({
+  const zones = computeFVGZones(candleCache).map((z: any) => ({
     ...z,
     color: z.bull ? upColor.value : downColor.value,
   }))

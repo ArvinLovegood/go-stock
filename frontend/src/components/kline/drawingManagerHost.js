@@ -45,7 +45,7 @@ const TOOL_BY_KEY = new Map(DRAWING_TOOLS.map(t => [t.key, t]))
 /**
  * 创建 drawing host（封装 DrawingManager + 交互式 anchor 收集）
  * @param {{chart: object, series: object, container: HTMLElement}} opts
- * @param {{onProgress?: ({collected:number, required:number}) => void, onComplete?: () => void}} [cbs]
+ * @param {{onProgress?: ({collected:number, required:number}) => void, onComplete?: () => void, onCreated?: ({toolKey:string, type:string, anchors:{time:any, price:number}[]}) => void}} [cbs]
  * @returns {object} host
  */
 export function createDrawingHost({ chart, series, container }, cbs = {}) {
@@ -85,9 +85,11 @@ export function createDrawingHost({ chart, series, container }, cbs = {}) {
       // 够数 → 创建 drawing
       idCounter += 1
       const id = `drawing-${Date.now()}-${idCounter}`
+      const anchorsSnapshot = collectedAnchors.slice()
       try {
-        const drawing = entry.factory(id, collectedAnchors.slice(), entry.defaultStyle, entry.defaultOptions)
+        const drawing = entry.factory(id, anchorsSnapshot, entry.defaultStyle, entry.defaultOptions)
         manager.addDrawing(drawing)
+        cbs.onCreated?.({ toolKey: currentKey, type: currentType, anchors: anchorsSnapshot })
       } catch (e) {
         console.error('[drawing] factory/addDrawing failed:', e)
       }

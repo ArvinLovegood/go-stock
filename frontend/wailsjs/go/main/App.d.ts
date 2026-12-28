@@ -630,6 +630,8 @@ export function GetUserProfileUpdatedAt():Promise<string>;
 
 export function GetVersionInfo():Promise<models.VersionInfo>;
 
+export function GetWaveTrendScanStatus():Promise<data.WaveTrendScanProgress>;
+
 export function GetfundList(arg1:string):Promise<Array<data.FundBasic>>;
 
 export function GlobalStockIndexes():Promise<Record<string, any>>;
@@ -872,6 +874,8 @@ export function StartMassBacktest(arg1:data.MassBacktestRequest):Promise<void>;
 
 export function StartMassZoneScan(arg1:data.MassZoneScanRequest):Promise<void>;
 
+export function StartWaveTrendScan(arg1:data.WaveTrendScanRequest):Promise<void>;
+
 export function StockNotice(arg1:string):Promise<Array<any>>;
 
 export function StockResearchReport(arg1:string):Promise<Array<any>>;
@@ -883,6 +887,8 @@ export function StopMarketSignalScan():Promise<void>;
 export function StopMassBacktest():Promise<void>;
 
 export function StopMassZoneScan():Promise<void>;
+
+export function StopWaveTrendScan():Promise<void>;
 
 export function SubmitAgentFeedback(arg1:models.AgentFeedback):Promise<void>;
 

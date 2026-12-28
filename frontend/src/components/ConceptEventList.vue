@@ -251,7 +251,7 @@ onBeforeMount(() => {
     </template>
 
     <n-spin :show="loading">
-      <n-scrollbar style="height: 100%;">
+      <n-scrollbar style="flex: 1 1 0px; min-height: 0;">
         <n-collapse v-if="groupedByDate.length" v-model:expanded-names="expandedNames" arrow-placement="left">
           <n-collapse-item v-for="day in groupedByDate" :key="day.date" :name="day.date">
             <template #header>
@@ -359,11 +359,14 @@ onBeforeMount(() => {
   display: flex;
   flex-direction: column;
 }
+/* 卡片内容 → n-spin → 滚动条逐级 flex 定高，不依赖百分比高度链 */
 .concept-events-card :deep(.n-card-content),
 .concept-events-card :deep(.n-spin-container),
 .concept-events-card :deep(.n-spin-content) {
-  flex: 1 1 0;
-  height: 100%;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0px;
   min-height: 0;
+  height: auto;
 }
 </style>

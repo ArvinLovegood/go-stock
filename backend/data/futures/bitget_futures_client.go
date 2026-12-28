@@ -557,6 +557,12 @@ func bitgetIntervalFromKlt(klt string) string {
 		return "2H"
 	case "240", "4h":
 		return "4H"
+	case "360", "6h":
+		return "6H"
+	case "480", "8h":
+		return "4H" // Bitget 无原生 8H：取 4H 后由 GetKLine 两两聚合
+	case "720", "12h":
+		return "12H"
 	case "101", "day", "日", "日k", "日k线", "1d":
 		return "1D"
 	case "102", "week", "周", "周k", "周k线", "1w":

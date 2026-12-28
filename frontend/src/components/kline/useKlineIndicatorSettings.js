@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { BUY_SELL_SCORE_OPTIONS, INTERVALS } from './constants'
 
 /**
@@ -56,6 +56,17 @@ export function useKlineIndicatorSettings({ activeKlt }) {
   const showSMI = ref(false)
   const showSignalRatio = ref(false)
   const showSMC = ref(false)
+  // SMC 参数：内部/摆动结构长度、EQ 容差、信号门槛、显示项与提示音（可调并持久化）
+  const smcParams = reactive({
+    internalLen: 5,
+    swingLen: 50,
+    eqAtrMult: 0.15,
+    minScore: 60,
+    showInternal: true,
+    showSignals: true,
+    htf: true,
+    alertSound: true,
+  })
   const showFVG = ref(false)
   const showBias = ref(false)
   const showCandlePatterns = ref(false)
@@ -94,6 +105,13 @@ export function useKlineIndicatorSettings({ activeKlt }) {
   const showNatr = ref(false)
   const showGaps = ref(false)
   const showFisher = ref(false)
+  const showWaveTrend = ref(false)
+  const showChandelier = ref(false)
+  const showSSL = ref(false)
+  const showVixFix = ref(false)
+  const showQQE = ref(false)
+  const showSrChannel = ref(false)
+  const showLiquidity = ref(false)
   const showFunding = ref(false)
   const showOpenInterest = ref(false)
 
@@ -113,7 +131,8 @@ export function useKlineIndicatorSettings({ activeKlt }) {
     showHullTurn, hullTurnAlertSound,
     showFalseBreak, showRsiSwing, showExhaustion, showDoubleReversal,
     showSessionVwap, showAnchoredVwap, showVolMa, showTurnover, showOpenRange, showAutoFib,
-    showBollStats, showNatr, showGaps, showFisher, showFunding, showOpenInterest,
+    showBollStats, showNatr, showGaps, showFisher, showWaveTrend, showChandelier,
+    showSSL, showVixFix, showQQE, showSrChannel, showLiquidity, showFunding, showOpenInterest,
   ]
   const PERSISTED_INDICATOR_KEYS = [
     'showMA', 'showBOLL', 'showOBV', 'showMACD', 'showKDJ', 'showRSI', 'showATR', 'showVWAP',
@@ -130,7 +149,8 @@ export function useKlineIndicatorSettings({ activeKlt }) {
     'showHullTurn', 'hullTurnAlertSound',
     'showFalseBreak', 'showRsiSwing', 'showExhaustion', 'showDoubleReversal',
     'showSessionVwap', 'showAnchoredVwap', 'showVolMa', 'showTurnover', 'showOpenRange', 'showAutoFib',
-    'showBollStats', 'showNatr', 'showGaps', 'showFisher', 'showFunding', 'showOpenInterest',
+    'showBollStats', 'showNatr', 'showGaps', 'showFisher', 'showWaveTrend', 'showChandelier',
+    'showSSL', 'showVixFix', 'showQQE', 'showSrChannel', 'showLiquidity', 'showFunding', 'showOpenInterest',
   ]
   const PERSISTED_KLT_SET = new Set(INTERVALS.map(it => it.klt))
 
@@ -154,6 +174,22 @@ export function useKlineIndicatorSettings({ activeKlt }) {
         const migrated = data.buySellMinScore + 1
         if (BUY_SELL_SCORE_OPTIONS.some(o => o.value === migrated)) buySellMinScore.value = migrated
       }
+      if (data.smcParams && typeof data.smcParams === 'object') {
+        const sp = data.smcParams
+        const clampInt = (v, min, max, dft) => {
+          const n = Number(v)
+          return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : dft
+        }
+        smcParams.internalLen = clampInt(sp.internalLen, 2, 30, 5)
+        smcParams.swingLen = clampInt(sp.swingLen, 5, 120, 50)
+        const eqMult = Number(sp.eqAtrMult)
+        smcParams.eqAtrMult = Number.isFinite(eqMult) ? Math.max(0.03, Math.min(0.6, eqMult)) : 0.15
+        smcParams.minScore = clampInt(sp.minScore, 40, 90, 60)
+        if (typeof sp.showInternal === 'boolean') smcParams.showInternal = sp.showInternal
+        if (typeof sp.showSignals === 'boolean') smcParams.showSignals = sp.showSignals
+        if (typeof sp.htf === 'boolean') smcParams.htf = sp.htf
+        if (typeof sp.alertSound === 'boolean') smcParams.alertSound = sp.alertSound
+      }
     } catch {}
   }
 
@@ -163,7 +199,7 @@ export function useKlineIndicatorSettings({ activeKlt }) {
     persistTimer = setTimeout(() => {
       persistTimer = null
       try {
-        const data = { activeKlt: activeKlt.value, divergenceSource: divergenceSource.value, buySellMinScore: buySellMinScore.value, buySellEqw: true }
+        const data = { activeKlt: activeKlt.value, divergenceSource: divergenceSource.value, buySellMinScore: buySellMinScore.value, buySellEqw: true, smcParams: { ...smcParams } }
         PERSISTED_INDICATOR_KEYS.forEach((key, i) => {
           data[key] = PERSISTED_INDICATOR_REFS[i].value
         })
@@ -174,8 +210,9 @@ export function useKlineIndicatorSettings({ activeKlt }) {
 
   loadIndicatorSettings()
   watch(
-    [...PERSISTED_INDICATOR_REFS, activeKlt, divergenceSource, buySellMinScore],
+    [...PERSISTED_INDICATOR_REFS, activeKlt, divergenceSource, buySellMinScore, smcParams],
     () => persistIndicatorSettings(),
+    { deep: true },
   )
 
   return {
@@ -186,7 +223,7 @@ export function useKlineIndicatorSettings({ activeKlt }) {
     showDEMA, showZigZag, showSATS, showAvgAmp, showAlligator, showAO,
     showHullMA, showAD, showTRIX, showTRIXSlope, showROC, showFractal,
     showCHOP, showElderRay, showChaikinOsc, showVWAPBands, showMassIndex,
-    showUlcerIndex, showCoppock, showTEMA, showTEMASlope, showSMI, showSignalRatio, showSMC,
+    showUlcerIndex, showCoppock, showTEMA, showTEMASlope, showSMI, showSignalRatio, showSMC, smcParams,
     showFVG, showBias, showCandlePatterns, showFalseBreak, showRsiSwing, showExhaustion, showDoubleReversal,
     showRS, showChipProfit, showMtfScore, showChip, showVolumeProfile,
     showTDSequential, showBBI, showLimitLines, showDivergence, divergenceSource,
@@ -194,6 +231,7 @@ export function useKlineIndicatorSettings({ activeKlt }) {
     showTemaTurn, temaTurnAlertSound,
     showHullTurn, hullTurnAlertSound,
     showSessionVwap, showAnchoredVwap, showVolMa, showTurnover, showOpenRange, showAutoFib,
-    showBollStats, showNatr, showGaps, showFisher, showFunding, showOpenInterest,
+    showBollStats, showNatr, showGaps, showFisher, showWaveTrend, showChandelier,
+    showSSL, showVixFix, showQQE, showSrChannel, showLiquidity, showFunding, showOpenInterest,
   }
 }

@@ -46,7 +46,8 @@ export function useKlineIndicators(deps) {
     showFalseBreak, showRsiSwing, showExhaustion, showDoubleReversal,
     showOrderFlow,
     showSessionVwap, showAnchoredVwap, showVolMa, showTurnover, showOpenRange, showAutoFib,
-    showBollStats, showNatr, showGaps, showFisher, showFunding, showOpenInterest,
+    showBollStats, showNatr, showGaps, showFisher, showWaveTrend, showChandelier,
+    showSSL, showVixFix, showQQE, showFunding, showOpenInterest,
   } = flags
 
   const ind = {}
@@ -83,6 +84,8 @@ export function useKlineIndicators(deps) {
     'bias6Line', 'bias12Line', 'bias24Line', 'rsLine', 'rsEmaLine', 'chipProfitLine', 'mtfHist',
     'orderFlowBuy', 'orderFlowSell', 'orderFlowCum', 'orderFlowBp',
     'turnoverLine', 'bollPctB', 'bollBandwidth', 'natrLine', 'fisherLine', 'fisherTrigger',
+    'waveTrend1', 'waveTrend2',
+    'vixFixHist', 'vixFixUpper', 'qqeLine', 'qqeTrail',
     'fundingLine', 'openInterestLine',
   ]
 
@@ -212,6 +215,9 @@ export function useKlineIndicators(deps) {
     if (showBollStats.value) subs.push('bollStats')
     if (showNatr.value) subs.push('natr')
     if (showFisher.value) subs.push('fisher')
+    if (showWaveTrend.value) subs.push('waveTrend')
+    if (showVixFix.value) subs.push('vixFix')
+    if (showQQE.value) subs.push('qqe')
     if (showFunding.value && deps.isCryptoCode?.()) subs.push('funding')
     if (showOpenInterest.value && deps.isCryptoCode?.()) subs.push('openInterest')
     // 订单流窗格（已有聚合数据时）：排在所有副图指标最后
@@ -251,6 +257,8 @@ export function useKlineIndicators(deps) {
     showKAMA,
     showKeltner,
     showSupertrend,
+    showChandelier,
+    showSSL,
     showIchimoku,
     showSAR,
     showDonchian,

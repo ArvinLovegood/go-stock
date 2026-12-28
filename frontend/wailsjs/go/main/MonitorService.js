@@ -74,6 +74,10 @@ export function GetTypeStatsByDate(arg1) {
   return window['go']['main']['MonitorService']['GetTypeStatsByDate'](arg1);
 }
 
+export function GetWaveTrendScanStatus() {
+  return window['go']['main']['MonitorService']['GetWaveTrendScanStatus']();
+}
+
 export function NotifySignal(arg1, arg2, arg3, arg4) {
   return window['go']['main']['MonitorService']['NotifySignal'](arg1, arg2, arg3, arg4);
 }
@@ -102,6 +106,10 @@ export function StartMassZoneScan(arg1) {
   return window['go']['main']['MonitorService']['StartMassZoneScan'](arg1);
 }
 
+export function StartWaveTrendScan(arg1) {
+  return window['go']['main']['MonitorService']['StartWaveTrendScan'](arg1);
+}
+
 export function StopMarketSignalScan() {
   return window['go']['main']['MonitorService']['StopMarketSignalScan']();
 }
@@ -112,4 +120,8 @@ export function StopMassBacktest() {
 
 export function StopMassZoneScan() {
   return window['go']['main']['MonitorService']['StopMassZoneScan']();
+}
+
+export function StopWaveTrendScan() {
+  return window['go']['main']['MonitorService']['StopWaveTrendScan']();
 }

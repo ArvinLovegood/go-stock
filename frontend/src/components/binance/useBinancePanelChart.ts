@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, ColorType } from 'lightweight-charts'
 import { emaFinite } from '../kline/calc'
 import { priceDecimalsFor } from '../kline/format'
-import { createFvgZonePrimitive, computeLatestFVGZones } from '../kline/fvgZonePrimitive'
+import { createFvgZonePrimitive, computeFVGZones } from '../kline/fvgZonePrimitive'
 import { GetBinanceCandleListEnv } from '../../../wailsjs/go/main/TradeService'
 
 export function useBinancePanelChart({
@@ -22,7 +22,7 @@ export function useBinancePanelChart({
   getSimulated: () => boolean
   getDarkTheme: () => boolean
 }) {
-const BAR_LEVELS = ['1m', '3m', '5m', '15m', '30m', '1H', '2H', '4H', '6H', '12H', '1D', '1W', '1M']
+const BAR_LEVELS = ['1m', '3m', '5m', '15m', '30m', '1H', '2H', '4H', '6H', '8H', '12H', '1D', '1W', '1M']
 const klineBar = ref('15m')
 const klineLoading = ref(false)
 let chart: any = null
@@ -35,7 +35,7 @@ const EMA_LEVELS = [
   { p: 99, color: '#a855f7' },
 ]
 let emaSeries: any[] = []
-/** 主图最新 FVG（未回补失衡缺口）区域叠加层 */
+/** 主图 FVG（全部历史失衡缺口，已回补淡化）区域叠加层 */
 let fvgPrimitive: any = null
 let lastTimes: number[] = []
 let lastCloses: number[] = []
@@ -50,10 +50,10 @@ let chartPriceDecimals = 0
 const upVolColor = computed(() => (upColorMode.value ? 'rgba(208,48,80,0.45)' : 'rgba(24,160,88,0.45)'))
 const downVolColor = computed(() => (upColorMode.value ? 'rgba(24,160,88,0.45)' : 'rgba(208,48,80,0.45)'))
 
-/** 重算未回补的最新 FVG 区域并刷新叠加层（看涨/看跌各取最新 1 个） */
+/** 重算全部历史 FVG 区域并刷新叠加层 */
 function refreshFvgZones() {
   if (!fvgPrimitive) return
-  const zones = computeLatestFVGZones(candleCache, 1).map((z: any) => ({
+  const zones = computeFVGZones(candleCache).map((z: any) => ({
     ...z,
     color: z.bull ? upColor.value : downColor.value,
   }))

@@ -147,13 +147,27 @@ func (b *BitgetFuturesApi) GetKLine(symbol, klt string, limit int, end string) *
 	if limit > 1000 {
 		limit = 1000
 	}
+	// Bitget 无原生 8H：按 4H 拉取两倍根数后两两聚合
+	want8H := isKlt8H(klt)
+	fetchLimit := limit
+	if want8H {
+		if limit > 500 {
+			limit = 500
+		}
+		fetchLimit = limit * 2
+	}
 	interval := bitgetIntervalFromKlt(klt)
 	endMs := bitgetEndTimeMs(end)
+	if endMs > 0 && want8H {
+		// end 指向上一根 8H 桶起点（T-8h）：游标抬到 T-1ms，
+		// 使上一桶的 4H 两根（T-8h、T-4h）被取到且不混入 T 桶
+		endMs += bar8HMs - 1
+	}
 
 	params := bitgetBaseParams(
 		"symbol", strings.ToUpper(symbol),
 		"granularity", interval,
-		"limit", strconv.Itoa(limit),
+		"limit", strconv.Itoa(fetchLimit),
 	)
 	if endMs > 0 {
 		params.Set("endTime", strconv.FormatInt(endMs, 10))
@@ -161,7 +175,11 @@ func (b *BitgetFuturesApi) GetKLine(symbol, klt string, limit int, end string) *
 
 	ctx, cancel := context.WithTimeout(context.Background(), bitgetProxyTimeout)
 	defer cancel()
-	key := fmt.Sprintf("kline:%s:%s:%d:%d", strings.ToUpper(symbol), interval, limit, endMs)
+	kltKey := interval
+	if want8H {
+		kltKey = "8H~4H"
+	}
+	key := fmt.Sprintf("kline:%s:%s:%d:%d", strings.ToUpper(symbol), kltKey, fetchLimit, endMs)
 	data, err := bitgetFetch(ctx, key, bitgetTTLKline, "/candles", params)
 	if err != nil {
 		logger.SugaredLogger.Warnf("获取 Bitget K线失败: symbol=%s granularity=%s err=%v", symbol, interval, err)
@@ -208,6 +226,9 @@ func (b *BitgetFuturesApi) GetKLine(symbol, klt string, limit int, end string) *
 			}
 		}
 		out = append(out, kd)
+	}
+	if want8H {
+		out = aggregate4HTo8H(out)
 	}
 	*result = out
 	return result
