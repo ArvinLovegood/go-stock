@@ -131,8 +131,9 @@ function refreshTelegraph() {
   flex-direction: column;
 }
 .home-page-panels {
-  flex: 1 1 0;
-  /* 三列面板最小高度：避免被上方图表挤压到只剩两行内容（用户反馈 #6） */
+  flex: 0 0 auto;
+  /* 确定高度：子项 height:100% 才有百分比参照，避免“列高=内容高度”导致塌陷 */
+  height: clamp(360px, calc(100vh - 560px), 720px);
   min-height: 320px;
 }
 :deep(.thin-scroll) {

@@ -251,7 +251,7 @@ onBeforeMount(() => {
     </template>
 
     <n-spin :show="loading">
-      <n-scrollbar style="height: 100%;">
+      <n-scrollbar style="height: 100%; min-height: 0;">
         <n-collapse v-if="groupedByDate.length" v-model:expanded-names="expandedNames" arrow-placement="left">
           <n-collapse-item v-for="day in groupedByDate" :key="day.date" :name="day.date">
             <template #header>
@@ -359,10 +359,14 @@ onBeforeMount(() => {
   display: flex;
   flex-direction: column;
 }
-.concept-events-card :deep(.n-card-content),
+.concept-events-card :deep(.n-card-content) {
+  flex: 1 1 0;
+  min-height: 0;
+  /* 去掉 100%，否则 header 高度会被重复计算一次，导致滚动容器视口错位 */
+  height: auto;
+}
 .concept-events-card :deep(.n-spin-container),
 .concept-events-card :deep(.n-spin-content) {
-  flex: 1 1 0;
   height: 100%;
   min-height: 0;
 }
