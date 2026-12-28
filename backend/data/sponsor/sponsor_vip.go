@@ -37,6 +37,13 @@ var SponsorV1Cutoff = time.Date(2026, 12, 1, 0, 0, 0, 0, time.FixedZone("CST", 8
 // SponsorDecryptKeyHex 由主程序在启动时注入；为空则使用 DefaultSponsorAESKeyHex。
 var SponsorDecryptKeyHex string
 
+// FreeEdition 免费版开关，由主程序启动时注入（见 build_flags_extra.go）。
+// 为 true 时 EffectiveSponsorVipStatus 直接返回有效 VIP2，不再解析与校验赞助码。
+var FreeEdition bool
+
+// FreeEditionVipLevel 免费版对外声明的 VIP 等级，与 VIP2 功能门控保持一致。
+const FreeEditionVipLevel = 2
+
 // SponsorVerifyPubKeyHex 可选覆盖默认验签公钥（主要用于单元测试）；为空时使用 DefaultSponsorEd25519PubKeyHex。
 var SponsorVerifyPubKeyHex string
 
@@ -290,6 +297,10 @@ func evaluateSponsorVip(info map[string]any, now time.Time) SponsorVipStatus {
 
 // EffectiveSponsorVipStatus 解密本地配置中的赞助码并返回完整判定结果（含未生效原因）。
 func EffectiveSponsorVipStatus() SponsorVipStatus {
+	if FreeEdition {
+		// 免费版：不要求赞助码，全部 VIP 等级功能按 VIP2 开放。
+		return SponsorVipStatus{Level: FreeEditionVipLevel, Active: true}
+	}
 	sponsorCode := strings.TrimSpace(stockdata.GetSettingConfig().SponsorCode)
 	if sponsorCode == "" {
 		return SponsorVipStatus{Reason: "未配置赞助码"}

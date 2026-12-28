@@ -148,6 +148,10 @@ func (s *SystemService) QuitApp() {
 }
 
 func (s *SystemService) CheckSponsorCode(sponsorCode string) map[string]any {
+	// 免费版：不校验赞助码，也不写库（避免把用户随手填的内容当权益来源）。
+	if FreeEdition {
+		return map[string]any{"code": 1, "msg": "本版本为免费版，已开放全部功能，无需填写赞助码"}
+	}
 	// 归一化后再持久化：粘贴常带入换行/零宽字符，存库时必须先洗掉，
 	// 否则每次读取都要重新清洗，展示端与校验端还可能看到不同的值。
 	sponsorCode = sponsor.NormalizeSponsorCode(sponsorCode)
@@ -236,9 +240,10 @@ func (s *SystemService) CheckUpdate(flag int) {
 		}
 	}
 
-	// 定制版本：不检查新版本、不启用自动更新（启动检查/定时检查/手动检查均在此拦截），
+	// 定制版本 / 二次开发私有构建（见 build_flags_extra.go 的 DisableAutoUpdate）：
+	// 不检查新版本、不启用自动更新（启动检查/定时检查/手动检查均在此拦截），
 	// 仅保留赞助码解密与 VIP 等级判定（VIP2 及以上仍同步资讯）
-	if CustomBuild {
+	if CustomBuild || DisableAutoUpdate {
 		if _, vipLevel, ok := s.app.isVip(sponsorCode, "", &models.GitHubReleaseVersion{}); ok {
 			level, _ := convertor.ToInt(vipLevel)
 			s.app.VipLevel = level

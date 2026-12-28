@@ -7,9 +7,6 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
-	"io"
-	"mime"
-	"net/http"
 	"go-stock/backend/agent"
 	"go-stock/backend/apppath"
 	"go-stock/backend/data"
@@ -19,6 +16,9 @@ import (
 	log "go-stock/backend/logger"
 	"go-stock/backend/machineid"
 	"go-stock/backend/models"
+	"io"
+	"mime"
+	"net/http"
 	"os"
 	"os/signal"
 	"path"
@@ -78,6 +78,7 @@ var wxgzh []byte
 
 // 股票基础数据 JSON 以预压缩 gzip 形式嵌入，减小二进制体积。
 // 注意：修改 build/*.json 后必须重新生成对应的 .gz 文件再编译。
+//
 //go:embed build/stock_basic.json.gz
 var stocksBinGz []byte
 
@@ -217,6 +218,8 @@ func main() {
 	checkDir(apppath.DataDir())
 	machineid.Init(BuildKey)
 	sponsor.SponsorDecryptKeyHex = BuildKey
+	// 免费版形态（见 build_flags_extra.go）：跳过赞助码解析与有效期校验，VIP2 功能全开。
+	sponsor.FreeEdition = FreeEdition
 	markdownapi.SetAppIcon(icon)
 	db.Init("")
 	// 本地接口（REST + MCP）：把桌面端 AI 能调用的一整套工具（行情/K线/资金流/
@@ -348,15 +351,15 @@ func main() {
 			// 未命中嵌入文件的请求在此尝试读取同名 .gz 解压返回（见 gzipAssetHandler）
 			Handler: http.HandlerFunc(gzipAssetHandler),
 		},
-		Menu:                     AppMenu,
-		Logger:                   logger.NewFileLogger(filepath.Join(apppath.LogsDir(), "wails.log")),
-		LogLevel:                 logger.DEBUG,
-		LogLevelProduction:       logger.INFO,
-		OnStartup:                app.startup,
-		OnDomReady:               app.domReady,
-		OnBeforeClose:            app.beforeClose,
-		OnShutdown:               app.shutdown,
-		WindowStartState:         options.Normal,
+		Menu:               AppMenu,
+		Logger:             logger.NewFileLogger(filepath.Join(apppath.LogsDir(), "wails.log")),
+		LogLevel:           logger.DEBUG,
+		LogLevelProduction: logger.INFO,
+		OnStartup:          app.startup,
+		OnDomReady:         app.domReady,
+		OnBeforeClose:      app.beforeClose,
+		OnShutdown:         app.shutdown,
+		WindowStartState:   options.Normal,
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: "go-stock",
 			OnSecondInstanceLaunch: func(secondInstanceData options.SecondInstanceData) {
