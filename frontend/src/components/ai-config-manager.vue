@@ -150,6 +150,7 @@ const aiPlatformOptions = [
   {label: 'OpenAI (https://api.openai.com/v1)', value: 'https://api.openai.com/v1'},
   {label: 'Azure OpenAI (https://YOUR_RESOURCE.openai.azure.com/openai/v1)', value: 'https://YOUR_RESOURCE.openai.azure.com/openai/v1'},
   {label: 'OpenRouter (https://openrouter.ai/api/v1)', value: 'https://openrouter.ai/api/v1'},
+  {label: 'TrustedRouter (https://api.trustedrouter.com/v1)', value: 'https://api.trustedrouter.com/v1'},
   {label: 'Ollama (http://localhost:11434/v1)', value: 'http://localhost:11434/v1'},
 ]
 

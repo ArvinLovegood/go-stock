@@ -37,7 +37,7 @@
 
 ### Q: go-stock 支持哪些 AI 模型平台？
 
-**A:** 共 24 个预设平台，常用包括 DeepSeek、硅基流动、智谱AI、字节豆包（火山引擎）、阿里云百炼、Moonshot、腾讯混元、讯飞星火、零一万物、MiniMax、小米MiMo、腾讯云TokenHub、OpenAI、Azure OpenAI、OpenRouter、Ollama，以及所有兼容 OpenAI API 格式的平台。各平台还提供 Coding Plan / Token Plan 等订阅制套餐接口。
+**A:** 共 24 个预设平台，常用包括 DeepSeek、硅基流动、智谱AI、字节豆包（火山引擎）、阿里云百炼、Moonshot、腾讯混元、讯飞星火、零一万物、MiniMax、小米MiMo、腾讯云TokenHub、OpenAI、Azure OpenAI、OpenRouter、TrustedRouter、Ollama，以及所有兼容 OpenAI API 格式的平台。各平台还提供 Coding Plan / Token Plan 等订阅制套餐接口。
 
 ---
 

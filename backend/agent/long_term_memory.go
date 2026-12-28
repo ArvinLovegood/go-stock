@@ -42,6 +42,7 @@ import (
 	"github.com/samber/lo"
 
 	"go-stock/backend/data"
+	llmapi "go-stock/backend/data/llm"
 	"go-stock/backend/logger"
 )
 
@@ -309,8 +310,15 @@ func buildEmbeddingFuncWith(aiConfigID uint, embeddingModel string) (chromem.Emb
 // 环境变量代理（HTTP_PROXY/HTTPS_PROXY），导致国内端点被代理断连（EOF/TLS 超时），
 // 故此处自建显式 transport 的客户端。
 func buildEmbeddingHTTPClient(aiConfig *data.AIConfig) *http.Client {
+	var roundTripper http.RoundTripper = newChatModelTransport(resolveAIProxyForConfig(aiConfig))
+	if aiConfig != nil && llmapi.IsTrustedRouterBaseURL(aiConfig.BaseUrl) {
+		roundTripper = &headerInjectTransport{
+			base:    roundTripper,
+			headers: llmapi.ParseAIHeaders(aiConfig.BaseUrl, ""),
+		}
+	}
 	return &http.Client{
-		Transport: newChatModelTransport(resolveAIProxyForConfig(aiConfig)),
+		Transport: roundTripper,
 		Timeout:   120 * time.Second,
 	}
 }

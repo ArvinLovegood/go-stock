@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -119,40 +120,69 @@ func newAIConfigFetchClient(baseUrl string, httpProxyEnabled bool, httpProxy str
 	return client
 }
 
-func fetchAiModels(baseUrl, apiKey, extraHeaders string, httpProxyEnabled bool, httpProxy string) ([]string, error) {
+// aiModelItem /models 接口返回的单个模型。除 ID 外的字段目前仅用于 TrustedRouter。
+type aiModelItem struct {
+	ID            string `json:"id"`
+	ContextLength int    `json:"context_length"`
+	Architecture  struct {
+		OutputModalities []string `json:"output_modalities"`
+	} `json:"architecture"`
+}
+
+// isChatOrEmbedding 判断模型是否输出文本或向量（图片、视频、语音模型无法用于本应用）。
+func (m aiModelItem) isChatOrEmbedding() bool {
+	return slices.Contains(m.Architecture.OutputModalities, "text") ||
+		slices.Contains(m.Architecture.OutputModalities, "embeddings")
+}
+
+func fetchAiModelItems(baseUrl, apiKey, extraHeaders string, httpProxyEnabled bool, httpProxy string) ([]aiModelItem, error) {
 	baseUrl = strutil.Trim(baseUrl)
 	apiKey = strutil.Trim(apiKey)
 	if baseUrl == "" || apiKey == "" {
-		return []string{}, fmt.Errorf("请先填写接口地址和 apiKey")
+		return nil, fmt.Errorf("请先填写接口地址和 apiKey")
 	}
 
-	type modelItem struct {
-		ID string `json:"id"`
-	}
 	var respData struct {
-		Data []modelItem `json:"data"`
+		Data []aiModelItem `json:"data"`
 	}
 
+	isTrustedRouter := llmapi.IsTrustedRouterBaseURL(baseUrl)
 	client := newAIConfigFetchClient(baseUrl, httpProxyEnabled, httpProxy)
 	req := client.R().
-		SetHeader("Authorization", "Bearer "+apiKey).
 		SetHeader("Content-Type", "application/json").
 		SetResult(&respData)
-	if extra := llmapi.BuildExtraHeaders(extraHeaders, ""); len(extra) > 0 {
+	if isTrustedRouter {
+		// 模型列表是公开接口，无需携带 apiKey；compact 视图体积更小，便于在超时前取回
+		req = req.SetQueryParam("view", "compact")
+	} else {
+		req = req.SetHeader("Authorization", "Bearer "+apiKey)
+	}
+	if extra := llmapi.BuildExtraHeaders(baseUrl, extraHeaders, ""); len(extra) > 0 {
 		req = req.SetHeaders(extra)
 	}
 	resp, err := req.Get("/models")
 	if err != nil {
 		logger.SugaredLogger.Errorf("FetchAiModels error: %v", err)
-		return []string{}, err
+		return nil, err
 	}
 	if resp.IsError() {
 		logger.SugaredLogger.Errorf("FetchAiModels http error: %s", resp.Status())
-		return []string{}, fmt.Errorf("HTTP %s", resp.Status())
+		return nil, fmt.Errorf("HTTP %s", resp.Status())
+	}
+	if isTrustedRouter {
+		return slices.DeleteFunc(respData.Data, func(m aiModelItem) bool { return !m.isChatOrEmbedding() }), nil
+	}
+	return respData.Data, nil
+}
+
+func fetchAiModels(baseUrl, apiKey, extraHeaders string, httpProxyEnabled bool, httpProxy string) ([]string, error) {
+	items, err := fetchAiModelItems(baseUrl, apiKey, extraHeaders, httpProxyEnabled, httpProxy)
+	if err != nil {
+		return []string{}, err
 	}
 
-	modelsList := make([]string, 0, len(respData.Data))
-	for _, m := range respData.Data {
+	modelsList := make([]string, 0, len(items))
+	for _, m := range items {
 		if strings.TrimSpace(m.ID) != "" {
 			modelsList = append(modelsList, m.ID)
 		}
@@ -211,7 +241,17 @@ func (s *AgentService) FetchAiModelInfo(baseUrl, apiKey, modelName, extraHeaders
 		Source:        "",
 	}
 
-	if apiKey != "" {
+	if llmapi.IsTrustedRouterBaseURL(baseUrl) {
+		// TrustedRouter 没有 /models/{id} 接口，上下文窗口从模型列表读取
+		items, _ := fetchAiModelItems(baseUrl, apiKey, extraHeaders, httpProxyEnabled, httpProxy)
+		for _, m := range items {
+			if m.ID == modelName && m.ContextLength > 0 {
+				info.ContextWindow = m.ContextLength
+				info.Source = "api"
+				break
+			}
+		}
+	} else if apiKey != "" {
 		type modelDetail struct {
 			ID             string `json:"id"`
 			MaxContextLen  int    `json:"max_context_length"`
@@ -226,7 +266,7 @@ func (s *AgentService) FetchAiModelInfo(baseUrl, apiKey, modelName, extraHeaders
 			SetHeader("Authorization", "Bearer "+apiKey).
 			SetHeader("Content-Type", "application/json").
 			SetResult(&detail)
-		if extra := llmapi.BuildExtraHeaders(extraHeaders, ""); len(extra) > 0 {
+		if extra := llmapi.BuildExtraHeaders(baseUrl, extraHeaders, ""); len(extra) > 0 {
 			req = req.SetHeaders(extra)
 		}
 		resp, err := req.Get("/models/" + modelName)
