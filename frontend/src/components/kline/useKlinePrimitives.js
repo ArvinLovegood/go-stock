@@ -21,6 +21,7 @@ import {
   rsiBundle,
   divergenceValues,
   buySellPointsValues,
+  isWaveTrendOnlyReasons,
   temaTurnPointsValues,
   hullTurnPointsValues,
   smaValues,
@@ -148,6 +149,7 @@ export function useKlinePrimitives(deps) {
   function applyTrendFilter(data, closes) {
     const keep = (item, buy) => {
       if (item.i == null || item.i + 1 < 144) return true
+      if (isWaveTrendOnlyReasons(item.reasons)) return true
       const ma144 = smaValues(closes.slice(item.i - 143, item.i + 1), 144)[143]
       if (!(ma144 > 0)) return true
       const px = closes[item.i]
@@ -626,6 +628,7 @@ export function useKlinePrimitives(deps) {
           color: '#38bdf8',
           mitigated: false,
           label: `SR${i + 1}·${ch.strength}`,
+          labelRight: true,
         })),
       }
       srChannelCache.version = mergedRawRowsVersion.value
@@ -660,6 +663,7 @@ export function useKlinePrimitives(deps) {
           mitigated: z.swept,
           color: z.bull ? CLR_RISE : CLR_FALL,
           label: z.swept ? '' : (z.bull ? `SSL·${z.touches}` : `BSL·${z.touches}`),
+          labelRight: true,
         })),
       }
       liquidityCache.version = mergedRawRowsVersion.value

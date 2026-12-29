@@ -20,7 +20,7 @@ import (
 // 信号 → 币安 USDT-M 自动交易。
 //
 // 与 OKX 共用信号监控池与 sim/live 环境标注，但只吃 bn: 前缀代码，在币安测试网/主网下单。
-// 门控顺序对齐 OKX：周期 → 分数 → 去重 → 冷却 → 同向不加仓 → 反向平仓 → 方向/顺势/日限额
+// 门控顺序对齐 OKX：周期 → 分数 → 去重 → 同向不加仓 → 反向平仓 → 冷却 → WaveTrend MA144 → 方向/顺势/日限额
 // → 持仓数与保证金率 → 杠杆 → 止盈区间 → 市价开仓（可附带交易所条件单）。
 // 流水写入同一张 signal_trade_record，Venue=binance，与 OKX 流水互不去重、互不清空。
 
@@ -305,10 +305,6 @@ func binanceSignalTradeOne(r models.SignalRecord, cfg binanceSignalTradeConf, am
 		logger.SugaredLogger.Infof("币安信号自动交易跳过[%s]: %s 金额低于最小下单量冷却中（剩余 %s）", envLabel, symbol, d.Truncate(time.Second))
 		return
 	}
-	if d := binanceCooldownRemaining(simulated, symbol, r.Kind); d > 0 {
-		logger.SugaredLogger.Infof("币安信号自动交易跳过[%s]: %s %s 平仓后冷却中（剩余 %s）", envLabel, symbol, r.Kind, d.Truncate(time.Second))
-		return
-	}
 	same, posErr := binanceHasSameDirection(symbol, r.Kind, simulated)
 	if posErr != nil {
 		logger.SugaredLogger.Warnf("币安信号自动交易跳过[%s]: %s 查询持仓失败: %v", envLabel, symbol, posErr)
@@ -352,6 +348,15 @@ func binanceSignalTradeOne(r models.SignalRecord, cfg binanceSignalTradeConf, am
 			binanceRecordSkipped(rec, fmt.Sprintf("反向平仓已成交，反手分数 %.6g < 门槛 %.6g，只平不开", signalScoreOf(r), cfg.ReverseMinScore))
 			return
 		}
+	}
+	// 冷却只拦同向再开仓。放在反向平仓之后，避免反向信号被整笔丢掉。
+	if d := binanceCooldownRemaining(simulated, symbol, r.Kind); d > 0 {
+		logger.SugaredLogger.Infof("币安信号自动交易跳过[%s]: %s %s 平仓后冷却中（剩余 %s）", envLabel, symbol, r.Kind, d.Truncate(time.Second))
+		return
+	}
+	if reason := binanceWaveTrendMA144OpenBlock(r, symbol, simulated); reason != "" {
+		logger.SugaredLogger.Infof("币安信号自动交易跳过[%s]: %s %s %s", envLabel, symbol, r.Kind, reason)
+		return
 	}
 	if reason := binanceOpenBlock(cfg, r.Kind, symbol, simulated); reason != "" {
 		logger.SugaredLogger.Infof("币安信号自动交易跳过[%s]: %s %s %s", envLabel, symbol, r.Kind, reason)

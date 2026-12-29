@@ -5,6 +5,7 @@ import { onPrice, taValues } from './talib'
 import { smaValues, macdBundle, rsiBundle, atrValues, vwapValues } from './core'
 import { kdjBundle, mfiValues, supertrendValues, cciValues, donchianChannelValues, adxValues, cmfValues, bbiValues } from './indicators'
 import { trixSlopeValues, chopValues, temaVelocityBundle, smiValues } from './maFamily'
+import { waveTrendValues } from './extras'
 
 /**
  * 买卖点各路信号采用等权计数制（2026-09 由加权制简化而来）：每路信号命中记 1 分，
@@ -51,13 +52,42 @@ export const BUY_SELL_ROUTES = [
   { id: 'stFlip', group: 3, buy: '趋势翻多', sell: '趋势翻空' },
   { id: 'bbiCross', group: 3, buy: '上穿BBI', sell: '下穿BBI' },
   { id: 'smiZone', group: 4, buy: 'SMI底部区转强', sell: 'SMI顶部区转弱' },
+  // 可选第 16 路：不进入「留空 = 全部 15 路」。只在监控/扫描显式勾选 waveTrend 时参与，
+  // 避免把历史共振口径改成 16 路。超卖金叉 / 超买死叉是均值回归事件，单独命中时跳过顺势门控。
+  { id: 'waveTrend', group: 4, buy: 'WT超卖金叉', sell: 'WT超买死叉' },
 ]
 
 /** 买卖点路由分组中文名（面板分组下拉用） */
 export const BUY_SELL_ROUTE_GROUPS = ['震荡组', '动量组', '量价组', '趋势组', '摆动区组']
 
-/** 共振强度满分（15 路信号全部命中）；箭头标签按 命中路数/15 折算百分比 */
+/** 共振强度满分（默认 15 路全部命中）；箭头标签按 命中路数/15 折算百分比。可选 WaveTrend 不计入满分。 */
 export const BUY_SELL_MAX_SCORE = 15
+
+/** WaveTrend(10,21,4) 极值区。只在 ±level 以外发生金叉/死叉才出买卖点，与指标说明一致。 */
+export const WAVE_TREND_EXTREME_LEVEL = 53
+
+/**
+ * 第 i 根是否为 WaveTrend 极值交叉。
+ * 买：WT1 ≤ -level 且上穿 WT2；卖：WT1 ≥ +level 且下穿 WT2。未交叉或在区内钝化返回 null。
+ */
+export function waveTrendExtremeSide(wt1, wt2, i, level = WAVE_TREND_EXTREME_LEVEL) {
+  if (i < 1 || !wt1 || !wt2) return null
+  const v = wt1[i]
+  const s = wt2[i]
+  const p1 = wt1[i - 1]
+  const p2 = wt2[i - 1]
+  if (![v, s, p1, p2].every((x) => x != null && Number.isFinite(x))) return null
+  if (v <= -level && p1 <= p2 && v > s) return 'buy'
+  if (v >= level && p1 >= p2 && v < s) return 'sell'
+  return null
+}
+
+/** 理由是否只含 WaveTrend 极值交叉。这类信号是均值回归，不套 MA20/MA144 顺势过滤。 */
+export function isWaveTrendOnlyReasons(reasons) {
+  return Array.isArray(reasons)
+    && reasons.length > 0
+    && reasons.every((r) => r === 'WT超卖金叉' || r === 'WT超买死叉')
+}
 
 /**
  * 「买卖点预测」多指标共振检测（纯因果：第 i 根只用 [0, i] 数据，无未来函数）
@@ -168,10 +198,11 @@ export const BUY_SELL_MAX_SCORE = 15
  *   卖点依赖卖向边际为负的「放量」信号，实测更差，勿改回 3）；minGap 同类聚类间距；
  *   window 买点共振累计窗口根数；sellWindow 卖点共振累计窗口根数（更短=确认更快，默认 2）；
  *   dayKeys 与序列等长的交易日键（分钟周期传入以启用当日累计均价线）；intraday 是否分钟周期；
- *   routes 参与共振的路由 id 数组（BUY_SELL_ROUTES 的子集；null/空 = 全部 15 路，默认现行为）；
+ *   routes 参与共振的路由 id 数组（BUY_SELL_ROUTES 的子集；null/空 = 全部 15 路，不含可选 waveTrend）；
  *   mode 组合触发模式：'score' 共振分数≥minScore（默认，只统计选中路由）/ 'any' 任一选中路由命中即出信号
  *   （needScore=1、不要求组覆盖，适合单指标实操）/ 'all' 窗口内全部选中路由齐备（忽略 minScore/minGroups，
- *   路由越多信号越稀疏）。三种模式下 MA20/ATR/CHOP/质量等位置级门控全部保留
+ *   路由越多信号越稀疏）。三种模式下 MA20/ATR/CHOP/质量等位置级门控对 15 路共振保留；
+ *   窗口内只有 WaveTrend 极值交叉时跳过这些顺势门控（超卖金叉常在均线下方）
  * @returns {{buys:Array,sells:Array}} 每项 { i, price, score, reasons: string[] }
  */
 export function buySellPointsValues(highs, lows, closes, vols, {
@@ -189,9 +220,10 @@ export function buySellPointsValues(highs, lows, closes, vols, {
   const empty = { buys: [], sells: [] }
   if (len < 30) return empty
 
-  // 路由组合：active = 选中的路由集合（null = 全部）；采集层按路由过滤，
-  // 窗口累计/聚类/理由自然只含选中路由。mode 见 @param opts
+  // 路由组合：active = 选中的路由集合（null = 全部 15 路，不含可选 waveTrend）。
+  // 采集层按路由过滤，窗口累计/聚类/理由自然只含选中路由。mode 见 @param opts
   const active = Array.isArray(routes) && routes.length ? new Set(routes) : null
+  const wantWaveTrend = !!(active && active.has('waveTrend'))
   const isAny = mode === 'any'
   const isAll = mode === 'all'
   // 命中入组 helper：统一追加 routeId 并按选中路由过滤（hit = [组别, 标签, 1, routeId]）
@@ -253,6 +285,8 @@ export function buySellPointsValues(highs, lows, closes, vols, {
   const bbi = bbiValues(closes)
   const bbiUp = (i) => bbi[i] != null && bbi[i - 1] != null && closes[i] > bbi[i] && closes[i - 1] <= bbi[i - 1]
   const bbiDown = (i) => bbi[i] != null && bbi[i - 1] != null && closes[i] < bbi[i] && closes[i - 1] >= bbi[i - 1]
+  // WaveTrend(10,21,4) 极值交叉：仅显式勾选时计算。超卖区金叉=买，超买区死叉=卖。
+  const wave = wantWaveTrend ? waveTrendValues(highs, lows, closes, 10, 21, 4) : null
 
   // 逐根采集命中：组别 0=震荡(osc) 1=动量(mom) 2=量价(vol) 3=趋势(trend) 4=摆动区(zone)，
   // 等权计数（每路 1 分）；hit 第 4 元素为 routeId（面板路由勾选与组合模式用）
@@ -279,6 +313,7 @@ export function buySellPointsValues(highs, lows, closes, vols, {
     if (stFlipUp(i)) pushHit(b, 3, '趋势翻多', 'stFlip')
     if (bbiUp(i)) pushHit(b, 3, '上穿BBI', 'bbiCross')
     if (smiBuySet && smiBuySet.has(i)) pushHit(b, 4, 'SMI底部区转强', 'smiZone')
+    if (wave && waveTrendExtremeSide(wave.wt1, wave.wt2, i) === 'buy') b.push([4, 'WT超卖金叉', 1, 'waveTrend'])
     buyHits[i] = b
 
     const s = []
@@ -299,6 +334,7 @@ export function buySellPointsValues(highs, lows, closes, vols, {
     if (stFlipDown(i)) pushHit(s, 3, '趋势翻空', 'stFlip')
     if (bbiDown(i)) pushHit(s, 3, '下穿BBI', 'bbiCross')
     if (smiSellSet && smiSellSet.has(i)) pushHit(s, 4, 'SMI顶部区转弱', 'smiZone')
+    if (wave && waveTrendExtremeSide(wave.wt1, wave.wt2, i) === 'sell') s.push([4, 'WT超买死叉', 1, 'waveTrend'])
     sellHits[i] = s
   }
 
@@ -389,11 +425,15 @@ export function buySellPointsValues(highs, lows, closes, vols, {
     for (const r of active) if (!win.routeIds.has(r)) return false
     return true
   }
+  // 窗口里只有 WaveTrend 极值交叉时，这是均值回归事件：日K 的 MA20/CHOP/质量门控会把超卖金叉滤掉。
+  const waveTrendOnly = (win) => win.routeIds.size === 1 && win.routeIds.has('waveTrend')
   for (let i = Math.max(w, wSell); i < len; i++) {
     const b = collectWindowHits(buyHits, i, w)
-    if (b.score >= needScore && b.groups >= needGroups && allRoutesOk(b) && trendOk(i, true) && regimeBuyOk(i) && buyQualityOk(i)) candBuys.push({ i, ...b })
+    const buyGate = waveTrendOnly(b) || (trendOk(i, true) && regimeBuyOk(i) && buyQualityOk(i))
+    if (b.score >= needScore && b.groups >= needGroups && allRoutesOk(b) && buyGate) candBuys.push({ i, ...b })
     const s = collectWindowHits(sellHits, i, wSell)
-    if (s.score >= needScore && s.groups >= needGroups && allRoutesOk(s) && trendOk(i, false) && calmOk(i) && regimeSellOk(i) && sellConfirmOk(i)) candSells.push({ i, ...s })
+    const sellGate = waveTrendOnly(s) || (trendOk(i, false) && calmOk(i) && regimeSellOk(i) && sellConfirmOk(i))
+    if (s.score >= needScore && s.groups >= needGroups && allRoutesOk(s) && sellGate) candSells.push({ i, ...s })
   }
 
   // 聚类（同类信号在 minGap 内合并为一簇）

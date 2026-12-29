@@ -341,7 +341,7 @@ function applySignalPreset(key) {
               <n-select v-model:value="okxSignalTradeKltsSel" multiple :options="okxKltOptions" placeholder="留空=不过滤（全部周期都会下单）" clearable/>
             </n-form-item-gi>
             <n-form-item-gi :span="8" path="okxSignalTradeMinScore">
-              <template #label>最低信号分数<HelpTip :lines="['买卖点信号为多路指标共振产生（满分 15 分）：分数 = 参与共振的路数，路数越多信号越可靠。', '低于该分数的信号不自动下单；建议设 8~10 过滤低分噪声（15 路制 ≈ 53%~67%，相当于旧 10 路制 6~7 的严格度），留空 = 不限制（所有信号都下单）。', '注意：信号集扩路后满分变大，若此前设过 6~7，建议同步上调以免门槛变松；监控里选了「任一命中/全部命中」组合模式的信号不受该门槛限制。']"/></template>
+              <template #label>最低信号分数<HelpTip :lines="['买卖点信号为多路指标共振产生（满分 15 分）：分数 = 参与共振的路数，路数越多信号越可靠。', '低于该分数的信号不自动下单；建议设 8~10 过滤低分噪声（15 路制 ≈ 53%~67%，相当于旧 10 路制 6~7 的严格度），留空 = 不限制（所有信号都下单）。', '注意：信号集扩路后满分变大，若此前设过 6~7，建议同步上调以免门槛变松；监控里选了「任一命中/全部命中」组合模式的信号不受该门槛限制。', 'WaveTrend 极值交叉须在监控里单独勾选，并建议用「任一路命中」：该模式下不受本分数门槛限制。']"/></template>
               <n-input type="text" placeholder="如 8，留空=不限制" v-model:value="form.okxSignalTradeMinScore" clearable/>
             </n-form-item-gi>
             <n-form-item-gi :span="8" path="okxSignalReverseMinScore">

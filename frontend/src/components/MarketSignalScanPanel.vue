@@ -362,7 +362,7 @@ async function exportExcel() {
       </NFlex>
       <NFlex :size="8" align="center" style="margin-top: 8px;">
         <div class="field" style="flex: 2;">
-          <NText depth="3" style="font-size: 12px;">买卖点路由（留空 = 全部 15 路，并保留日K扩展维度）</NText>
+          <NText depth="3" style="font-size: 12px;">买卖点路由（留空 = 全部 15 路加日K扩展；WaveTrend 须单独勾选）</NText>
           <NSelect
             v-model:value="routes"
             multiple
@@ -443,7 +443,7 @@ async function exportExcel() {
       </NFlex>
       <NText depth="3" style="font-size: 12px; display: block; margin-top: 6px;">
         数据源为通达信行情（gotdx），逐只拉取 K 线并用与图表同口径的买卖点共振算法打分；
-        打开本页时路由和组合模式取自股票监控池，之后可在这里单独改。路由留空时仍按全部 15 路加日K扩展维度打分。
+        打开本页时路由和组合模式取自股票监控池，之后可在这里单独改。路由留空时仍按全部 15 路加日K扩展维度打分；WaveTrend 极值交叉须单独勾选才会参与。
         全市场数千只，扫描需数分钟，可随时停止。时间范围=只保留最近 N 个交易日内确认的信号。
       </NText>
     </div>

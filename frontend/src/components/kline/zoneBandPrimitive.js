@@ -53,9 +53,23 @@ class ZoneBandRenderer {
         const fontSize = 10 * vpr
         ctx.font = `${fontSize}px ${LABEL_FONT_FAMILY}`
         ctx.fillStyle = `rgba(${rgb},0.9)`
-        ctx.textBaseline = 'bottom'
-        ctx.textAlign = 'left'
-        ctx.fillText(z.label, x1 + 3 * hpr, Math.max(fontSize, y1 - 1 * vpr))
+        if (z.labelRight) {
+          const gap = 4 * hpr
+          const textWidth = ctx.measureText(z.label).width
+          if (x2 + gap + textWidth <= width) {
+            ctx.textBaseline = 'middle'
+            ctx.textAlign = 'left'
+            ctx.fillText(z.label, x2 + gap, (y1 + y2) / 2)
+          } else {
+            ctx.textBaseline = 'bottom'
+            ctx.textAlign = 'right'
+            ctx.fillText(z.label, x2 - 3 * hpr, Math.max(fontSize, y1 - 1 * vpr))
+          }
+        } else {
+          ctx.textBaseline = 'bottom'
+          ctx.textAlign = 'left'
+          ctx.fillText(z.label, x1 + 3 * hpr, Math.max(fontSize, y1 - 1 * vpr))
+        }
       }
     })
   }
@@ -106,6 +120,7 @@ class ZoneBandPaneView {
         color: z.color,
         mitigated: !!z.mitigated,
         label: z.label || '',
+        labelRight: !!z.labelRight,
       })
     }
     this._renderer.setData({ zones: marks })

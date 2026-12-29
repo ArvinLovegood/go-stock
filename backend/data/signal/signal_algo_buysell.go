@@ -3,6 +3,8 @@ package signal
 import (
 	"math"
 	"strings"
+
+	toolkit "go-stock/backend/data/toolkit"
 )
 
 // 主算法：14+4 路共振打分（基础路与 buySellPointsValues 同口径）（从 signal_algo.go 拆分，同包，函数体逐字保留）
@@ -22,7 +24,7 @@ type BuySellPointsOptions struct {
 	Opens         []float64 // 开盘价序列（K线形态/获利盘/多周期需要）
 	Amounts       []float64 // 成交额序列（元，获利盘锚点需要）
 	TurnoverRates []float64 // 换手率序列（小数 0~1，获利盘衰减需要；全 0 时该维度跳过）
-	// Routes 参与共振的路由 id。空 = 全部命中（含日K扩展维度）。
+	// Routes 参与共振的路由 id。空 = 全部 15 路加日K扩展维度，不含可选的 waveTrend。
 	// Mode：score=分数门槛，any=任一路命中，all=所选路由在窗口内齐备。
 	Routes []string
 	Mode   string
@@ -186,6 +188,19 @@ func BuySellPointsValues(highs, lows, closes, vols []float64, opts *BuySellPoint
 		smiSellSet[i] = true
 	}
 
+	// WaveTrend(10,21,4) 极值交叉：只在路由显式包含 waveTrend 时计算，避免改默认 15 路口径。
+	wantWave := false
+	for _, id := range o.Routes {
+		if strings.TrimSpace(id) == "waveTrend" {
+			wantWave = true
+			break
+		}
+	}
+	var wt1, wt2 []float64
+	if wantWave {
+		wt1, wt2 = toolkit.WaveTrend(highs, lows, closes, 10, 21, 4)
+	}
+
 	// ---- 扩展评分维度（仅日K类周期；数据缺失的维度静默跳过，不阻塞其他维度） ----
 	extOn := !o.Intraday && len(o.Opens) == length
 	var bias6 []float64
@@ -327,6 +342,9 @@ func BuySellPointsValues(highs, lows, closes, vols []float64, opts *BuySellPoint
 		if smiBuySet[i] {
 			b = append(b, signalHit{4, "SMI底部区转强", 1, "smiZone"})
 		}
+		if waveTrendExtremeSide(wt1, wt2, i, 53) == "buy" {
+			b = append(b, signalHit{4, "WT超卖金叉", 1, "waveTrend"})
+		}
 		if extOn {
 			if crossUp(bias6, i, -8) {
 				b = append(b, signalHit{0, "BIAS超卖回升", 1, ""})
@@ -396,6 +414,9 @@ func BuySellPointsValues(highs, lows, closes, vols []float64, opts *BuySellPoint
 		}
 		if smiSellSet[i] {
 			s = append(s, signalHit{4, "SMI顶部区转弱", 1, "smiZone"})
+		}
+		if waveTrendExtremeSide(wt1, wt2, i, 53) == "sell" {
+			s = append(s, signalHit{4, "WT超买死叉", 1, "waveTrend"})
 		}
 		if extOn {
 			if crossDown(bias6, i, 8) {
@@ -537,13 +558,18 @@ func BuySellPointsValues(highs, lows, closes, vols []float64, opts *BuySellPoint
 	if wSell > startIdx {
 		startIdx = wSell
 	}
+	waveOnly := func(got map[string]bool) bool {
+		return len(got) == 1 && got["waveTrend"]
+	}
 	for i := startIdx; i < length; i++ {
 		bh := collectWindowHits(buyHits, i, w, active)
-		if bh.score >= needScore && bh.groups >= needGroups && allRoutesOk(bh.routes) && trendOk(i, true) && regimeBuyOk(i) && buyQualityOk(i) {
+		buyGate := waveOnly(bh.routes) || (trendOk(i, true) && regimeBuyOk(i) && buyQualityOk(i))
+		if bh.score >= needScore && bh.groups >= needGroups && allRoutesOk(bh.routes) && buyGate {
 			candBuys = append(candBuys, candSignal{i: i, score: bh.score, groups: bh.groups, reasons: bh.reasons})
 		}
 		sh := collectWindowHits(sellHits, i, wSell, active)
-		if sh.score >= needScore && sh.groups >= needGroups && allRoutesOk(sh.routes) && trendOk(i, false) && calmOk(i) && regimeSellOk(i) && sellConfirmOk(i) {
+		sellGate := waveOnly(sh.routes) || (trendOk(i, false) && calmOk(i) && regimeSellOk(i) && sellConfirmOk(i))
+		if sh.score >= needScore && sh.groups >= needGroups && allRoutesOk(sh.routes) && sellGate {
 			candSells = append(candSells, candSignal{i: i, score: sh.score, groups: sh.groups, reasons: sh.reasons})
 		}
 	}
@@ -564,4 +590,22 @@ func BuySellPointsValues(highs, lows, closes, vols []float64, opts *BuySellPoint
 		}
 	}
 	return
+}
+
+// waveTrendExtremeSide 与前端 waveTrendExtremeSide 同口径：超卖区金叉=buy，超买区死叉=sell。
+func waveTrendExtremeSide(wt1, wt2 []float64, i int, level float64) string {
+	if i < 1 || i >= len(wt1) || i >= len(wt2) {
+		return ""
+	}
+	v, s, p1, p2 := wt1[i], wt2[i], wt1[i-1], wt2[i-1]
+	if isNaN(v) || isNaN(s) || isNaN(p1) || isNaN(p2) {
+		return ""
+	}
+	if v <= -level && p1 <= p2 && v > s {
+		return "buy"
+	}
+	if v >= level && p1 >= p2 && v < s {
+		return "sell"
+	}
+	return ""
 }

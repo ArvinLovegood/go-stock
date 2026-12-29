@@ -25,7 +25,7 @@ import { GetStockKLineWithFallback } from '../../../wailsjs/go/main/StockService
 import { IsHKTradingTime, IsTradingTime, IsUSTradingTime } from '../../../wailsjs/go/main/MarketService'
 import { GetOKXPositionListEnv } from '../../../wailsjs/go/main/TradeService'
 import { ClearSignalRecords, GetSignalRecordPage, GetSignalStats, GetSignalScanInterval, SetSignalScanInterval, NotifySignal, SaveSignalRecords } from '../../../wailsjs/go/main/MonitorService'
-import { buySellPointsValues, smaValues, temaTurnPointsValues, hullTurnPointsValues, BUY_SELL_MAX_SCORE, BUY_SELL_ROUTES, alignStepSeries } from './calc'
+import { buySellPointsValues, smaValues, temaTurnPointsValues, hullTurnPointsValues, BUY_SELL_MAX_SCORE, BUY_SELL_ROUTES, isWaveTrendOnlyReasons, alignStepSeries } from './calc'
 import { runOkxTrendScan, scanOneTrend } from './okxTrendScanner'
 import { extractOHLCV } from './bars'
 import { BUY_SELL_SCORE_OPTIONS, CN_TZ, DAILY_LIKE_KLT, DEFAULT_ADJUST, INTERVALS } from './constants'
@@ -588,8 +588,9 @@ export function createSignalMonitor(opts: MonitorOptions) {
     /** 买卖点灵敏度（与图表同一套档位定义） */
     minScore: 6,
     /**
-     * 买卖点指标路由（自动交易/提醒用哪些指标的买卖点）：null = 全部 15 路（默认，兼容旧行为）。
-     * 合法 id 见 calc.ts 的 BUY_SELL_ROUTES；'smiZone' = SMI 区域买卖点（底部区转强/顶部区转弱）
+     * 买卖点指标路由（自动交易/提醒用哪些指标的买卖点）：null = 全部 15 路（默认，不含 WaveTrend）。
+     * 合法 id 见 calc.ts 的 BUY_SELL_ROUTES；'smiZone' = SMI 区域买卖点；
+     * 'waveTrend' = WaveTrend(10,21,4) 超卖金叉 / 超买死叉，须显式勾选才参与，可单独作为自动交易信号。
      */
     buySellRoutes: null,
     /** 买卖点组合模式：score=共振分数≥灵敏度门槛（默认） / any=任一选中路由命中 / all=窗口内全部选中路由齐备 */
@@ -1128,6 +1129,8 @@ export function createSignalMonitor(opts: MonitorOptions) {
       // 注意 baseline 照常更新（传原始 time），只拦截 out.push：否则基线卡 null 会吞掉后续所有新信号。
       const trendBlocked = (item) => {
         if (!opts.trendFilter || item.i == null || item.i + 1 < 144) return false
+        // WaveTrend 信号继续上报，反向平仓要用。开新仓由交易端按 MA144 拦截逆势单。
+        if (isWaveTrendOnlyReasons(item.reasons)) return false
         const ma144 = smaValues(closes.slice(item.i - 143, item.i + 1), 144)[143]
         if (!(ma144 > 0)) return false
         const px = closes[item.i]

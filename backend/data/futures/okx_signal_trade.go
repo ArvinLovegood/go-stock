@@ -528,15 +528,6 @@ func okxSignalTradeOne(r models.SignalRecord, cfg okxSignalTradeConf, amountUSDT
 		return
 	}
 
-	// TP/SL/反向平仓后的同向冷却：冷却期内不再同向开仓。只记日志不落流水——
-	// 实时池的持续信号每轮扫描都会以新 bar_time 重复派发（分钟归一去重只挡同一分钟内的重报），
-	// 落流水会逐分钟刷屏。
-	if d := okxTPSLCooldownRemaining(simulated, instId, r.Kind); d > 0 {
-		logger.SugaredLogger.Infof("OKX信号自动交易跳过[%s]: code=%s kind=%s 止盈/止损/反向平仓后冷却中（剩余 %s），跳过同向开仓",
-			envLabel, r.Code, r.Kind, d.Truncate(time.Second))
-		return
-	}
-
 	// 同向持仓不加仓：该合约在本环境已有同方向非零持仓时直接跳过（同样只记日志不落流水，
 	// 防止持续信号重复派发时逐分钟堆积仓位与流水）。反向信号不受影响，由下方反向平仓换向。
 	sameDir, posErr := okxHasSameDirectionPosition(instId, r.Kind, simulated)
@@ -611,6 +602,21 @@ func okxSignalTradeOne(r models.SignalRecord, cfg okxSignalTradeConf, amountUSDT
 				fmt.Sprintf("反向平仓已成交，反手分数 %.6g < 门槛 %.6g，只平不开", signalScoreOf(r), cfg.ReverseMinScore))
 			return
 		}
+	}
+
+	// TP/SL/反向平仓后的同向冷却：只拦同向再开仓，不拦反向平仓。
+	// 冷却若放在平仓前，反向信号会被整笔丢掉，该平的仓平不掉。
+	if d := okxTPSLCooldownRemaining(simulated, instId, r.Kind); d > 0 {
+		logger.SugaredLogger.Infof("OKX信号自动交易跳过[%s]: code=%s kind=%s 止盈/止损/反向平仓后冷却中（剩余 %s），跳过同向开仓",
+			envLabel, r.Code, r.Kind, d.Truncate(time.Second))
+		return
+	}
+
+	// WaveTrend 开仓顺势：信号仍上报，反向平仓已经在上面完成。
+	// 收盘在 MA144 逆势一侧时只平不开，避免 1 分钟超卖金叉在下跌里反复抄底。
+	if reason := okxWaveTrendMA144OpenBlock(r, instId); reason != "" {
+		logger.SugaredLogger.Infof("OKX信号自动交易跳过[%s]: code=%s kind=%s %s", envLabel, r.Code, r.Kind, reason)
+		return
 	}
 
 	// 开仓门控（只拦开仓、不拦平仓）：方向模式 / 标的 1H 趋势态 / Mass Index 反转窗口 / 单日开仓上限。

@@ -649,6 +649,38 @@ test('资金费率只在进入极值时提醒，持仓量不变不算背离', ()
   assert.equal(diverge?.kind, 'sell')
 })
 
+test('WaveTrend 极值交叉可作为买卖点路由，默认 15 路不含该路由', () => {
+  assert.equal(calc.waveTrendExtremeSide([-60, -56], [-58, -57], 1), 'buy')
+  assert.equal(calc.waveTrendExtremeSide([58, 56], [55, 57], 1), 'sell')
+  assert.equal(calc.waveTrendExtremeSide([-40, -30], [-42, -35], 1), null)
+  assert.equal(calc.waveTrendExtremeSide([-56, -58], [-57, -56], 1), null)
+  assert.ok(calc.isWaveTrendOnlyReasons(['WT超卖金叉']))
+  assert.ok(calc.isWaveTrendOnlyReasons(['WT超买死叉']))
+  assert.ok(!calc.isWaveTrendOnlyReasons(['WT超卖金叉', 'RSI上穿30']))
+  assert.ok(!calc.isWaveTrendOnlyReasons([]))
+
+  const closes = []
+  for (let i = 0; i < 80; i++) {
+    if (i < 40) closes.push(100)
+    else if (i < 55) closes.push(100 - (i - 40) * 8)
+    else closes.push(20 + (i - 55) * 3)
+  }
+  const highs = closes.map((c, i) => c + (i < 55 ? 0.4 : 1.8))
+  const lows = closes.map((c, i) => c - (i < 55 ? 1.8 : 0.4))
+  const vols = closes.map((_, i) => 1000 + (i % 5) * 200)
+  const all = calc.buySellPointsValues(highs, lows, closes, vols, { minScore: 1, minGroups: 1, intraday: true })
+  const reasonsAll = [...all.buys, ...all.sells].flatMap((p) => p.reasons || [])
+  assert.ok(reasonsAll.every((r) => r !== 'WT超卖金叉' && r !== 'WT超买死叉'), reasonsAll.join(','))
+
+  const wt = calc.buySellPointsValues(highs, lows, closes, vols, {
+    minScore: 1, minGroups: 1, intraday: true, routes: ['waveTrend'], mode: 'any',
+  })
+  const reasons = [...wt.buys, ...wt.sells].flatMap((p) => p.reasons || [])
+  assert.ok(reasons.length > 0, '急跌后反弹应出现 WaveTrend 极值交叉')
+  assert.ok(reasons.every((r) => r === 'WT超卖金叉' || r === 'WT超买死叉'), reasons.join(','))
+  assert.ok(wt.buys.some((p) => (p.reasons || []).includes('WT超卖金叉')))
+})
+
 test('买卖点指定路由后不再计入未选路由', () => {
   const closes = []
   for (let i = 0; i < 80; i++) closes.push(100 + Math.sin(i / 4) * 8 + (i % 9 === 0 ? -6 : 0))

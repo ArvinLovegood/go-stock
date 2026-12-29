@@ -957,7 +957,7 @@ onBeforeUnmount(() => {
             <!-- 买卖点指标组合：勾选 buysell 族后出现；三套实例各自独立配置与持久化 -->
             <template v-if="mon.state.families.includes('buysell')">
               <div class="field" style="margin-top: 8px;">
-                <NText depth="3" style="font-size: 12px;">买卖点指标组合（留空 = 全部 15 路）</NText>
+                <NText depth="3" style="font-size: 12px;">买卖点指标组合（留空 = 全部 15 路；WaveTrend 须单独勾选）</NText>
                 <NSelect
                   :value="mon.state.buySellRoutes || []"
                   multiple
@@ -981,7 +981,8 @@ onBeforeUnmount(() => {
                 </NRadioGroup>
                 <NText depth="3" style="font-size: 12px;">
                   任一/全部模式下灵敏度门槛不参与判定；「全部命中」需所选指标在共振窗口内齐备，选得越多信号越稀疏。
-                  自动交易端（OKX）对任一/全部模式放行分数门槛，按你勾选的指标组合直接执行
+                  自动交易端对任一/全部模式放行分数门槛，按你勾选的指标组合直接执行。
+                  要用 WaveTrend(10,21,4) 极值交叉做买卖点：只勾选「WT超卖金叉 / WT超买死叉」，组合模式选「任一路命中」。自动交易开仓还要顺 MA144，逆势信号只平仓、不开新仓。
                 </NText>
               </div>
             </template>
