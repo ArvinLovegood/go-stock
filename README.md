@@ -4,7 +4,7 @@
 
 基于 Wails、Vue 3 和大语言模型，覆盖股票、基金、行情、K 线、资讯、AI 智能体、知识库与本地工具集成能力。
 
-🌐 **项目官网**：[go-stock.vip](https://go-stock.vip/)
+🌐 **项目官网**：[go-stock.vip](https://go-stock.vip/) &nbsp;|&nbsp; 📱 **安卓版下载**：[go-stock-mobile-release.apk](https://go-stock.vip/uploads/app/go-stock-mobile-release.apk) &nbsp;|&nbsp; 📖 **安卓版文档**：[go-stock.vip/docs/29](https://go-stock.vip/docs/29)
 
 [![GitHub Release](https://img.shields.io/github/v/release/ArvinLovegood/go-stock?style=flat-square)](https://github.com/ArvinLovegood/go-stock/releases) &nbsp; [![GitHub Stars](https://img.shields.io/github/stars/ArvinLovegood/go-stock?style=flat-square)](https://github.com/ArvinLovegood/go-stock/stargazers) &nbsp; [![License](https://img.shields.io/badge/license-GPLv3-blue?style=flat-square)](LICENSE) &nbsp; [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/ArvinLovegood/go-stock)
 
@@ -44,6 +44,7 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 
 - 主要开发和验证平台：Windows 10+
 - 当前提供 Windows、Linux 和 macOS 发布产物
+- 已支持 Android 移动端：[下载 APK](https://go-stock.vip/uploads/app/go-stock-mobile-release.apk) · [安卓版使用文档](https://go-stock.vip/docs/29)
 - 桌面端基于 Wails；前端基于 Vue 3、Vite、NaiveUI/TDesign
 - 后端基于 Go、现代纯 Go SQLite 驱动与 Eino Agent 框架
 
@@ -60,6 +61,7 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 | macOS Apple Silicon | `go-stock-darwin-arm64.zip` | M 系列芯片 |
 | macOS Intel | `go-stock-darwin-intel.zip` | Intel 芯片 |
 | macOS 双架构 | `go-stock-darwin-universal.zip` | 通用二进制，体积较大，不确定芯片型号时选这个 |
+| Android | [go-stock-mobile-release.apk](https://go-stock.vip/uploads/app/go-stock-mobile-release.apk) | 手机端 APK 直接安装，使用说明见 [安卓版使用文档](https://go-stock.vip/docs/29) |
 
 > 💡 **Linux 运行提示**：解压后先执行 `chmod +x go-stock-linux-*` 赋予可执行权限；Wails 桌面端依赖 GTK 与 WebKit 运行库，缺少时按发行版安装（Ubuntu/Debian: `sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0`，Fedora: `sudo dnf install gtk3 webkit2gtk4.1`）。系统依赖与分发的完整说明见 [Linux 构建指南](docs/BUILD_LINUX.md)。
 >
@@ -92,6 +94,7 @@ https://github.com/user-attachments/assets/0c3ccf29-9c6c-4ff5-b936-f71accee8909
 ## 使用文档
 
 - 🌐 [项目官网](https://go-stock.vip/)：功能介绍、项目文档与最新动态
+- 📱 [安卓版使用文档](https://go-stock.vip/docs/29)：Android 客户端安装与使用说明；[下载 APK](https://go-stock.vip/uploads/app/go-stock-mobile-release.apk)
 
 完整文档入口：
 
