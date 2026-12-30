@@ -10,6 +10,7 @@ import {
 import { boardByCodeRef, codeDigits, conceptOptionsRef, ensureBoardData, industryOptionsRef } from './useStockBoard'
 import { EventsOff, EventsOn } from '../../wailsjs/runtime'
 import { ExportTableToXLSX, GetConfig } from '../../wailsjs/go/main/SystemService'
+import { GetStocksRealtimeQuotes } from '../../wailsjs/go/main/StockService'
 import { GetWaveTrendScanStatus, StartWaveTrendScan, StopWaveTrendScan } from '../../wailsjs/go/main/MonitorService'
 import StockLightweightKlineChart from './StockLightweightKlineChart.vue'
 import { KLINE_MODAL_CONTENT_STYLE, KLINE_MODAL_STYLE, useKlineModalFit } from './kline/useKlineModalFit'
@@ -80,6 +81,10 @@ const conceptFilter = ref([])
 
 const progress = ref({ running: false, total: 0, scanned: 0, hits: 0, current: '', error: '' })
 const rows = ref([])
+const quoteMap = ref({})
+let quoteTimer = 0
+let quoteRefreshTimer = 0
+let quoteSeq = 0
 
 const scanPercent = computed(() => {
   const p = progress.value
@@ -141,9 +146,9 @@ function isReboundCandidate(r) {
   if (r.zone !== 'oversold') return false
   if (!['flat', 'turnUp', 'secondTurnUp'].includes(r.turn)) return false
   if (isRiskName(r.name)) return false
-  if ((Number(r.close) || 0) < 3) return false
+  if ((Number(showPrice(r)) || 0) < 3) return false
   if (r.newLow) return false
-  const pct = Number(r.pct) || 0
+  const pct = Number(showPct(r)) || 0
   const lim = limitPct(r)
   if (pct <= -lim || pct >= lim) return false
   return (Number(r.reboundScore) || 0) > 0
@@ -173,6 +178,8 @@ function boardTitle(r) {
 
 async function startScan() {
   rows.value = []
+  quoteMap.value = {}
+  quoteSeq++
   progress.value.error = ''
   try {
     await StartWaveTrendScan({
@@ -200,6 +207,69 @@ function onProgress(p) {
 function onHit(h) {
   if (!h || !h.code) return
   rows.value.push(h)
+  scheduleQuoteRefresh()
+}
+
+function toQuoteCode(r) {
+  const raw = String(r?.stockCode || r?.code || '').trim().toLowerCase()
+  if (/^(sh|sz|bj)\d{6}$/.test(raw)) return raw
+  const digits = codeDigits(raw)
+  if (!/^\d{6}$/.test(digits)) return ''
+  const market = String(r?.market || '').toUpperCase()
+  if (market === 'SH') return `sh${digits}`
+  if (market === 'BJ') return `bj${digits}`
+  if (market === 'SZ') return `sz${digits}`
+  if (/^92/.test(digits) || /^[48]/.test(digits)) return `bj${digits}`
+  if (/^[569]/.test(digits)) return `sh${digits}`
+  return `sz${digits}`
+}
+
+function liveQuote(r) {
+  return quoteMap.value[codeDigits(r?.code || r?.stockCode)] || null
+}
+
+function showPrice(r) {
+  const q = liveQuote(r)
+  const live = Number(q?.price)
+  if (live > 0) return live
+  return Number(r?.close) || 0
+}
+
+function showPct(r) {
+  const q = liveQuote(r)
+  if (q && Number.isFinite(Number(q.changePercent))) return Number(q.changePercent)
+  return Number(r?.pct) || 0
+}
+
+function scheduleQuoteRefresh() {
+  if (quoteRefreshTimer) return
+  quoteRefreshTimer = setTimeout(() => {
+    quoteRefreshTimer = 0
+    refreshQuotes()
+  }, 800)
+}
+
+async function refreshQuotes() {
+  const codes = [...new Set(rows.value.map(toQuoteCode).filter(Boolean))]
+  if (!codes.length) {
+    quoteMap.value = {}
+    return
+  }
+  const seq = ++quoteSeq
+  const next = { ...quoteMap.value }
+  try {
+    for (let i = 0; i < codes.length; i += 80) {
+      const quotes = await GetStocksRealtimeQuotes(codes.slice(i, i + 80))
+      if (seq !== quoteSeq) return
+      for (const q of quotes || []) {
+        const key = codeDigits(q.code)
+        if (key && Number(q.price) > 0) next[key] = q
+      }
+    }
+    if (seq === quoteSeq) quoteMap.value = next
+  } catch (_) {
+    // 行情失败时继续显示已收盘价，不打断扫描结果
+  }
 }
 
 onMounted(() => {
@@ -208,10 +278,16 @@ onMounted(() => {
   GetWaveTrendScanStatus().then(onProgress).catch(() => {})
   GetConfig().then((res) => { darkTheme.value = !!res.darkTheme }).catch(() => {})
   ensureBoardData()
+  quoteTimer = setInterval(() => {
+    if (rows.value.length) refreshQuotes()
+  }, 15000)
 })
 onBeforeUnmount(() => {
   EventsOff('waveTrendScanProgress')
   EventsOff('waveTrendScanHit')
+  if (quoteTimer) clearInterval(quoteTimer)
+  if (quoteRefreshTimer) clearTimeout(quoteRefreshTimer)
+  quoteSeq++
 })
 
 const klineShow = ref(false)
@@ -312,7 +388,7 @@ async function exportExcel() {
     return {
       name: r.name || '', code: r.code || '', market: mk[r.market] || r.market || '',
       kltLabel: kltLabel[r.klt] || '日K',
-      close: Number(r.close) || 0, pct: Number(r.pct) || 0,
+      close: Number(showPrice(r)) || 0, pct: Number(showPct(r)) || 0,
       wt1: Number(r.wt1) || 0, wt2: Number(r.wt2) || 0,
       zone: zoneLabel[r.zone] || r.zone || '', level: Number(r.level) || 53,
       cross: crossLabel[r.cross] || '未交叉',
@@ -412,7 +488,7 @@ async function exportExcel() {
         </div>
       </NFlex>
       <NText depth="3" style="font-size: 12px; display: block; margin-top: 6px;">
-        只保留最新已收盘 K 线的 WT1 落在极值区的股票：WT1 ≤ -阈值 为超卖，WT1 ≥ 阈值 为超买。
+        只保留最新已收盘 K 线的 WT1 落在极值区的股票：WT1 ≤ -阈值 为超卖，WT1 ≥ 阈值 为超买。最新价和涨跌幅取实时行情，指标仍按已收盘 K 线计算。
         ±53 是常用极值，±60 更极端。超卖区 WT1 上穿 WT2 记为金叉，超买区 WT1 下穿 WT2 记为死叉。
         「仅极值区交叉」只列出刚发生这类交叉的标的。
         WT1走平：此前明显单边，最新斜率绝对值不超过 1.6，且跌速或涨速已经收敛。
@@ -463,8 +539,8 @@ async function exportExcel() {
             <NTag size="tiny" :bordered="false" :type="marketTagType[r.market]">{{ marketLabel[r.market] || r.market }}</NTag>
           </div>
           <div class="rt-c num">
-            <div>{{ fmtNum(r.close) }}</div>
-            <span class="rt-sub" :style="{ color: pctColor(r.pct) }">{{ pctText(r.pct) }}</span>
+            <div>{{ fmtNum(showPrice(r)) }}</div>
+            <span class="rt-sub" :style="{ color: pctColor(showPct(r)) }">{{ pctText(showPct(r)) }}</span>
           </div>
           <div class="rt-c wt">
             <div>{{ fmtNum(r.wt1, 1) }} / {{ fmtNum(r.wt2, 1) }}</div>
