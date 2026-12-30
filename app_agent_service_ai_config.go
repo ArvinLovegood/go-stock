@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -178,12 +180,39 @@ func (s *AgentService) FetchAiModels(baseUrl, apiKey, extraHeaders string, httpP
 	return modelsList
 }
 
+// isVoightBaseURL 按主机名判断接口地址是否为 Voight。
+func isVoightBaseURL(baseUrl string) bool {
+	u, err := url.Parse(strings.TrimSpace(baseUrl))
+	return err == nil && strings.EqualFold(u.Hostname(), "gateway.voight.xyz")
+}
+
+// checkVoightKey 校验 Voight 的 apiKey。其 /models 是公开接口，任何 apiKey 都返回 200，
+// 仅凭模型列表无法发现填错的 apiKey，故另行请求 /key（无效时返回 401）。
+func checkVoightKey(baseUrl, apiKey string, httpProxyEnabled bool, httpProxy string) error {
+	resp, err := newAIConfigFetchClient(strings.TrimSpace(baseUrl), httpProxyEnabled, httpProxy).R().
+		SetHeader("Authorization", "Bearer "+strings.TrimSpace(apiKey)).
+		Get("/key")
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode() == http.StatusUnauthorized {
+		return fmt.Errorf("apiKey 无效")
+	}
+	if resp.IsError() {
+		return fmt.Errorf("HTTP %s", resp.Status())
+	}
+	return nil
+}
+
 // TestAiAPI 测试模型服务接口连通性。启用 HTTP 代理时走该配置的代理地址。
 func (s *AgentService) TestAiAPI(baseUrl, apiKey, extraHeaders string, httpProxyEnabled bool, httpProxy string) string {
 	if httpProxyEnabled && strings.TrimSpace(httpProxy) == "" {
 		return "已启用 HTTP 代理，请填写代理地址"
 	}
 	modelsList, err := fetchAiModels(baseUrl, apiKey, extraHeaders, httpProxyEnabled, httpProxy)
+	if err == nil && isVoightBaseURL(baseUrl) {
+		err = checkVoightKey(baseUrl, apiKey, httpProxyEnabled, httpProxy)
+	}
 	proxyHint := "直连"
 	if proxyURL := resolveAIConfigFetchProxy(httpProxyEnabled, httpProxy); proxyURL != "" {
 		proxyHint = "代理 " + proxyURL
