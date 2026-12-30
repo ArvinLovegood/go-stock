@@ -330,10 +330,28 @@ func marketNewsTool() *Tool {
 		}),
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
 			limit := argInt(args, "limit", 20, 1, 100)
-			rows := news.NewMarketNewsApi().TelegraphList(10)
+			newsAPI := news.NewMarketNewsApi()
+			// TelegraphList 只返回“本次新入库”的快讯，生产库已有快讯时会返回空；
+			// 先抓取刷新，再从本地快讯库读取最新 limit 条。
+			fresh := newsAPI.TelegraphList(10)
+			rows := newsAPI.GetNewsList("财联社电报", limit)
 			items := make([]map[string]any, 0, limit)
 			if rows != nil {
 				for i, row := range *rows {
+					if i >= limit {
+						break
+					}
+					items = append(items, map[string]any{
+						"time":    row.Time,
+						"title":   row.Title,
+						"content": truncateRunes(row.Content, 600),
+						"source":  row.Source,
+						"url":     row.Url,
+					})
+				}
+			}
+			if len(items) == 0 && fresh != nil {
+				for i, row := range *fresh {
 					if i >= limit {
 						break
 					}

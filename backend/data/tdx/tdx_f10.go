@@ -135,6 +135,41 @@ func (t *TdxKLineApi) GetF10Data(stockCode string) *stockdata.TdxCompanyInfoBund
 	return result
 }
 
+// getCompanyCategories 查询 F10 章节目录，失败或为空时自动重连并重试一次（与 GetF10Data 一致）
+func (t *TdxKLineApi) getCompanyCategories(market uint8, code string) (*proto.GetCompanyCategoryReply, error) {
+	t.mu.Lock()
+	if _, err := t.client.Connect(); err != nil {
+		t.mu.Unlock()
+		logger.SugaredLogger.Warnf("TdxKLine Connect error: %v", err)
+		return nil, err
+	}
+	categories, err := t.client.GetCompanyCategories(market, code)
+	t.mu.Unlock()
+	if err == nil && categories != nil && len(categories.Categories) > 0 {
+		return categories, nil
+	}
+	if err == nil {
+		err = fmt.Errorf("empty category list")
+	}
+	logger.SugaredLogger.Warnf("TdxKLine GetCompanyCategories error: %v, reconnecting...", err)
+	if reconnectErr := t.reconnect(); reconnectErr != nil {
+		logger.SugaredLogger.Errorf("TdxKLine reconnect error: %v", reconnectErr)
+		return nil, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, err := t.client.Connect(); err != nil {
+		logger.SugaredLogger.Warnf("TdxKLine Connect retry error: %v", err)
+		return nil, err
+	}
+	categories, err = t.client.GetCompanyCategories(market, code)
+	if err != nil {
+		logger.SugaredLogger.Warnf("TdxKLine GetCompanyCategories retry error: %v", err)
+		return nil, err
+	}
+	return categories, nil
+}
+
 func (t *TdxKLineApi) GetF10CategoryList(stockCode string) *[]stockdata.TdxCompanyCategory {
 	result := &[]stockdata.TdxCompanyCategory{}
 	if err := t.ensureClient(); err != nil {
@@ -143,17 +178,8 @@ func (t *TdxKLineApi) GetF10CategoryList(stockCode string) *[]stockdata.TdxCompa
 	}
 	market, code := tdxMarketFromStockCode(stockCode)
 
-	t.mu.Lock()
-	if _, err := t.client.Connect(); err != nil {
-		t.mu.Unlock()
-		logger.SugaredLogger.Warnf("TdxKLine Connect error: %v", err)
-		return result
-	}
-	categories, err := t.client.GetCompanyCategories(market, code)
-	t.mu.Unlock()
-
+	categories, err := t.getCompanyCategories(market, code)
 	if err != nil {
-		logger.SugaredLogger.Warnf("TdxKLine GetCompanyCategories error: %v", err)
 		return result
 	}
 
@@ -179,17 +205,8 @@ func (t *TdxKLineApi) GetF10CategoryContent(stockCode string, categoryName strin
 	}
 	market, code := tdxMarketFromStockCode(stockCode)
 
-	t.mu.Lock()
-	if _, err := t.client.Connect(); err != nil {
-		t.mu.Unlock()
-		logger.SugaredLogger.Warnf("TdxKLine Connect error: %v", err)
-		return result
-	}
-	categories, err := t.client.GetCompanyCategories(market, code)
-	t.mu.Unlock()
-
+	categories, err := t.getCompanyCategories(market, code)
 	if err != nil {
-		logger.SugaredLogger.Warnf("TdxKLine GetCompanyCategories error: %v", err)
 		return result
 	}
 

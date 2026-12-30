@@ -331,6 +331,17 @@ func handleGetHotStockList(o *stockdata.OpenAi, funcArguments string, ctx *toolk
 	if marketType == "" {
 		marketType = "10"
 	}
+	// 兼容中文市场名（工具描述里写的是 全球(10)/沪深(12)/港股(13)/美股(11)）
+	switch marketType {
+	case "全球":
+		marketType = "10"
+	case "沪深":
+		marketType = "12"
+	case "港股":
+		marketType = "13"
+	case "美股":
+		marketType = "11"
+	}
 	size := gjson.Get(funcArguments, "size").Int()
 	if size <= 0 {
 		size = 20

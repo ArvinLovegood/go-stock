@@ -117,6 +117,17 @@ func ParseTxHKStockData(datas []string) (map[string]string, error) {
 	result["今日最低价"] = parts[34]
 
 	if strutil.HasPrefixAny(stockCode, []string{"sz", "sh"}) {
+		// 腾讯行情：第 6 位成交量（手）、第 37 位成交额（万元）；按新浪口径换算成股/元
+		if len(parts) > 6 {
+			if vol, _ := convertor.ToFloat(parts[6]); vol > 0 {
+				result["成交的股票数"] = fmt.Sprintf("%.0f", vol*100)
+			}
+		}
+		if len(parts) > 37 {
+			if amt, _ := convertor.ToFloat(parts[37]); amt > 0 {
+				result["成交金额"] = fmt.Sprintf("%.0f", amt*10000)
+			}
+		}
 		result["买一报价"] = parts[9]
 		result["买一申报"] = parts[10]
 		result["买二报价"] = parts[11]

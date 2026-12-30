@@ -206,6 +206,9 @@ func EastMoneyKLineWithMASection(api EastMoneyKLineProvider, stockCode, kLineTyp
 	}
 	kType := normalizeKLineType(kLineType)
 	maPeriods := parseMaPeriods(maPeriodsStr)
+	if len(maPeriods) == 0 {
+		maPeriods = []int{5, 10, 20, 60, 120}
+	}
 	list, err := api.GetKLineWithMA(stockCode, kType, int(limit), maPeriods...)
 	var sourceLabel string
 	if err != nil || list == nil || len(*list) == 0 {
@@ -213,21 +216,15 @@ func EastMoneyKLineWithMASection(api EastMoneyKLineProvider, stockCode, kLineTyp
 		if fallbackResult.Data != nil && len(*fallbackResult.Data) > 0 {
 			list = fallbackResult.Data
 			sourceLabel = fallbackResult.Source
+			calculateSMA(list, maPeriods)
 		}
 	}
 	if list == nil || len(*list) == 0 {
 		return stockCode + "：未获取到带均线的 K 线数据，请检查股票代码与参数。"
 	}
 	maLabels := make([]string, 0, len(maPeriods))
-	if len(maPeriods) > 0 {
-		for _, p := range maPeriods {
-			maLabels = append(maLabels, "MA"+strconv.Itoa(p))
-		}
-	} else if len(*list) > 0 && (*list)[0].MA != nil {
-		for p := range (*list)[0].MA {
-			maLabels = append(maLabels, "MA"+p)
-		}
-		maLabels = sortMALabels(maLabels)
+	for _, p := range maPeriods {
+		maLabels = append(maLabels, "MA"+strconv.Itoa(p))
 	}
 	rows := make([]map[string]any, 0, len(*list))
 	for _, k := range *list {
@@ -246,9 +243,12 @@ func EastMoneyKLineWithMASection(api EastMoneyKLineProvider, stockCode, kLineTyp
 		}
 		for _, label := range maLabels {
 			p := strings.TrimPrefix(label, "MA")
-			if v, ok := k.MA[p]; ok && v != "" {
-				row[label] = v
+			v := ""
+			if k.MA != nil {
+				v = k.MA[p]
 			}
+			// 早期 K 线不足周期时也要写入空字符串，保证首行就带齐均线列
+			row[label] = v
 		}
 		rows = append(rows, row)
 	}
@@ -383,9 +383,12 @@ func FetchKLineWithMASection(stockCode, klt string, limit int, maPeriodsStr stri
 		}
 		for _, label := range maLabels {
 			p := strings.TrimPrefix(label, "MA")
-			if v, ok := k.MA[p]; ok && v != "" {
-				row[label] = v
+			v := ""
+			if k.MA != nil {
+				v = k.MA[p]
 			}
+			// 早期 K 线不足周期时也要写入空字符串，保证首行就带齐均线列
+			row[label] = v
 		}
 		rows = append(rows, row)
 	}

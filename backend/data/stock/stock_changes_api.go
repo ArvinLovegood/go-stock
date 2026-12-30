@@ -63,9 +63,10 @@ var changeTypeNames = map[int]string{
 }
 
 func (a *StockChangesApi) GetStockChanges(changeTypes []int, pageIndex, pageSize int) *stockdata.StockChangesResponse {
-	//if len(changeTypes) == 0 {
-	//	changeTypes = []int{8201, 8202, 8193, 4, 8204, 8203, 8194, 8}
-	//}
+	// 未指定异动类型时默认查常用异动，避免 type= 为空导致上游返回空数据
+	if len(changeTypes) == 0 {
+		changeTypes = []int{8201, 8202, 8193, 4, 8204, 8203, 8194, 8}
+	}
 
 	typeStrs := make([]string, len(changeTypes))
 	for i, t := range changeTypes {

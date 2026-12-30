@@ -351,15 +351,43 @@ func getStockAnalysisTools() []tool.BaseTool {
 				for _, s := range *stockData {
 					price, _ := convertor.ToFloat(s.Price)
 					prePrice, _ := convertor.ToFloat(s.PrePrice)
+					// 实时行情里 PrePrice（上次当前价格）常为 0，回退用 PreClose（昨收）保证涨跌额/涨跌幅正确
+					if prePrice <= 0 {
+						prePrice, _ = convertor.ToFloat(s.PreClose)
+					}
 					change := price - prePrice
 					var pChange float64
 					if prePrice > 0 {
 						pChange = (price - prePrice) / prePrice * 100
 					}
-					content := fmt.Sprintf("### %s %s\n\n| 项目 | 值 |\n| --- | --- |\n| 股票代码 | %s |\n| 股票名称 | %s |\n| 当前价格 | %.2f |\n| 涨跌额 | %.2f |\n| 涨跌幅 | %.2f%% |\n| 成交量 | %s手 |\n| 成交额 | %s元 |\n| 今开 | %s |\n| 昨收 | %s |\n| 最高 | %s |\n| 最低 | %s |\n| 时间 | %s %s |",
+					// 成交量按股换算为手，成交额按元换算为万/亿
+					volumeText := "--"
+					if v := strings.TrimSpace(s.Volume); v != "" {
+						if shares, err := strconv.ParseFloat(v, 64); err == nil {
+							volumeText = fmt.Sprintf("%.2f手", shares/100)
+						} else {
+							volumeText = v
+						}
+					}
+					amountText := "--"
+					if a := strings.TrimSpace(s.Amount); a != "" {
+						if amt, err := strconv.ParseFloat(a, 64); err == nil {
+							switch {
+							case amt >= 1e8:
+								amountText = fmt.Sprintf("%.2f亿元", amt/1e8)
+							case amt >= 1e4:
+								amountText = fmt.Sprintf("%.2f万元", amt/1e4)
+							default:
+								amountText = fmt.Sprintf("%.2f元", amt)
+							}
+						} else {
+							amountText = a
+						}
+					}
+					content := fmt.Sprintf("### %s %s\n\n| 项目 | 值 |\n| --- | --- |\n| 股票代码 | %s |\n| 股票名称 | %s |\n| 当前价格 | %.2f |\n| 涨跌额 | %.2f |\n| 涨跌幅 | %.2f%% |\n| 成交量 | %s |\n| 成交额 | %s |\n| 今开 | %s |\n| 昨收 | %s |\n| 最高 | %s |\n| 最低 | %s |\n| 时间 | %s %s |",
 						s.Name, s.Code,
 						s.Code, s.Name, price, change, pChange,
-						s.Volume, s.Amount,
+						volumeText, amountText,
 						s.Open, s.PreClose, s.High, s.Low,
 						s.Date, s.Time)
 					results = append(results, content)
@@ -501,7 +529,12 @@ func getStockAnalysisTools() []tool.BaseTool {
 			if stockCode == "" {
 				return "请输入股票代码", nil
 			}
-			conceptInfo := stockapi.NewStockDataApi().GetStockConceptInfo(stockCode)
+			// 裸代码（如 600519）补全为带交易所后缀的格式（600519.SH），否则上游返回空
+			code := strings.TrimSpace(stockCode)
+			if !strings.Contains(code, ".") {
+				code = stockcode.ConvertStockCodeToTushareCode(stockcode.NormalizeStockCode(code))
+			}
+			conceptInfo := stockapi.NewStockDataApi().GetStockConceptInfo(code)
 			if !conceptInfo.Success || len(conceptInfo.Result.Data) == 0 {
 				return "未获取到概念板块信息", nil
 			}
@@ -518,7 +551,7 @@ func getStockAnalysisTools() []tool.BaseTool {
 					Yield:     c.BOARDYIELD,
 				})
 			}
-			return util.MarkdownTableWithTitle(stockCode+" 概念板块", rows), nil
+			return util.MarkdownTableWithTitle(code+" 概念板块", rows), nil
 		},
 	))
 
