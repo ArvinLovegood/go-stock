@@ -17,17 +17,17 @@ import (
 // 提示词/技能广场、分析报告分享等所有客户端↔服务端交互统一走此地址。
 const DefaultPromptPlazaApiBase = "https://go-stock.vip/api"
 
-// PromptPlazaApiOptions 设置页可选的广场服务地址白名单（统一使用默认新域名），随 GetSettingConfig 下发给前端渲染下拉。
-// 旧域名不再作为可选项：DB 中遗留的旧域名会经 normalizePromptPlazaApiBase 回退到默认新域名（关于页/设置页等同步统一）。
+// PromptPlazaApiOptions 设置页可选的广场服务地址白名单，随 GetSettingConfig 下发给前端渲染下拉：
+// 默认 go-stock.vip，可切换为 sparkmemory.top；DB 中遗留的其他旧域名会经 normalizePromptPlazaApiBase 回退到默认地址。
 var PromptPlazaApiOptions = []string{
 	DefaultPromptPlazaApiBase,
+	"https://sparkmemory.top/api",
 }
 
-// PromptPlazaApiFallbacks 广场服务回退地址：选中地址网络层不可用（超时/连接失败）时按顺序回退。
+// PromptPlazaApiFallbacks 广场服务回退地址：默认主域名不可用（超时/连接失败）时回退到 sparkmemory.top。
+// 仅保留 sparkmemory.top，不再保留其他历史备用域名。
 var PromptPlazaApiFallbacks = []string{
 	"https://sparkmemory.top/api",
-	"https://go-stock.sparkmemory.top/api",
-	"https://stock.sparkmemory.top/api",
 }
 
 // normalizePromptPlazaApiBase 校验广场服务地址：仅接受 PromptPlazaApiOptions 白名单内的值（忽略大小写与末尾斜杠差异），
@@ -42,17 +42,17 @@ func normalizePromptPlazaApiBase(value string) string {
 	return DefaultPromptPlazaApiBase
 }
 
-// PromptPlazaApiBases 返回广场请求的候选地址列表：默认主域名（go-stock.vip）始终优先，
-// 不管设置的是什么；设置页选中的地址（若不同）作为次选，其余按顺序兜底。
-// primary 为配置值（设置页从 PromptPlazaApiOptions 中选择），为空时忽略；重复地址去重，避免重复请求。
+// PromptPlazaApiBases 返回广场请求的候选地址列表：设置页选中的地址（默认 go-stock.vip）始终优先，
+// 不可用时回退另一个地址（go-stock.vip ↔ sparkmemory.top），不再尝试其他历史域名。
+// primary 为配置值（设置页从 PromptPlazaApiOptions 中选择），为空或非法时回退默认地址。
 func PromptPlazaApiBases(primary string) []string {
-	bases := make([]string, 0, len(PromptPlazaApiFallbacks)+2)
-	bases = append(bases, DefaultPromptPlazaApiBase)
-	if primary = strings.TrimSpace(primary); primary != "" &&
-		!strings.EqualFold(strings.TrimRight(primary, "/"), strings.TrimRight(DefaultPromptPlazaApiBase, "/")) {
-		bases = append(bases, primary)
-	}
+	base := normalizePromptPlazaApiBase(primary)
+	bases := make([]string, 0, len(PromptPlazaApiOptions))
+	bases = append(bases, base)
 	bases = append(bases, PromptPlazaApiFallbacks...)
+	for _, opt := range PromptPlazaApiOptions {
+		bases = append(bases, opt)
+	}
 	return lo.Uniq(bases)
 }
 
