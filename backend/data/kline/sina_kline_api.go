@@ -100,8 +100,14 @@ func sinaSymbolFromStockCode(stockCode string) string {
 	return strings.ToLower(code)
 }
 
-func (s *SinaKLineApi) GetKLineData(stockCode, klt string, limit int) *[]stockdata.KLineData {
+func (s *SinaKLineApi) GetKLineData(stockCode, klt string, limit int, adjustFlag ...string) *[]stockdata.KLineData {
 	result := &[]stockdata.KLineData{}
+	// 新浪 getKLineData 只返回不复权数据：请求前复权/后复权时直接跳过，交由后续腾讯/通达信数据源处理
+	flag := strings.ToLower(strings.TrimSpace(stockdata.AdjustFlagFromVariadic(adjustFlag...)))
+	if flag == "qfq" || flag == "hfq" {
+		logger.SugaredLogger.Warnf("SinaKLine: 仅支持不复权数据，跳过 adjustFlag=%s: code=%s", flag, stockCode)
+		return result
+	}
 	scale := sinaScaleFromKlt(klt)
 	if scale == "" {
 		logger.SugaredLogger.Warnf("SinaKLine: unsupported klt %s", klt)
@@ -360,7 +366,23 @@ type TencentKLineResponse struct {
 		Qfqday   [][]string `json:"qfqday,omitempty"`
 		Qfqweek  [][]string `json:"qfqweek,omitempty"`
 		Qfqmonth [][]string `json:"qfqmonth,omitempty"`
+		Hfqday   [][]string `json:"hfqday,omitempty"`
+		Hfqweek  [][]string `json:"hfqweek,omitempty"`
+		Hfqmonth [][]string `json:"hfqmonth,omitempty"`
 	} `json:"data"`
+}
+
+// tencentAdjustFromFlag 将复权标识归一为腾讯接口参数：qfq=前复权、hfq=后复权、none=不复权；
+// 空串或未知值沿用历史默认前复权。
+func tencentAdjustFromFlag(adjustFlag string) string {
+	switch strings.ToLower(strings.TrimSpace(adjustFlag)) {
+	case "hfq":
+		return "hfq"
+	case "none", "0":
+		return "none"
+	default:
+		return "qfq"
+	}
 }
 
 func NewTencentKLineApi(config *stockdata.SettingConfig) *TencentKLineApi {
@@ -419,7 +441,7 @@ func tencentSymbolFromStockCode(stockCode string) string {
 	return strings.ToLower(code)
 }
 
-func (t *TencentKLineApi) GetKLineData(stockCode, klt string, limit int) *[]stockdata.KLineData {
+func (t *TencentKLineApi) GetKLineData(stockCode, klt string, limit int, adjustFlag ...string) *[]stockdata.KLineData {
 	result := &[]stockdata.KLineData{}
 	period := tencentPeriodFromKlt(klt)
 	if period == "" {
@@ -438,12 +460,22 @@ func (t *TencentKLineApi) GetKLineData(stockCode, klt string, limit int) *[]stoc
 		return result
 	}
 
-	varName := fmt.Sprintf("kline_%sqfq", period)
-	param := fmt.Sprintf("%s,%s,,,%d,qfq", symbol, period, limit)
+	adjust := tencentAdjustFromFlag(stockdata.AdjustFlagFromVariadic(adjustFlag...))
 	params := url.Values{}
-	params.Set("_var", varName)
-	params.Set("param", param)
-	reqURL := "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?" + params.Encode()
+	var varName, reqURL string
+	if adjust == "none" {
+		// 不复权走普通 K 线接口（day/week/month）
+		varName = fmt.Sprintf("kline_%s", period)
+		params.Set("_var", varName)
+		params.Set("param", fmt.Sprintf("%s,%s,,,%d", symbol, period, limit))
+		reqURL = "https://web.ifzq.gtimg.cn/appstock/app/kline/kline?" + params.Encode()
+	} else {
+		// 前复权/后复权走复权 K 线接口（qfqday/hfqday）
+		varName = fmt.Sprintf("kline_%s%s", period, adjust)
+		params.Set("_var", varName)
+		params.Set("param", fmt.Sprintf("%s,%s,,,%d,%s", symbol, period, limit, adjust))
+		reqURL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?" + params.Encode()
+	}
 
 	req := t.client.R()
 	req.SetHeader("User-Agent", stockdata.RandomUA())
@@ -477,7 +509,7 @@ func (t *TencentKLineApi) GetKLineData(stockCode, klt string, limit int) *[]stoc
 		return result
 	}
 
-	return t.extractKLineData(&tResp, symbol, period)
+	return t.extractKLineData(&tResp, symbol, period, adjust)
 }
 
 func (t *TencentKLineApi) stripVarPrefix(body, varName string) string {
@@ -489,28 +521,49 @@ func (t *TencentKLineApi) stripVarPrefix(body, varName string) string {
 	return trimmed
 }
 
-func (t *TencentKLineApi) extractKLineData(tResp *TencentKLineResponse, symbol, period string) *[]stockdata.KLineData {
+func (t *TencentKLineApi) extractKLineData(tResp *TencentKLineResponse, symbol, period, adjust string) *[]stockdata.KLineData {
 	result := &[]stockdata.KLineData{}
 	for _, stockData := range tResp.Data {
 		var rows [][]string
 		switch period {
 		case "day":
-			if len(stockData.Qfqday) > 0 {
-				rows = stockData.Qfqday
-			} else {
+			switch adjust {
+			case "none":
 				rows = stockData.Day
+			case "hfq":
+				rows = stockData.Hfqday
+			default:
+				if len(stockData.Qfqday) > 0 {
+					rows = stockData.Qfqday
+				} else {
+					rows = stockData.Day
+				}
 			}
 		case "week":
-			if len(stockData.Qfqweek) > 0 {
-				rows = stockData.Qfqweek
-			} else {
+			switch adjust {
+			case "none":
 				rows = stockData.Week
+			case "hfq":
+				rows = stockData.Hfqweek
+			default:
+				if len(stockData.Qfqweek) > 0 {
+					rows = stockData.Qfqweek
+				} else {
+					rows = stockData.Week
+				}
 			}
 		case "month":
-			if len(stockData.Qfqmonth) > 0 {
-				rows = stockData.Qfqmonth
-			} else {
+			switch adjust {
+			case "none":
 				rows = stockData.Month
+			case "hfq":
+				rows = stockData.Hfqmonth
+			default:
+				if len(stockData.Qfqmonth) > 0 {
+					rows = stockData.Qfqmonth
+				} else {
+					rows = stockData.Month
+				}
 			}
 		}
 		if len(rows) == 0 {
@@ -575,8 +628,9 @@ func eastMoneyAdjustFromFlag(adjustFlag string) string {
 // FetchKLineWithFallback 按降级链获取 K 线数据：MAC→东方财富→(港美股/海外指数日线 Yahoo)→新浪→腾讯→通达信。
 // 分页请求支持 MAC、东方财富、通达信和港美股 Yahoo 日线。
 // adjustFlag 可选，控制复权类型："qfq"前复权、"hfq"后复权、"none"/"0"不复权；
-// 未传时各数据源保持原有默认行为（A股 MAC/通达信默认前复权，港股默认不复权，EastMoney 走 API 默认）。
-// 注意：新浪/腾讯数据源硬编码前复权作为兜底，adjustFlag 对其无效；港美股 ExKLine2 协议不支持复权。
+// 未传时各数据源保持原有默认行为（A股 MAC/通达信/腾讯默认前复权，港股默认不复权，EastMoney 走 API 默认）。
+// 数据源复权支持：MAC/东财/通达信/腾讯支持 qfq/hfq/none；新浪仅返回不复权数据，请求 qfq/hfq 时自动跳过；
+// 港美股 ExKLine2 协议不支持复权。
 func FetchKLineWithFallback(stockCode, stockName, klt string, limit int, end string, adjustFlag ...string) *stockdata.KLineSourceResult {
 	flag := stockdata.AdjustFlagFromVariadic(adjustFlag...)
 	end = strings.TrimSpace(end)
@@ -671,7 +725,7 @@ func FetchKLineWithFallback(stockCode, stockName, klt string, limit int, end str
 
 	logger.SugaredLogger.Warnf("EastMoney K线数据为空或失败，尝试新浪数据源: code=%s klt=%s", stockCode, klt)
 
-	sinaResult := FetchFromSina(stockCode, klt, limit)
+	sinaResult := FetchFromSina(stockCode, klt, limit, flag)
 	if sinaResult != nil && sinaResult.Data != nil && len(*sinaResult.Data) > 0 {
 		sinaResult.Source = "sina"
 		fillVolumeRatio(sinaResult.Data)
@@ -679,7 +733,7 @@ func FetchKLineWithFallback(stockCode, stockName, klt string, limit int, end str
 	}
 	logger.SugaredLogger.Warnf("新浪K线数据也为空，尝试腾讯数据源: code=%s klt=%s", stockCode, klt)
 
-	tencentResult := FetchFromTencent(stockCode, klt, limit)
+	tencentResult := FetchFromTencent(stockCode, klt, limit, flag)
 	if tencentResult != nil && tencentResult.Data != nil && len(*tencentResult.Data) > 0 {
 		tencentResult.Source = "tencent"
 		fillVolumeRatio(tencentResult.Data)
@@ -746,17 +800,18 @@ func fetchFromEastMoney(stockCode, stockName, klt string, limit int, end string,
 	return &stockdata.KLineSourceResult{Data: data}
 }
 
-// FetchFromSina 新浪单源 K 线；导出供 fund 子包的场内基金 K 线降级链直接调用（fund 已 import 本包，无需再经 data 侧钩子）。
-func FetchFromSina(stockCode, klt string, limit int) *stockdata.KLineSourceResult {
+// FetchFromSina 新浪单源 K 线（仅不复权；请求 qfq/hfq 时返回空，交由后续数据源）；
+// 导出供 fund 子包的场内基金 K 线降级链直接调用（fund 已 import 本包，无需再经 data 侧钩子）。
+func FetchFromSina(stockCode, klt string, limit int, adjustFlag ...string) *stockdata.KLineSourceResult {
 	api := NewSinaKLineApi(stockdata.GetSettingConfig())
-	data := api.GetKLineData(stockCode, klt, limit)
+	data := api.GetKLineData(stockCode, klt, limit, adjustFlag...)
 	return &stockdata.KLineSourceResult{Data: data}
 }
 
-// FetchFromTencent 腾讯单源 K 线；导出供 fund 子包的场内基金 K 线降级链直接调用。
-func FetchFromTencent(stockCode, klt string, limit int) *stockdata.KLineSourceResult {
+// FetchFromTencent 腾讯单源 K 线，支持 qfq/hfq/none 复权；导出供 fund 子包的场内基金 K 线降级链直接调用。
+func FetchFromTencent(stockCode, klt string, limit int, adjustFlag ...string) *stockdata.KLineSourceResult {
 	api := NewTencentKLineApi(stockdata.GetSettingConfig())
-	data := api.GetKLineData(stockCode, klt, limit)
+	data := api.GetKLineData(stockCode, klt, limit, adjustFlag...)
 	return &stockdata.KLineSourceResult{Data: data}
 }
 
