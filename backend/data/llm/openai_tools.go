@@ -372,7 +372,7 @@ func askAiInternal(o *stockdata.OpenAi, err error, messages []map[string]interfa
 		SetHeader("Authorization", "Bearer "+o.ApiKey).
 		SetHeader("Content-Type", "application/json").
 		SetBody(bodyMap)
-	if extra := BuildExtraHeaders(o.ExtraHeaders, o.ChatSource); len(extra) > 0 {
+	if extra := BuildExtraHeaders(o.BaseUrl, o.ExtraHeaders, o.ChatSource); len(extra) > 0 {
 		req = req.SetHeaders(extra)
 	}
 	if o.Ctx() != nil {
@@ -715,7 +715,7 @@ func AskAiWithToolsDepth(o *stockdata.OpenAi, err error, messages []map[string]i
 		SetHeader("Authorization", "Bearer "+o.ApiKey).
 		SetHeader("Content-Type", "application/json").
 		SetBody(bodyMap)
-	if extra := BuildExtraHeaders(o.ExtraHeaders, o.ChatSource); len(extra) > 0 {
+	if extra := BuildExtraHeaders(o.BaseUrl, o.ExtraHeaders, o.ChatSource); len(extra) > 0 {
 		req = req.SetHeaders(extra)
 	}
 	if o.Ctx() != nil {

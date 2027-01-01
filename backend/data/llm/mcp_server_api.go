@@ -203,10 +203,10 @@ func ResolveMCPHeaders(server *models.MCPServer) map[string]string {
 	return headers
 }
 
-// BuildExtraHeaders 解析 AIConfig.ExtraHeaders（JSON 字符串）并展开模板变量，
+// BuildExtraHeaders 解析 AIConfig 的请求头（ExtraHeaders + 平台默认头，见 ParseAIHeaders）并展开模板变量，
 // 返回可直接用于 HTTP 请求的 header map。sessionId 为空时自动生成。
-func BuildExtraHeaders(extraHeadersStr, sessionId string) map[string]string {
-	raw := ParseHeaders(extraHeadersStr)
+func BuildExtraHeaders(baseURL, extraHeadersStr, sessionId string) map[string]string {
+	raw := ParseAIHeaders(baseURL, extraHeadersStr)
 	if len(raw) == 0 {
 		return nil
 	}

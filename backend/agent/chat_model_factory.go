@@ -116,6 +116,11 @@ func detectChatModelProvider(baseLower, modelName string) chatModelProvider {
 	if strings.Contains(baseLower, "openrouter.ai") {
 		return providerOpenRouter
 	}
+	// TrustedRouter 与 OpenRouter 请求格式一致（含 reasoning 参数），复用同一组件；
+	// 须先于模型名判断，否则 deepseek/xxx 等模型 ID 会误走 DeepSeek 专用组件。
+	if llmapi.IsTrustedRouterBaseURL(baseLower) {
+		return providerOpenRouter
+	}
 	if strings.Contains(baseLower, "anthropic.com") || strings.Contains(baseLower, "api.anthropic") {
 		return providerAnthropic
 	}
@@ -461,7 +466,7 @@ func resolveAIProxyAddr(itemEnabled bool, itemProxy string) string {
 // 代理是否生效由 AI 配置项的代理开关决定（见 resolveAIProxyForConfig）。
 // extraHeaders 为 JSON 格式字符串，sessionId 用于 Header 模板变量展开。
 func buildChatModelHTTPClient(timeout time.Duration, aiConfig data.AIConfig) *http.Client {
-	headers := llmapi.ParseHeaders(aiConfig.ExtraHeaders)
+	headers := llmapi.ParseAIHeaders(aiConfig.BaseUrl, aiConfig.ExtraHeaders)
 
 	proxyURL := resolveAIProxyForConfig(&aiConfig)
 	configuredTransport := newChatModelTransport(proxyURL)
